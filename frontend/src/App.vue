@@ -25,6 +25,19 @@ const accountFocus = ref('')
 const store = useConversations()
 const sidebarOpen = ref(typeof window !== 'undefined' ? window.innerWidth >= 960 : true)
 const isCompact = ref(typeof window !== 'undefined' ? window.innerWidth < 960 : false)
+const menuOpenId = ref(null)
+const swipeOpenId = ref(null)
+const swipeDragId = ref(null)
+const swipeX = ref(0)
+const SWIPE_MAX = 92
+const SWIPE_THRESHOLD = 40
+let swipeStartX = 0
+let swipeStartY = 0
+let swipeBase = 0
+let swipeMoved = false
+let swipePointerId = null
+/** @type {'x' | 'y' | null} */
+let swipeAxis = null
 /** @type {(() => void) | null} */
 let onResize = null
 const input = ref('')
@@ -122,9 +135,12 @@ onMounted(async () => {
   onResize = () => {
     isCompact.value = window.innerWidth < 960
     if (!isCompact.value) sidebarOpen.value = true
+    if (!isCompact.value) closeConvUi()
   }
   onResize()
   window.addEventListener('resize', onResize)
+  document.addEventListener('pointerdown', onDocPointerDown)
+  window.addEventListener('keydown', onConvKeydown)
 
   // Precargar voces TTS
   if (voiceCaps.tts) {
@@ -172,6 +188,8 @@ function onInputBlur(e) {
 
 onBeforeUnmount(() => {
   if (onResize) window.removeEventListener('resize', onResize)
+  document.removeEventListener('pointerdown', onDocPointerDown)
+  window.removeEventListener('keydown', onConvKeydown)
   voice.destroy()
 })
 
@@ -315,6 +333,7 @@ function persistActive(patch = {}) {
 }
 
 function newChat() {
+  closeConvUi()
   voice.stopListening()
   voice.stopSpeaking()
   const c = store.create()
@@ -332,6 +351,7 @@ function newChat() {
 }
 
 function selectChat(id) {
+  closeConvUi()
   voice.stopSpeaking()
   activeId.value = id
   input.value = ''
@@ -342,9 +362,108 @@ function selectChat(id) {
 }
 
 function deleteChat(id) {
+  closeConvUi()
   const next = store.remove(id)
   refreshList()
   activeId.value = next.id
+}
+
+function closeConvUi() {
+  menuOpenId.value = null
+  swipeOpenId.value = null
+  swipeDragId.value = null
+  swipeX.value = 0
+  swipeMoved = false
+  swipeAxis = null
+  swipePointerId = null
+}
+
+function toggleConvMenu(id) {
+  menuOpenId.value = menuOpenId.value === id ? null : id
+}
+
+function onConvPick(id) {
+  if (swipeMoved) {
+    swipeMoved = false
+    return
+  }
+  if (swipeOpenId.value) {
+    swipeOpenId.value = null
+    swipeX.value = 0
+    return
+  }
+  selectChat(id)
+}
+
+function onSwipeStart(e, id) {
+  if (!isCompact.value) return
+  if (e.pointerType === 'mouse' && e.button !== 0) return
+  swipePointerId = e.pointerId
+  swipeStartX = e.clientX
+  swipeStartY = e.clientY
+  swipeMoved = false
+  swipeAxis = null
+  swipeDragId.value = id
+  swipeBase = swipeOpenId.value === id ? -SWIPE_MAX : 0
+  if (swipeOpenId.value && swipeOpenId.value !== id) {
+    swipeOpenId.value = null
+  }
+}
+
+function onSwipeMove(e, id) {
+  if (swipeDragId.value !== id || e.pointerId !== swipePointerId) return
+  const dx = e.clientX - swipeStartX
+  const dy = e.clientY - swipeStartY
+  if (!swipeAxis) {
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+    swipeAxis = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'x' : 'y'
+  }
+  if (swipeAxis !== 'x') return
+  if (e.currentTarget?.setPointerCapture && !e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  e.preventDefault()
+  swipeMoved = true
+  menuOpenId.value = null
+  swipeX.value = Math.min(0, Math.max(-SWIPE_MAX, swipeBase + dx))
+}
+
+function onSwipeEnd(e, id) {
+  if (swipeDragId.value !== id) return
+  if (swipeAxis === 'x') {
+    const open = swipeX.value <= -SWIPE_THRESHOLD
+    swipeOpenId.value = open ? id : null
+    swipeX.value = open ? -SWIPE_MAX : 0
+  } else if (swipeOpenId.value === id) {
+    swipeX.value = -SWIPE_MAX
+  } else {
+    swipeX.value = 0
+  }
+  swipeDragId.value = null
+  swipePointerId = null
+  swipeAxis = null
+}
+
+function convFrontStyle(id) {
+  if (!isCompact.value) return undefined
+  if (swipeDragId.value === id) return { transform: `translateX(${swipeX.value}px)` }
+  if (swipeOpenId.value === id) return { transform: `translateX(${-SWIPE_MAX}px)` }
+  return undefined
+}
+
+function onDocPointerDown(e) {
+  const t = e.target
+  if (t?.closest?.('.conv-more-wrap')) return
+  menuOpenId.value = null
+  if (isCompact.value && swipeOpenId.value && !t?.closest?.('.conv-row')) {
+    swipeOpenId.value = null
+    swipeX.value = 0
+  }
+}
+
+function onConvKeydown(e) {
+  if (e.key !== 'Escape') return
+  closeConvUi()
 }
 
 /**
@@ -672,24 +791,68 @@ function formatTime(ts) {
 
       <p class="side-label">Conversaciones</p>
       <ul class="conv-list">
-        <li v-for="c in conversations" :key="c.id">
+        <li
+          v-for="c in conversations"
+          :key="c.id"
+          class="conv-row"
+          :data-dragging="swipeDragId === c.id"
+          :data-revealed="swipeOpenId === c.id"
+        >
           <button
+            v-if="isCompact"
             type="button"
-            class="conv-item"
-            :data-active="c.id === activeId"
-            @click="selectChat(c.id)"
-          >
-            <span class="conv-title">{{ c.title }}</span>
-            <span class="conv-time">{{ formatTime(c.updatedAt) }}</span>
-          </button>
-          <button
-            type="button"
-            class="conv-del"
-            aria-label="Eliminar conversación"
+            class="conv-swipe-del"
+            tabindex="-1"
             @click.stop="deleteChat(c.id)"
           >
-            ⌫
+            Eliminar
           </button>
+          <div
+            class="conv-front"
+            :style="convFrontStyle(c.id)"
+            @pointerdown="onSwipeStart($event, c.id)"
+            @pointermove="onSwipeMove($event, c.id)"
+            @pointerup="onSwipeEnd($event, c.id)"
+            @pointercancel="onSwipeEnd($event, c.id)"
+          >
+            <button
+              type="button"
+              class="conv-item"
+              :data-active="c.id === activeId"
+              @click="onConvPick(c.id)"
+            >
+              <span class="conv-title">{{ c.title }}</span>
+              <span class="conv-time">{{ formatTime(c.updatedAt) }}</span>
+            </button>
+            <div v-if="!isCompact" class="conv-more-wrap">
+              <button
+                type="button"
+                class="conv-more"
+                :data-open="menuOpenId === c.id"
+                :aria-expanded="menuOpenId === c.id"
+                aria-haspopup="menu"
+                aria-label="Opciones de la conversación"
+                @click.stop="toggleConvMenu(c.id)"
+              >
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <circle cx="12" cy="5" r="1.7" fill="currentColor" />
+                  <circle cx="12" cy="12" r="1.7" fill="currentColor" />
+                  <circle cx="12" cy="19" r="1.7" fill="currentColor" />
+                </svg>
+              </button>
+              <Transition name="pop">
+                <div
+                  v-if="menuOpenId === c.id"
+                  class="conv-menu"
+                  role="menu"
+                >
+                  <button type="button" role="menuitem" @click.stop="deleteChat(c.id)">
+                    Eliminar
+                  </button>
+                </div>
+              </Transition>
+            </div>
+          </div>
         </li>
       </ul>
 
@@ -729,9 +892,7 @@ function formatTime(ts) {
         </button>
 
         <div class="brand-block">
-          <p class="status" :data-ok="status.ok">{{ status.label }}</p>
           <h1 class="wordmark">Gara</h1>
-          <p class="tagline">Habla con ella · texto o voz</p>
         </div>
 
         <div class="top-actions">
@@ -1053,8 +1214,7 @@ function formatTime(ts) {
 }
 
 .icon-btn,
-.ghost-save,
-.conv-del {
+.ghost-save {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
@@ -1168,12 +1328,51 @@ function formatTime(ts) {
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.conv-list::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
-.conv-list li {
+.conv-row {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.95rem;
+}
+
+.conv-swipe-del {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 92px;
+  border: 0;
+  border-radius: 0 0.95rem 0.95rem 0;
+  background: #c4554a;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.78rem;
+  cursor: pointer;
+  z-index: 0;
+}
+
+.conv-front {
+  position: relative;
+  z-index: 1;
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.25rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  background: color-mix(in srgb, var(--surface) 88%, var(--foam));
+  border-radius: 0.95rem;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  touch-action: pan-y;
+}
+.conv-row[data-dragging='true'] .conv-front {
+  transition: none;
+}
+.conv-row[data-dragging='true'] .conv-item:active {
+  transform: none;
 }
 
 .conv-item {
@@ -1187,6 +1386,7 @@ function formatTime(ts) {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
+  min-width: 0;
   transition: background 0.2s, border-color 0.2s, transform 0.18s ease;
 }
 .conv-item:active {
@@ -1200,18 +1400,69 @@ function formatTime(ts) {
 .conv-title {
   font-size: 0.9rem;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .conv-time {
   font-size: 0.7rem;
   color: var(--mist);
 }
-.conv-del {
-  width: 2rem;
-  opacity: 0.5;
+
+.conv-more-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding-right: 0.2rem;
 }
-.conv-del:active {
-  opacity: 1;
+.conv-more {
+  width: 2.15rem;
+  height: 2.15rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mist);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
+}
+.conv-more[data-open='true'],
+.conv-more:focus-visible {
+  background: var(--sea-soft);
+  color: var(--ink);
+}
+.conv-more:active {
   transform: scale(0.92);
+}
+
+.conv-menu {
+  position: absolute;
+  top: calc(100% - 0.2rem);
+  right: 0.15rem;
+  z-index: 8;
+  min-width: 9.2rem;
+  padding: 0.28rem;
+  border-radius: 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+.conv-menu button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: none;
+  color: #c4554a;
+  font-weight: 700;
+  font-size: 0.86rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.55rem;
+  cursor: pointer;
+  transition: background 0.18s ease;
+}
+.conv-menu button:active {
+  background: color-mix(in srgb, #c4554a 12%, transparent);
 }
 
 .side-apps {
@@ -1269,17 +1520,6 @@ function formatTime(ts) {
   min-width: 0;
 }
 
-.status {
-  margin: 0 0 0.2rem;
-  font-size: 0.7rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--mist);
-}
-.status[data-ok='true'] {
-  color: var(--sea-deep);
-}
-
 .wordmark {
   margin: 0;
   font-family: var(--font-display);
@@ -1297,7 +1537,7 @@ function formatTime(ts) {
 }
 
 .stage {
-  width: min(720px, 100%);
+  width: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -1318,6 +1558,13 @@ function formatTime(ts) {
   padding: 0.15rem 0.05rem 0.75rem;
   scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.thread::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .composer-dock {
@@ -1339,7 +1586,7 @@ function formatTime(ts) {
 
 .bubble {
   position: relative;
-  max-width: min(92%, 34rem);
+  max-width: min(86%, 52rem);
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -1960,8 +2207,12 @@ function formatTime(ts) {
   .conv-item:hover {
     background: var(--sea-soft);
   }
-  .conv-del:hover {
-    opacity: 1;
+  .conv-more:hover {
+    background: var(--sea-soft);
+    color: var(--ink);
+  }
+  .conv-menu button:hover {
+    background: color-mix(in srgb, #c4554a 12%, transparent);
   }
   .app-pill:hover {
     background: var(--sea-soft);
@@ -2016,7 +2267,6 @@ function formatTime(ts) {
     padding-bottom: 0.25rem;
   }
 
-  .status,
   .tagline {
     display: none;
   }
@@ -2120,6 +2370,9 @@ function formatTime(ts) {
   .voice-bars i,
   .action-btn.send.is-launching {
     animation: none;
+  }
+  .conv-front {
+    transition: none;
   }
   .onboard-enter-active,
   .onboard-leave-active,

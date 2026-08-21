@@ -164,6 +164,8 @@ async function logout() {
   width: min(400px, 100%);
   height: 100%;
   overflow: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   padding: calc(1.1rem + env(safe-area-inset-top, 0px)) 1.15rem calc(1.1rem + env(safe-area-inset-bottom, 0px));
   background: rgba(255, 255, 255, 0.96);
   border-left: 1px solid rgba(74, 150, 192, 0.16);
@@ -171,6 +173,11 @@ async function logout() {
   flex-direction: column;
   gap: 0.85rem;
   transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.panel::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 header {
   display: flex;
