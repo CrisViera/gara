@@ -1496,8 +1496,9 @@ function formatTime(ts) {
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  color: #5a7080;
+  color: var(--ink-soft);
   font-weight: 700;
+  background: var(--app-wash);
 }
 
 .main {
@@ -1572,15 +1573,8 @@ function formatTime(ts) {
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
-  padding:
-    0.35rem 0
-    calc(0.65rem + env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--foam) 0%, transparent) 0%,
-    color-mix(in srgb, var(--foam) 88%, transparent) 28%,
-    var(--foam) 100%
-  );
+  padding: 0.45rem 0 max(0.4rem, env(safe-area-inset-bottom, 0px));
+  background: transparent;
   z-index: 3;
 }
 

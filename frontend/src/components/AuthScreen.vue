@@ -1,9 +1,11 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue'
 import { useAuth } from '../composables/useAuth.js'
+import { useTheme } from '../composables/useTheme.js'
 
 const emit = defineEmits(['done'])
 const auth = useAuth()
+const { isDark, toggle: toggleTheme } = useTheme()
 const mode = ref('login')
 const error = ref('')
 const busy = ref(false)
@@ -72,6 +74,16 @@ function onStageAnimEnd(e) {
       <div class="wash wash-b" />
       <div class="wash wash-c" />
     </div>
+    <button
+      type="button"
+      class="theme-toggle"
+      :data-on="isDark"
+      :aria-pressed="isDark"
+      :title="isDark ? 'Modo claro' : 'Modo oscuro'"
+      @click="toggleTheme()"
+    >
+      {{ isDark ? '☾' : '☀' }}
+    </button>
     <div
       class="stage"
       :data-shake="shake"
@@ -84,7 +96,6 @@ function onStageAnimEnd(e) {
       :data-busy="busy"
       @submit.prevent="submit"
     >
-      <p class="kicker">Conectada</p>
       <h1>Gara</h1>
       <Transition name="copy" mode="out-in">
         <p :key="mode" class="lead">{{ lead }}</p>
@@ -152,7 +163,7 @@ function onStageAnimEnd(e) {
   display: grid;
   place-items: center;
   padding: 1.5rem;
-  color: #2d3f4d;
+  color: var(--ink);
   animation: gate-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .fx {
@@ -160,7 +171,7 @@ function onStageAnimEnd(e) {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background: linear-gradient(165deg, #f2f8fc 0%, #e8f3fa 45%, #f5f9fc 100%);
+  background: var(--app-wash);
 }
 .wash {
   position: absolute;
@@ -170,19 +181,37 @@ function onStageAnimEnd(e) {
   animation: drift 18s ease-in-out infinite alternate;
   will-change: transform;
 }
+.theme-toggle {
+  position: fixed;
+  top: max(1rem, env(safe-area-inset-top, 0px));
+  right: max(1rem, env(safe-area-inset-right, 0px));
+  z-index: 2;
+  width: 2.6rem;
+  height: 2.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  color: var(--ink);
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow);
+}
+.theme-toggle:active {
+  transform: scale(0.94);
+}
 .wash-a {
   width: 48vmax;
   height: 48vmax;
   left: -18%;
   top: -10%;
-  background: rgba(107, 176, 214, 0.32);
+  background: color-mix(in srgb, var(--sea) 32%, transparent);
 }
 .wash-b {
   width: 36vmax;
   height: 36vmax;
   right: -12%;
   top: 18%;
-  background: rgba(150, 200, 230, 0.36);
+  background: color-mix(in srgb, var(--sea-deep) 28%, transparent);
   animation-delay: -7s;
 }
 .wash-c {
@@ -190,7 +219,7 @@ function onStageAnimEnd(e) {
   height: 28vmax;
   left: 35%;
   bottom: -14%;
-  background: rgba(190, 220, 240, 0.45);
+  background: color-mix(in srgb, var(--sky) 55%, transparent);
   animation-delay: -3s;
 }
 .stage {
@@ -211,9 +240,9 @@ function onStageAnimEnd(e) {
   gap: 0.75rem;
   padding: 1.6rem 1.45rem 1.35rem;
   border-radius: 1.35rem;
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(74, 150, 192, 0.16);
-  box-shadow: 0 16px 40px rgba(74, 150, 192, 0.12);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
   backdrop-filter: blur(18px);
   animation: card-in 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
   transition: box-shadow 0.35s ease;
@@ -221,24 +250,17 @@ function onStageAnimEnd(e) {
 .card[data-busy='true'] {
   box-shadow: 0 18px 44px rgba(74, 150, 192, 0.2);
 }
-.kicker {
-  margin: 0;
-  font-size: 0.72rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: #4a96c0;
-  animation: rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
-}
 h1 {
   margin: 0;
-  font-family: Fraunces, Georgia, serif;
+  font-family: var(--font-display), Fraunces, Georgia, serif;
   font-size: 2.4rem;
   font-weight: 600;
+  color: var(--sea-deep);
   animation: rise 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.26s both;
 }
 .lead {
   margin: 0 0 0.4rem;
-  color: #5a7080;
+  color: var(--ink-soft);
   line-height: 1.45;
   font-size: 0.95rem;
   min-height: 2.8em;
@@ -255,22 +277,22 @@ label {
   gap: 0.35rem;
   font-size: 0.82rem;
   font-weight: 700;
-  color: #5a7080;
+  color: var(--ink-soft);
 }
 input {
-  border: 1px solid rgba(74, 150, 192, 0.22);
+  border: 1px solid var(--line);
   border-radius: 0.85rem;
   padding: 0.75rem 0.85rem;
   font: inherit;
-  color: #2d3f4d;
-  background: #fff;
+  color: var(--ink);
+  background: var(--surface);
   transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
   -webkit-tap-highlight-color: transparent;
 }
 input:focus {
   outline: none;
-  border-color: #6bb0d6;
-  box-shadow: 0 0 0 4px rgba(107, 176, 214, 0.22);
+  border-color: var(--sea);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--sea) 22%, transparent);
   transform: translateY(-1px);
 }
 .error {
@@ -287,7 +309,7 @@ input:focus {
   min-height: 2.85rem;
   font-weight: 700;
   color: #fff;
-  background: #4a96c0;
+  background: var(--sea-deep);
   cursor: pointer;
   overflow: hidden;
   touch-action: manipulation;
@@ -305,7 +327,7 @@ input:focus {
 }
 .submit:active:not(:disabled) {
   transform: scale(0.97);
-  background: #3e86ae;
+  filter: brightness(0.92);
 }
 .submit:disabled {
   opacity: 0.72;
@@ -336,14 +358,14 @@ input:focus {
 .switch {
   margin: 0.2rem 0 0;
   text-align: center;
-  color: #7a93a3;
+  color: var(--mist);
   font-size: 0.88rem;
   min-height: 1.4em;
 }
 .switch button {
   border: 0;
   background: none;
-  color: #4a96c0;
+  color: var(--sea-deep);
   font-weight: 700;
   cursor: pointer;
   padding: 0.25rem 0.15rem;
@@ -354,7 +376,7 @@ input:focus {
 }
 .switch button:active:not(:disabled) {
   transform: scale(0.96);
-  color: #2d3f4d;
+  color: var(--ink);
 }
 .switch button:disabled {
   opacity: 0.5;
@@ -362,15 +384,18 @@ input:focus {
 
 @media (hover: hover) and (pointer: fine) {
   input:hover {
-    border-color: rgba(74, 150, 192, 0.4);
+    border-color: color-mix(in srgb, var(--sea) 40%, var(--line));
+  }
+  .theme-toggle:hover {
+    border-color: var(--sea);
   }
   .submit:hover:not(:disabled) {
-    background: #6bb0d6;
+    background: var(--sea);
     transform: translateY(-1px);
-    box-shadow: 0 10px 22px rgba(74, 150, 192, 0.28);
+    box-shadow: 0 10px 22px color-mix(in srgb, var(--sea-deep) 28%, transparent);
   }
   .switch button:hover:not(:disabled) {
-    color: #2d3f4d;
+    color: var(--ink);
   }
 }
 
@@ -511,9 +536,9 @@ input:focus {
 @media (prefers-reduced-motion: reduce) {
   .gate,
   .card,
-  .kicker,
   h1,
   .wash,
+  .theme-toggle,
   .submit::after,
   .dots i,
   .stage[data-shake='true'],
