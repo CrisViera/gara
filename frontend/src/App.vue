@@ -75,6 +75,7 @@ const copiedId = ref(null)
 
 const voiceCaps = voiceCapabilities()
 const voiceMode = ref(false)
+const voiceBusy = ref(false)
 const listening = ref(false)
 const speaking = ref(false)
 const voiceTurn = ref('idle')
@@ -121,7 +122,12 @@ const displayName = computed(() => {
   return first.charAt(0).toUpperCase() + first.slice(1)
 })
 const voiceHudOpen = computed(
-  () => voiceMode.value || listening.value || speaking.value || voiceTurn.value === 'thinking',
+  () =>
+    voiceMode.value ||
+    listening.value ||
+    speaking.value ||
+    voiceTurn.value === 'thinking' ||
+    voiceBusy.value,
 )
 
 const phaseCopy = computed(() => {
@@ -271,6 +277,7 @@ const voice = useVoice({
   },
   onSpeakingChange: (v) => {
     speaking.value = v
+    if (v) voiceBusy.value = false
   },
   onStateChange: (s) => {
     voiceTurn.value = s
@@ -876,6 +883,7 @@ function onConvKeydown(e) {
 
 function stopVoiceHud() {
   voiceError.value = ''
+  voiceBusy.value = false
   voiceMode.value = false
   voice.stopListening()
   voice.stopSpeaking()
@@ -904,7 +912,10 @@ function onVoiceHudBarge() {
 async function onAllowLocation() {
   try {
     await geo.request()
-    await submit('Ya tienes acceso a mi ubicación')
+    const lastAsk = [...messages.value]
+      .reverse()
+      .find((m) => m.role === 'user' && /tiempo|clima|dónde|donde|ubicaci|cerca|temperatura|llueve|calor|frío|frio/i.test(m.text || ''))
+    await submit(lastAsk?.text || 'qué tiempo hace y dónde estoy')
   } catch (err) {
     voiceError.value = err.message || 'No pude usar la ubicación'
   }
@@ -918,6 +929,11 @@ async function submit(text, opts = {}) {
   if (!active.value) return
   const content = String(text ?? input.value).trim()
   if ((!content && !pendingImage.value) || sending.value) return
+  const fromVoiceUi = Boolean(opts.fromVoice || voiceMode.value || voiceHudOpen.value)
+  if (fromVoiceUi) {
+    voiceBusy.value = true
+    voiceTurn.value = 'thinking'
+  }
   if (!keepKeyboardAfterSend) {
     keepKeyboardAfterSend = Boolean(
       !opts.fromVoice && !voiceMode.value && document.activeElement === inputEl.value,
@@ -951,7 +967,7 @@ async function submit(text, opts = {}) {
   const image = pendingImage.value?.dataUrl || null
   pendingImage.value = null
   voice.stopSpeaking()
-  flyBubbleFromSend(msgId)
+  if (!fromVoiceUi) flyBubbleFromSend(msgId)
   sending.value = true
   streamPhase.value = image ? 'Mirando la foto…' : 'Pensando…'
 
@@ -1084,6 +1100,9 @@ async function submit(text, opts = {}) {
     sending.value = false
     streamPhase.value = ''
     chatAbort = null
+    if (!speaking.value && voiceTurn.value !== 'speaking') {
+      voiceBusy.value = false
+    }
   }
 }
 

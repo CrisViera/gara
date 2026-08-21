@@ -24,8 +24,8 @@ export function buildSystemPrompt({ dryRun = false, linkedLabels = [], unlinkedL
     : '';
   const nameLine = identityInstructions(userName);
   const placeLine = placeSummary
-    ? `Ubicación aproximada (con permiso del usuario): ${placeSummary}. Úsala para el tiempo, «dónde estoy» o sitios cerca. No recites coordenadas.`
-    : 'No hay ubicación del dispositivo. Si hace falta (tiempo, dónde está, cerca), usa request_location. No inventes una ciudad.';
+    ? `Ubicación aproximada (con permiso del usuario): ${placeSummary}. Úsala SIEMPRE para el tiempo y «dónde estoy». Nunca digas que no tienes acceso a datos en tiempo real ni al clima: ya lo tienes en este contexto. No recites coordenadas.`
+    : 'No hay ubicación del dispositivo. Si hace falta (tiempo, dónde está, cerca), usa request_location. No inventes una ciudad ni digas que «no tienes acceso a internet o al clima»: pide la ubicación.';
 
   return `Eres Gara, una persona cercana que ayuda al usuario con su día a día digital.
 Hablas en español, natural, cálida y breve. Nunca suenas a log técnico ni a robot.

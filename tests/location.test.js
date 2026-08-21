@@ -16,7 +16,20 @@ test('request_location está en el catálogo', () => {
 test('inferLocationNeed reconoce tiempo y dónde estoy', () => {
   assert.equal(inferLocationNeed('dónde estoy'), true);
   assert.equal(inferLocationNeed('qué tiempo hace'), true);
+  assert.equal(inferLocationNeed('dime el clima'), true);
   assert.equal(inferLocationNeed('apunta un vaso de agua'), false);
+});
+
+test('formatPlaceReply no niega el clima', async () => {
+  const { formatPlaceReply } = await import('../src/location/place.js');
+  const reply = formatPlaceReply('qué tiempo hace', {
+    label: 'Vegueta, Las Palmas',
+    weather: '22 °C, despejado',
+    summary: 'Vegueta, Las Palmas. 22 °C, despejado',
+  }, 'Cristhian');
+  assert.match(reply, /22/);
+  assert.match(reply, /Vegueta|Las Palmas/);
+  assert.doesNotMatch(reply, /no tengo acceso/i);
 });
 
 test('inferQuickAction pide ubicación si no hay zona', () => {

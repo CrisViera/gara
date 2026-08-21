@@ -249,7 +249,9 @@ export function inferLocationNeed(text) {
   const t = typeof text === 'string' && text === foldText(text) ? text : foldText(text);
   return (
     /donde estoy|donde ando|mi ubicacion|activa(r)? (la )?ubicacion|comparte (mi |tu )?ubicacion/.test(t) ||
-    /que tiempo hace|el tiempo (hace|hoy)|que clima|el clima (hoy|hace)|tiempo hace/.test(t) ||
+    /que tiempo hace|el tiempo (hace|hoy)|que clima|el clima|dime el clima|como esta el tiempo|temperatura (afuera|fuera|hoy)|hace (mucho )?calor|hace (mucho )?frio|esta lloviendo|llueve (hoy|ahora)|va a llover/.test(
+      t,
+    ) ||
     /sitios cerca|cerca de (aqui|mi|mio)|farmacia cerca|restaurantes cerca/.test(t)
   );
 }

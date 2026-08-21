@@ -47,6 +47,36 @@ export function weatherPhrase(code, tempC) {
   return sky;
 }
 
+/**
+ * Respuesta directa de sitio/tiempo sin pasar por el LLM
+ * (evita la negativa «no tengo acceso a datos en tiempo real»).
+ */
+export function formatPlaceReply(text, place, userName = '') {
+  const name = String(userName || '').trim();
+  const voc = name ? `${name}, ` : '';
+  const label = String(place?.label || '').trim();
+  const weather = String(place?.weather || '').trim();
+  const summary = String(place?.summary || '').trim();
+  const t = String(text || '').toLowerCase();
+  const wantsWhere = /dónde estoy|donde estoy|dónde ando|donde ando|mi ubicación|ubicacion/.test(t);
+  const wantsWeather =
+    /tiempo|clima|temperatura|calor|frío|frio|llueve|lloviendo|llover/.test(t) || !wantsWhere;
+
+  if (wantsWhere && !wantsWeather) {
+    if (label) return `${voc}estás por ${label}.`;
+    if (summary) return `${voc}${summary}.`;
+  }
+  if (wantsWeather && weather && label) {
+    return `${voc}ahora mismo por ${label} hay unos ${weather}.`;
+  }
+  if (wantsWeather && weather) {
+    return `${voc}ahora mismo hace ${weather}.`;
+  }
+  if (summary) return `${voc}${summary}.`;
+  if (label) return `${voc}te ubico cerca de ${label}, pero no he podido leer el tiempo ahora.`;
+  return `${voc}tengo tu zona, pero no he podido completar el tiempo. ¿Lo intentamos otra vez?`;
+}
+
 async function fetchJson(url, headers = {}, ms = 2500) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms);

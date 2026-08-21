@@ -16,8 +16,8 @@ import {
 } from '../intent/phrases.js';
 import { extractTaskQueries } from '../adapters/questlyTasks.js';
 import { inferConsult } from '../intent/consult.js';
-import { inferQuickAction } from '../intent/quick.js';
-import { enrichLocation, sanitizeCoords } from '../location/place.js';
+import { inferQuickAction, inferLocationNeed } from '../intent/quick.js';
+import { enrichLocation, formatPlaceReply, sanitizeCoords } from '../location/place.js';
 import { inferUndo } from '../intent/undo.js';
 import { POLICY_MESSAGES } from '../policy/autonomy.js';
 import { decorateAction, emitReplyChunks, enrichPending } from '../present/cards.js';
@@ -202,6 +202,60 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
         reply: userFacingReply(local) || local.reply,
       };
     }
+
+    // Clima / dónde estoy: respuesta directa si hay zona; si no, pedir permiso.
+    // No dejamos que el LLM diga «no tengo acceso a tiempo real».
+    if (inferLocationNeed(userText)) {
+      let place = getIdentity()?.location;
+      if (place?.lat != null && place?.lon != null) {
+        const fresh = await enrichLocation(place);
+        if (fresh) {
+          place = fresh;
+          if (identity) identity.location = fresh;
+        }
+      }
+      if (place?.summary || place?.weather || place?.label) {
+        const reply = formatPlaceReply(userText, place, firstName(identity?.user));
+        return {
+          reply,
+          pending: null,
+          actions: [
+            {
+              status: 'executed',
+              tool: 'request_location',
+              toolName: 'request_location',
+              result: {
+                type: 'location',
+                mensaje: reply,
+                label: place.label || place.summary,
+                weather: place.weather || '',
+              },
+            },
+          ],
+        };
+      }
+      if (place?.lat != null && place?.lon != null) {
+        const reply = `${firstName(identity?.user) ? `${firstName(identity.user)}, ` : ''}tengo tu zona, pero ahora no he podido leer el tiempo. Prueba otra vez en un momento.`;
+        return {
+          reply,
+          pending: null,
+          actions: [
+            {
+              status: 'executed',
+              tool: 'request_location',
+              toolName: 'request_location',
+              result: { type: 'location', mensaje: reply },
+            },
+          ],
+        };
+      }
+      const local = await handleLocalAuto('request_location', {}, onEvent);
+      return {
+        ...local,
+        reply: userFacingReply(local) || local.reply,
+      };
+    }
+
     const quick = inferQuickAction(userText, getMemory(userId), {
       hasLocation: Boolean(getIdentity()?.location?.lat),
     });
