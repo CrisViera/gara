@@ -14,7 +14,7 @@ const UNIDAD_A_GRAMOS = {
 const STOPWORDS = new Set(['de', 'del', 'con', 'para', 'una', 'uno', 'el', 'la', 'los', 'las', 'en', 'un', 'y']);
 
 const DRINK_RE =
-  /^(cafe|café|te|té|zumo|jugo|infusion|infusión|cola|cerveza|vino|batido|smoothie|leche|cacao|chocolate)\b/i;
+  /^(cafe|café|te|té|zumo|jugo|infusion|infusión|cola|cerveza|vino|batido|smoothie|leche|cacao|chocolate|fanta|cocacola|coca.?cola|refresco|nestea|aquarius|sprite|seven.?up|7up)\b/i;
 
 const SANDWICH_RE = /^(?:un |una )?(bocadillo|sandwich|s[aá]ndwich|tostada)s?\s+de\s+(.+)$/i;
 
@@ -112,8 +112,15 @@ export function inferTipoComida(text) {
 
 export function defaultCantidad(alimento) {
   const t = tokenizeFood(alimento).join(' ');
-  if (/\b(cafe|te|zumo|jugo|infusion|leche|batido|smoothie|cacao|chocolate)\b/.test(t)) {
+  if (
+    /\b(cafe|te|zumo|jugo|infusion|leche|batido|smoothie|cacao|chocolate|fanta|cocacola|coca cola|refresco|nestea|aquarius|sprite)\b/.test(
+      t,
+    )
+  ) {
     return { cantidad: 200, unidad: 'ml' };
+  }
+  if (/\bvaso\b/.test(t) && /\b(de|con)\b/.test(t)) {
+    return { cantidad: 250, unidad: 'ml' };
   }
   if (/\b(pan|bocadillo|sandwich|tostada)\b/.test(t)) {
     return { cantidad: 1, unidad: 'ud' };
@@ -135,7 +142,11 @@ function stripMealContext(text) {
   return String(text || '')
     .trim()
     .replace(
-      /^(añade|agrega|apunta|anota|registra|pon|suma|mete|he comido|me he comido|desayun[eé]|com[ií]|cen[eé]|almorc[eé])\s+/i,
+      /^(añade|agrega|apunta|anota|registra|pon|suma|mete|y\s+)?(un |una )?/i,
+      '',
+    )
+    .replace(
+      /^(he comido|me he comido|desayun[eé]|com[ií]|cen[eé]|almorc[eé])\s+/i,
       '',
     )
     .replace(/\s+(al |en el |para (el |la )?|de )?(desayuno|almuerzo|comida|cena|merienda|snack)\.?$/i, '')
