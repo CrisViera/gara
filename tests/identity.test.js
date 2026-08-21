@@ -33,6 +33,13 @@ test('cifra y descifra secretos del vault', () => {
   assert.equal(decryptSecret(cipher), 'token-secreto');
 });
 
+test('extractToken encuentra token anidado', async () => {
+  const { extractToken } = await import('../src/identity/linkers.js');
+  assert.equal(extractToken({ token: 'abc12345' }), 'abc12345');
+  assert.equal(extractToken({ data: { access_token: 'tok-anidado-largo' } }), 'tok-anidado-largo');
+  assert.equal(extractToken({ user: { email: 'a@b.c' } }), null);
+});
+
 test('registro e inicio de sesión de Gara', async () => {
   const user = await registerUser({
     name: 'Cris',

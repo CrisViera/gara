@@ -9,14 +9,27 @@ export class LinkError extends Error {
   }
 }
 
-function extractToken(data) {
-  return (
-    data?.token ||
-    data?.access_token ||
-    data?.plainTextToken ||
-    data?.data?.token ||
-    null
-  );
+export function extractToken(data, depth = 0) {
+  if (!data || typeof data !== 'object' || depth > 4) return null;
+  const candidates = [
+    data.token,
+    data.access_token,
+    data.accessToken,
+    data.plainTextToken,
+    data.api_token,
+  ];
+  for (const value of candidates) {
+    if (typeof value === 'string' && value.trim().length >= 8) return value.trim();
+    if (value && typeof value === 'object') {
+      const nested = value.plainTextToken || value.token || value.access_token;
+      if (typeof nested === 'string' && nested.trim().length >= 8) return nested.trim();
+    }
+  }
+  for (const key of ['data', 'result', 'payload', 'auth']) {
+    const found = extractToken(data[key], depth + 1);
+    if (found) return found;
+  }
+  return null;
 }
 
 function extractRemoteUser(data) {
@@ -63,6 +76,13 @@ async function postLogin(appKey, path, body) {
     data = { raw: text };
   }
 
+  if (typeof data?.raw === 'string' && /<html/i.test(data.raw)) {
+    throw new LinkError(`${label} no devolvió JSON. ¿Está arrancada la API de ${label}?`, {
+      code: 'APP_BAD_RESPONSE',
+      status: 502,
+    });
+  }
+
   if (!res.ok) {
     const label = entry?.label || appKey;
     if (res.status === 401 || res.status === 403 || res.status === 422) {
@@ -88,7 +108,7 @@ async function postLogin(appKey, path, body) {
   const token = extractToken(data);
   if (!token) {
     throw new LinkError(
-      `${appKey} inició sesión pero no devolvió un token de API. Gara no puede vincularla aún.`,
+      `${label} inició sesión pero no devolvió un token de API. Gara no puede vincularla aún.`,
       { code: 'NO_TOKEN', status: 502 },
     );
   }
