@@ -65,6 +65,15 @@ test('learnFromUtterance guarda desayuno y costumbres', () => {
   assert.ok(lines.some((l) => /Costumbres/.test(l)));
 });
 
+test('memoryPromptLines incluye tema del hilo', () => {
+  const lines = memoryPromptLines({
+    lastThreadTopic: 'nutrición',
+    threadSummary: 'Usuario preguntó por macros; Gara listó desayuno.',
+  });
+  assert.ok(lines.some((l) => /nutrición/.test(l)));
+  assert.ok(lines.some((l) => /macros/.test(l)));
+});
+
 test('wipe vacía la memoria', () => {
   replaceMemory('u-wipe', { typicalBreakfast: 'tostadas', notes: 'hola' });
   const empty = replaceMemory('u-wipe', { wipe: true });

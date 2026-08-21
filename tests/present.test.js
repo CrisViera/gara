@@ -72,7 +72,27 @@ test('userFacingReply sigue funcionando tras el wrap de handleTurn', () => {
   assert.match(reply, /Press banca inclinado/);
 });
 
-test('userFacingReply llama a la persona por su nombre', async () => {
+test('userFacingReply llama a la persona por su nombre al aclarar', async () => {
+  const { runWithIdentity } = await import('../src/identity/context.js');
+  const reply = runWithIdentity({ user: { name: 'Cristhian Viera' } }, () =>
+    userFacingReply({
+      actions: [
+        {
+          status: 'needs_context',
+          tool: 'igym_register_serie',
+          result: {
+            question: '¿Empiezo un entrenamiento libre?',
+            options: ['Sí', 'No'],
+          },
+        },
+      ],
+    }),
+  );
+  assert.match(reply, /Cristhian/);
+  assert.match(reply, /entrenamiento libre/);
+});
+
+test('userFacingReply no añade coletilla tras un mensaje de tool', async () => {
   const { runWithIdentity } = await import('../src/identity/context.js');
   const reply = runWithIdentity({ user: { name: 'Cristhian Viera' } }, () =>
     userFacingReply({
@@ -85,7 +105,8 @@ test('userFacingReply llama a la persona por su nombre', async () => {
       ],
     }),
   );
-  assert.match(reply, /Cristhian/);
+  assert.equal(reply, 'Serie 1 de Press en iGym.');
+  assert.doesNotMatch(reply, /Seguimos/);
 });
 
 test('userFacingReply no enseña la ruta del proxy de QueFalta', () => {
@@ -115,14 +136,19 @@ test('undo en dry-run no llama APIs', async () => {
 test('handleTurn emite phase y done por SSE', async () => {
   const { handleTurn } = await import('../src/orchestrator/index.js');
   const types = [];
+  const phases = [];
   const result = await handleTurn({
     text: '',
-    onEvent: (e) => types.push(e.type),
+    onEvent: (e) => {
+      types.push(e.type);
+      if (e.type === 'phase') phases.push(e.phase);
+    },
   });
   assert.match(result.reply, /Cuéntame|necesitas/);
   assert.ok(types.includes('phase'));
   assert.ok(types.includes('done'));
   assert.ok(types.includes('token'));
+  assert.ok(phases.some((p) => /Interpretando|Escribiendo|Pensando/i.test(String(p || ''))));
 });
 
 test('buildGreeting sin identidad invita a vincular', async () => {

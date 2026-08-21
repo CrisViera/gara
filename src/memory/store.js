@@ -18,6 +18,8 @@ function blank() {
     tone: 'tu',
     notes: '',
     customs: [],
+    lastThreadTopic: '',
+    threadSummary: '',
     briefingHour: 8,
     briefingOn: true,
     notifyOn: true,
@@ -83,6 +85,8 @@ export function sanitizeMemory(parsed = {}) {
       .map((c) => String(c || '').replace(/\s+/g, ' ').trim())
       .filter((c) => c.length >= 6)
       .slice(0, 12),
+    lastThreadTopic: String(parsed.lastThreadTopic || '').slice(0, 40),
+    threadSummary: String(parsed.threadSummary || '').slice(0, 400),
     briefingHour: Math.min(23, Math.max(0, Number(parsed.briefingHour ?? 8) || 8)),
     briefingOn: parsed.briefingOn !== false,
     notifyOn: parsed.notifyOn !== false,
@@ -277,6 +281,12 @@ export function memoryPromptLines(mem) {
   if (mem.customs?.length) {
     lines.push(`Costumbres que ha contado: ${mem.customs.slice(0, 8).join('; ')}.`);
   }
+  if (mem.lastThreadTopic) {
+    lines.push(`Tema reciente del chat: ${mem.lastThreadTopic}.`);
+  }
+  if (mem.threadSummary) {
+    lines.push(`Resumen del hilo: ${mem.threadSummary}`);
+  }
   if (mem.usualProducts?.length) {
     lines.push(
       `Compra habitual: ${mem.usualProducts
@@ -348,4 +358,18 @@ export function inferUsualIntent(text, mem) {
     };
   }
   return null;
+}
+
+/** Actualiza tema/resumen del hilo tras un turno (continuidad tipo chat). */
+export function rememberThreadContext(userId, { topic = '', summary = '' } = {}) {
+  if (!userId) return load(userId);
+  const mem = load(userId);
+  const nextTopic = String(topic || mem.lastThreadTopic || '').slice(0, 40);
+  const nextSummary = String(summary || mem.threadSummary || '').slice(0, 400);
+  if (nextTopic === mem.lastThreadTopic && nextSummary === mem.threadSummary) return mem;
+  return save(userId, {
+    ...mem,
+    lastThreadTopic: nextTopic,
+    threadSummary: nextSummary,
+  });
 }

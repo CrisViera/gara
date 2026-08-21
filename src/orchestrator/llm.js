@@ -6,6 +6,7 @@ import { getIdentity } from '../identity/context.js';
 import { firstName } from '../identity/name.js';
 import { getMemory, memoryPromptLines } from '../memory/store.js';
 import { buildSystemPrompt, buildSynthPrompt, identityInstructions } from '../prompts/system.js';
+import { sliceForSynth, sliceHistory } from './context.js';
 
 let client;
 
@@ -29,11 +30,12 @@ function usesReasoning(model) {
 }
 
 function completionParams(extra = {}) {
+  const model = extra.model || config.groqModel;
   const params = {
-    model: config.groqModel,
     ...extra,
+    model,
   };
-  if (usesReasoning(config.groqModel)) {
+  if (usesReasoning(model)) {
     params.reasoning_effort = config.groqReasoningEffort || 'low';
     params.include_reasoning = false;
   }
@@ -42,23 +44,38 @@ function completionParams(extra = {}) {
 
 /**
  * @param {{ role: string, content: string }[]} messages
+ * @param {{ threadSummary?: string }} [opts]
  */
-export async function planWithLlm(messages) {
+export async function planWithLlm(messages, opts = {}) {
   const identity = getIdentity();
   const { linkedLabels, unlinkedLabels } = describeLinkStatus(identity?.links || {});
-  const memoryLines = memoryPromptLines(getMemory(identity?.user?.id));
+  const mem = getMemory(identity?.user?.id);
+  const memoryLines = memoryPromptLines(mem);
   const userName = firstName(identity?.user);
   const loc = identity?.location;
   const placeSummary = loc?.summary || loc?.label || '';
-  const system = buildSystemPrompt({ dryRun: config.dryRun, linkedLabels, unlinkedLabels, memoryLines, userName, placeSummary });
+  const threadSummary = opts.threadSummary || mem?.threadSummary || '';
+  const system = buildSystemPrompt({
+    dryRun: config.dryRun,
+    linkedLabels,
+    unlinkedLabels,
+    memoryLines,
+    userName,
+    placeSummary,
+    threadSummary,
+  });
   try {
     const completion = await getClient().chat.completions.create(
       completionParams({
+        model: config.groqModel,
         temperature: 0.3,
         max_tokens: 700,
         tools: toLlmTools(false),
         tool_choice: 'auto',
-        messages: [{ role: 'system', content: system }, ...messages.slice(-10)],
+        messages: [
+          { role: 'system', content: system },
+          ...sliceHistory(messages, config.planHistoryLimit),
+        ],
       }),
     );
 
@@ -89,10 +106,11 @@ export async function planWithLlm(messages) {
   }
 }
 
-async function collectText({ temperature, max_tokens, messages, onToken }) {
+async function collectText({ temperature, max_tokens, messages, onToken, model }) {
   const stream = typeof onToken === 'function';
   const completion = await getClient().chat.completions.create(
     completionParams({
+      model: model || config.groqChatModel,
       temperature,
       max_tokens,
       messages,
@@ -118,6 +136,7 @@ export async function generateCreativeText({ system, user, maxTokens = 500 } = {
     return await collectText({
       temperature: 0.8,
       max_tokens: maxTokens,
+      model: config.groqChatModel,
       messages: [
         { role: 'system', content: system },
         { role: 'user', content: user },
@@ -130,17 +149,22 @@ export async function generateCreativeText({ system, user, maxTokens = 500 } = {
 
 /**
  * Respuesta humana final (sin tools).
- * @param {{ userText: string, history?: object[], actionsSummary: string, draft?: string|null, onToken?: function }} input
+ * @param {{ userText: string, history?: object[], actionsSummary: string, draft?: string|null, verifiedBlocks?: string[], threadSummary?: string, onToken?: function }} input
  */
 export async function synthesizeReply(input) {
   if (!config.groqApiKey) {
     return null;
   }
 
-  const history = (input.history || []).slice(-8);
+  const history = sliceForSynth(input.history || [], config.synthHistoryLimit);
+  const verified = (input.verifiedBlocks || []).filter(Boolean).join('\n\n');
   const userBlock = [
     `Mensaje del usuario: ${input.userText}`,
-    `Resumen interno de lo ocurrido (no lo copies literal):\n${input.actionsSummary}`,
+    input.threadSummary ? `Contexto del hilo:\n${input.threadSummary}` : '',
+    `Resumen interno de lo ocurrido (no lo copies literal; úsalo como verdad):\n${input.actionsSummary}`,
+    verified
+      ? `Datos ya verificados (conserva el orden y los saltos de línea; puedes suavizar el tono pero no inventes ni omitas ítems):\n${verified}`
+      : '',
     input.draft ? `Borrador opcional del planificador:\n${input.draft}` : '',
   ]
     .filter(Boolean)
@@ -149,10 +173,11 @@ export async function synthesizeReply(input) {
   try {
     return await collectText({
       temperature: 0.55,
-      max_tokens: 280,
+      max_tokens: config.synthMaxTokens,
+      model: config.groqChatModel,
       messages: [
         { role: 'system', content: buildSynthPrompt({ userName: firstName(getIdentity()?.user) }) },
-        ...history.slice(-4),
+        ...history,
         { role: 'user', content: userBlock },
       ],
       onToken: input.onToken,
@@ -169,16 +194,23 @@ export async function chatAsPerson(messages, extra = {}) {
   if (!config.groqApiKey) return null;
   const userName = firstName(getIdentity()?.user);
   const who = identityInstructions(userName);
+  const mem = getMemory(getIdentity()?.user?.id);
+  const threadBit = mem?.threadSummary
+    ? ` Contexto reciente del hilo: ${mem.threadSummary}`
+    : mem?.lastThreadTopic
+      ? ` Tema reciente: ${mem.lastThreadTopic}.`
+      : '';
   try {
     return await collectText({
       temperature: 0.6,
-      max_tokens: 280,
+      max_tokens: config.chatMaxTokens,
+      model: config.groqChatModel,
       messages: [
         {
           role: 'system',
-          content: `Eres Gara, una asistente cercana. Español natural, breve, sin tools ni tecnicismos. ${who} Si preguntan qué haces, explica con calidez que le ayudas con sus apps del día a día.`,
+          content: `Eres Gara, una asistente cercana. Español natural, clara, sin tools ni tecnicismos. ${who}${threadBit} Si preguntan qué haces, explica con calidez que le ayudas con sus apps del día a día. Si hay varios datos, ordénalos en líneas.`,
         },
-        ...messages.slice(-10),
+        ...sliceHistory(messages, config.planHistoryLimit),
       ],
       onToken: extra?.onToken,
     });

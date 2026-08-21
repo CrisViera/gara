@@ -151,7 +151,8 @@ const voiceHudOpen = computed(() => {
 /** Ambiente del chat: tú escribes → ella piensa → ella responde */
 const chatMood = computed(() => {
   if (sending.value) {
-    if (streamPhase.value === 'writing') return 'responding'
+    const phase = String(streamPhase.value || '')
+    if (phase === 'writing' || /escribiendo/i.test(phase)) return 'responding'
     const streaming = messages.value.some((m) => m.streaming && String(m.text || '').length > 0)
     if (streaming) return 'responding'
     return 'thinking'
@@ -164,8 +165,9 @@ const chatMood = computed(() => {
 
 const phaseCopy = computed(() => {
   const p = streamPhase.value
-  if (!p || p === 'writing') return 'Pensando…'
-  if (p === 'thinking') return 'Pensando…'
+  if (!p || p === 'writing' || p === 'thinking') return 'Pensando…'
+  if (/escribiendo/i.test(p)) return 'Escribiendo…'
+  if (/interpretando/i.test(p)) return 'Interpretando…'
   return p
 })
 
@@ -1117,7 +1119,7 @@ async function submit(text, opts = {}) {
         onEvent(ev) {
           if (ev.type === 'phase') streamPhase.value = ev.phase || ''
           if (ev.type === 'token' && ev.delta) {
-            streamPhase.value = 'writing'
+            streamPhase.value = 'Escribiendo…'
             patchMessage(garaId, (m) => ({ ...m, text: `${m.text || ''}${ev.delta}` }))
             if (ttsEnabled.value && (opts.fromVoice || voiceMode.value)) {
               speakBuf += ev.delta
@@ -1959,7 +1961,7 @@ function formatTime(ts) {
 
           <Transition name="fade">
             <div
-              v-if="sending && streamPhase !== 'writing'"
+              v-if="sending && streamPhase !== 'writing' && !/escribiendo/i.test(streamPhase || '')"
               class="typing-wrap"
               data-mood="thinking"
               aria-live="polite"

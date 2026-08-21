@@ -22,10 +22,17 @@ import { inferUndo } from '../intent/undo.js';
 import { POLICY_MESSAGES } from '../policy/autonomy.js';
 import { decorateAction, emitReplyChunks, enrichPending } from '../present/cards.js';
 import { humanToolLabel, phaseLabel, toolApp } from '../present/labels.js';
-import { getMemory, learnFromUtterance, rememberFromAction } from '../memory/store.js';
+import { getMemory, learnFromUtterance, rememberFromAction, rememberThreadContext } from '../memory/store.js';
 import { describeFoodImage } from './vision.js';
 import { chatAsPerson, planWithLlm, synthesizeReply } from './llm.js';
 import { detectCrisisSignal, evaluateToolCall } from './policyGate.js';
+import { scrubFalseWriteClaims } from './scrub.js';
+import {
+  buildThreadSummary,
+  inferThreadTopic,
+  sliceHistory,
+  verifiedBlocksFromActions,
+} from './context.js';
 
 /**
  * @typedef {object} PendingConfirmation
@@ -45,7 +52,7 @@ export async function handleTurn(input = {}) {
           input.onEvent({ type: 'token', delta });
         }
       : undefined;
-  input.onEvent?.({ type: 'phase', phase: 'thinking' });
+  input.onEvent?.({ type: 'phase', phase: 'Interpretando…' });
   const result = await runTurn({ ...input, onToken, onEvent: input.onEvent });
   return deliverTurn(result, input.onEvent, streamState);
 }
@@ -56,12 +63,14 @@ async function deliverTurn(result, onEvent, streamState) {
   const out = { ...result, actions, pending };
   delete out._streamedReply;
   if (typeof onEvent === 'function') {
-    onEvent({ type: 'phase', phase: 'writing' });
     for (const action of actions) {
       onEvent({ type: 'action', action });
     }
     if (!streamState?.streamed && out.reply) {
+      onEvent({ type: 'phase', phase: 'Escribiendo…' });
       emitReplyChunks(out.reply, onEvent);
+    } else if (streamState?.streamed) {
+      onEvent({ type: 'phase', phase: 'Escribiendo…' });
     }
     onEvent({ type: 'done', result: out });
   }
@@ -154,7 +163,7 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
   const messages = [...history, { role: 'user', content: userText }];
 
   if (pending && isShortAffirmative(userText)) {
-    return finalizeConfirmedAction(pending, userText, history);
+    return finalizeConfirmedAction(pending, userText, history, onToken, onEvent);
   }
 
   if (pending && isShortNegative(userText)) {
@@ -189,18 +198,12 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
         parsedSets.length === 1 ? parsedSets[0] : { series: parsedSets },
         onEvent,
       );
-      return {
-        ...local,
-        reply: userFacingReply(local) || local.reply,
-      };
+      return finalizeLocalTurn(local, { userText, history, onToken, onEvent });
     }
     const consult = inferConsult(userText);
     if (consult) {
       const local = await handleLocalAuto(consult.tool, consult.args, onEvent);
-      return {
-        ...local,
-        reply: userFacingReply(local) || local.reply,
-      };
+      return finalizeLocalTurn(local, { userText, history, onToken, onEvent });
     }
 
     // Clima / dónde estoy: respuesta directa si hay zona; si no, pedir permiso.
@@ -250,10 +253,7 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
         };
       }
       const local = await handleLocalAuto('request_location', {}, onEvent);
-      return {
-        ...local,
-        reply: userFacingReply(local) || local.reply,
-      };
+      return finalizeLocalTurn(local, { userText, history, onToken, onEvent });
     }
 
     const quick = inferQuickAction(userText, getMemory(userId), {
@@ -261,16 +261,19 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
     });
     if (quick) {
       const local = await handleLocalAuto(quick.tool, quick.args, onEvent);
-      return {
-        ...local,
-        reply: userFacingReply(local) || local.reply,
-      };
+      return finalizeLocalTurn(local, { userText, history, onToken, onEvent });
     }
   }
 
+  const mem = getMemory(userId);
+  const threadSummary =
+    mem?.threadSummary ||
+    buildThreadSummary(history, { topic: mem?.lastThreadTopic || '' });
+
   let plan;
   try {
-    plan = await planWithLlm(messages);
+    onEvent?.({ type: 'phase', phase: 'Interpretando…' });
+    plan = await planWithLlm(sliceHistory(messages, config.planHistoryLimit), { threadSummary });
   } catch (err) {
     const conversational = await chatAsPerson(messages, { onToken });
     if (conversational) {
@@ -283,7 +286,7 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
     }
     if (!config.groqApiKey || isLlmConnectivityError(err)) {
       const fallback = await offlineHeuristic(userText);
-      return softenHeuristicReply(fallback, userText, history, onToken);
+      return softenHeuristicReply(fallback, userText, history, onToken, onEvent);
     }
     return {
       reply:
@@ -302,10 +305,7 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
       });
       if (forced?.tool === 'igym_register_consumo') {
         const local = await handleLocalAuto(forced.tool, forced.args, onEvent);
-        return {
-          ...local,
-          reply: userFacingReply(local) || local.reply,
-        };
+        return finalizeLocalTurn(local, { userText, history, onToken, onEvent });
       }
     }
     let reply =
@@ -313,6 +313,7 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
       (await chatAsPerson(messages, { onToken })) ||
       'Estoy aquí para echarte un cable con tus apps. ¿Qué te apetece?';
     reply = scrubFalseWriteClaims(reply, []);
+    touchThreadMemory(userId, [], userText, history);
     return { reply, pending: null, actions: [], dryRun: config.dryRun };
   }
 
@@ -445,19 +446,17 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
     }
   }
 
-  const reply = scrubFalseWriteClaims(
-    userFacingReply({ actions, facts, pending: nextPending }) ||
-      (await humanize({
-        userText,
-        history,
-        facts,
-        actions,
-        draft: plan.content,
-        pending: nextPending,
-        onToken,
-      })),
+  const reply = await composeReply({
+    userText,
+    history,
+    facts,
     actions,
-  );
+    draft: plan.content,
+    pending: nextPending,
+    onToken,
+    onEvent,
+  });
+  touchThreadMemory(userId, actions, userText, history);
 
   return {
     reply,
@@ -468,7 +467,7 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
   };
 }
 
-async function finalizeConfirmedAction(pending, userText, history) {
+async function finalizeConfirmedAction(pending, userText, history, onToken, onEvent) {
   const args =
     pending.toolName === 'igym_register_consumo'
       ? enrichConsumoFromUserText({ ...pending.arguments, confirmed: true }, userText)
@@ -481,8 +480,16 @@ async function finalizeConfirmedAction(pending, userText, history) {
   if (decision.status !== 'allowed') {
     return {
       reply:
-        userFacingReply({ actions: [decision], pending }) ||
-        'No pude confirmarlo. ¿Lo intentamos de otra forma?',
+        (await composeReply({
+          userText,
+          history,
+          facts: [`Pendiente de confirmación en ${toolApp(pending.toolName)}.`],
+          actions: [decision],
+          pending,
+          onToken,
+          onEvent,
+          preferLocal: true,
+        })) || 'No pude confirmarlo. ¿Lo intentamos de otra forma?',
       pending,
       actions: [decision],
     };
@@ -491,7 +498,7 @@ async function finalizeConfirmedAction(pending, userText, history) {
   const actions = [];
   const facts = [];
   try {
-    const result = await runTool(pending.toolName, args);
+    const result = await runTool(pending.toolName, args, onEvent);
     actions.push({ status: 'executed', tool: pending.toolName, result });
     facts.push(factFromResult(pending.toolName, result));
   } catch (err) {
@@ -505,18 +512,16 @@ async function finalizeConfirmedAction(pending, userText, history) {
     }
   }
 
-  const reply = scrubFalseWriteClaims(
-    userFacingReply({ actions, facts, pending: null }) ||
-      (await humanize({
-        userText,
-        history,
-        facts,
-        actions,
-        pending: null,
-        onToken,
-      })),
+  const reply = await composeReply({
+    userText,
+    history,
+    facts,
     actions,
-  );
+    pending: null,
+    onToken,
+    onEvent,
+  });
+  touchThreadMemory(getIdentity()?.user?.id, actions, userText, history);
 
   return {
     reply,
@@ -526,9 +531,103 @@ async function finalizeConfirmedAction(pending, userText, history) {
   };
 }
 
-async function humanize({ userText, history, facts, draft = null, pending = null, actions = [], onToken }) {
+/**
+ * Voz = modelo; verdad = facts + bloques verificados.
+ * Solo cae a plantilla si no hay Groq o falla la síntesis.
+ */
+async function composeReply({
+  userText,
+  history,
+  facts = [],
+  actions = [],
+  draft = null,
+  pending = null,
+  onToken,
+  onEvent,
+  preferLocal = false,
+} = {}) {
   const local = userFacingReply({ actions, facts, pending });
-  if (local) return local;
+  if (preferLocal && local) {
+    return scrubFalseWriteClaims(local, actions);
+  }
+  if (!config.groqApiKey) {
+    return scrubFalseWriteClaims(local || 'Listo.', actions);
+  }
+
+  onEvent?.({ type: 'phase', phase: 'Escribiendo…' });
+  const spoken = await humanize({
+    userText,
+    history,
+    facts,
+    draft,
+    pending,
+    actions,
+    onToken,
+  });
+  if (spoken) return scrubFalseWriteClaims(spoken, actions);
+  return scrubFalseWriteClaims(local || 'Listo.', actions);
+}
+
+async function finalizeLocalTurn(local, { userText, history, onToken, onEvent }) {
+  const actions = local.actions || [];
+  const facts = factsFromActions(actions, local.pending);
+  const reply = await composeReply({
+    userText,
+    history,
+    facts,
+    actions,
+    pending: local.pending,
+    onToken,
+    onEvent,
+  });
+  touchThreadMemory(getIdentity()?.user?.id, actions, userText, history);
+  return {
+    ...local,
+    reply,
+    opens: local.opens || extractOpens(actions),
+  };
+}
+
+function factsFromActions(actions = [], pending = null) {
+  const facts = [];
+  for (const a of actions) {
+    if (a.status === 'executed' || a.status === 'needs_context') {
+      facts.push(factFromResult(a.tool || a.toolName, a.result));
+    } else if (a.status === 'pending_confirmation') {
+      facts.push(
+        `Pendiente de confirmación: ${humanToolLabel(a.toolName || a.tool)} en ${toolApp(a.toolName || a.tool)}. Detalle: ${summarizeArgs(a.proposedArguments || a.arguments || {})}.`,
+      );
+    } else if (a.status === 'error') {
+      facts.push(
+        a.code === 'APP_NOT_LINKED'
+          ? `La app ${toolApp(a.tool || a.toolName)} no está vinculada.`
+          : `Falló ${humanToolLabel(a.tool || a.toolName)} en ${toolApp(a.tool || a.toolName)}.`,
+      );
+    }
+  }
+  if (pending && !facts.some((f) => /Pendiente de confirmación/.test(f))) {
+    facts.push(
+      `Debes pedir confirmación amable (sí/no) antes de seguir, nombrando la app ${toolApp(pending.toolName)}.`,
+    );
+  }
+  return facts.filter(Boolean);
+}
+
+function touchThreadMemory(userId, actions, userText, history) {
+  if (!userId) return;
+  const topic = inferThreadTopic(actions, userText);
+  const summary = buildThreadSummary(history, {
+    topic: topic || getMemory(userId)?.lastThreadTopic || '',
+  });
+  rememberThreadContext(userId, { topic, summary });
+}
+
+async function humanize({ userText, history, facts, draft = null, pending = null, actions = [], onToken }) {
+  const mem = getMemory(getIdentity()?.user?.id);
+  const threadSummary =
+    mem?.threadSummary ||
+    buildThreadSummary(history, { topic: mem?.lastThreadTopic || '' });
+  const verifiedBlocks = verifiedBlocksFromActions(actions);
 
   const touched = facts
     .map((f) => {
@@ -555,6 +654,8 @@ async function humanize({ userText, history, facts, draft = null, pending = null
     history,
     actionsSummary: actionsSummary || 'Sin acciones; conversación abierta.',
     draft,
+    verifiedBlocks,
+    threadSummary,
     onToken,
   });
   if (synth) return synth;
@@ -583,38 +684,28 @@ async function humanize({ userText, history, facts, draft = null, pending = null
       ? `Se me ha atravesado algo al usarla en ${app}. ¿Lo reintentamos o preferías otra cosa?`
       : 'Se me ha atravesado algo al hacerlo. ¿Lo reintentamos o preferías otra cosa?';
   }
+  if (verifiedBlocks[0]) return verifiedBlocks[0];
   if (uniqueApps.length === 1) {
-    return `Listo, lo he hecho en ${uniqueApps[0]}. ¿Seguimos con algo más?`;
+    return `Listo, lo he hecho en ${uniqueApps[0]}.`;
   }
   if (uniqueApps.length > 1) {
-    return `Listo: lo he gestionado en ${uniqueApps.join(' y ')}. ¿Algo más?`;
+    return `Listo: lo he gestionado en ${uniqueApps.join(' y ')}.`;
   }
-  return 'Hecho. ¿Seguimos con algo más?';
+  return null;
 }
 
-async function softenHeuristicReply(fallback, userText, history, onToken) {
-  const facts = (fallback.actions || [])
-    .map((a) => {
-      if (a.status === 'executed' || a.status === 'needs_context') {
-        return factFromResult(a.tool, a.result);
-      }
-      if (a.status === 'pending_confirmation') {
-        return `Pendiente de confirmación: ${humanToolLabel(a.toolName || a.tool)}.`;
-      }
-      return null;
-    })
-    .filter(Boolean);
-
-  const reply =
-    userFacingReply(fallback) ||
-    (await humanize({
-      userText,
-      history,
-      facts: facts.length ? facts : [`Respuesta heurística: ${fallback.reply}`],
-      actions: fallback.actions || [],
-      pending: fallback.pending,
-      onToken,
-    }));
+async function softenHeuristicReply(fallback, userText, history, onToken, onEvent) {
+  const facts = factsFromActions(fallback.actions || [], fallback.pending);
+  const reply = await composeReply({
+    userText,
+    history,
+    facts: facts.length ? facts : [`Respuesta heurística: ${fallback.reply}`],
+    actions: fallback.actions || [],
+    pending: fallback.pending,
+    onToken,
+    onEvent,
+    preferLocal: !config.groqApiKey,
+  });
 
   return { ...fallback, reply };
 }
@@ -677,32 +768,7 @@ function extractOpens(actions) {
 }
 
 /** Evita «lo he apuntado» si no hubo escritura real en una app. */
-function scrubFalseWriteClaims(reply, actions = []) {
-  const text = String(reply || '').trim();
-  if (!text) return text;
-  const wrote = (actions || []).some(
-    (a) =>
-      a.status === 'executed' &&
-      !a.result?.dry_run &&
-      a.tool !== 'ask_clarification' &&
-      a.tool !== 'request_location' &&
-      a.tool !== 'open_app' &&
-      a.tool !== 'igym_get_nutricion_hoy' &&
-      a.tool !== 'igym_list_workout' &&
-      a.tool !== 'mindra_list_emotions' &&
-      !String(a.tool || '').includes('_list_') &&
-      !String(a.tool || '').includes('_get_'),
-  );
-  if (wrote) return text;
-  const claimsWrite =
-    /\b(lo he apuntado|lo apunt[eé]|ya est[aá] (en|apuntad)|registrad[oa] en|he anotado|he registrado|he sumado)\b/i.test(
-      text,
-    );
-  if (!claimsWrite) return text;
-  const failed = (actions || []).find((a) => a.status === 'error');
-  if (failed?.error) return String(failed.error);
-  return 'Aún no lo he guardado en iGym. Dime otra vez qué comiste (o elige el alimento en iGym) y lo apunto de verdad.';
-}
+export { scrubFalseWriteClaims } from './scrub.js';
 
 function wrongOpenHint(appKey) {
   if (appKey === 'mindra') return 'QueFalta ni iGym';
@@ -826,11 +892,7 @@ export function userFacingReply({ actions = [], facts = [], pending = null } = {
   );
   if (done) {
     const msg = stripMarkdown(done.result.mensaje || done.result.message);
-    if (msg) {
-      const follow = name ? `¿Seguimos con algo más, ${name}?` : '¿Seguimos con algo más?';
-      const gap = msg.includes('\n') ? '\n\n' : ' ';
-      return `${msg}${gap}${follow}`;
-    }
+    if (msg) return msg;
   }
 
   const simulated = list.find((a) => a.status === 'executed' && a.result?.dry_run);
@@ -990,8 +1052,8 @@ async function handleLocalAuto(name, args, onEvent) {
   try {
     const result = await runTool(name, args, onEvent);
     if (result?.needs_context) {
-      const local = {
-        reply: factFromResult(name, result),
+      return {
+        reply: result.question || factFromResult(name, result),
         pending:
           result.reason === 'no_active_workout'
             ? {
@@ -1003,17 +1065,15 @@ async function handleLocalAuto(name, args, onEvent) {
         dryRun: config.dryRun,
         mode: 'offline_heuristic',
       };
-      return { ...local, reply: userFacingReply(local) || result.question || local.reply };
     }
-    const local = {
-      reply: factFromResult(name, result),
+    return {
+      reply: result?.mensaje || result?.message || factFromResult(name, result),
       pending: null,
       actions: [{ status: 'executed', tool: name, result }],
       opens: extractOpens([{ status: 'executed', tool: name, result }]),
       dryRun: config.dryRun,
       mode: 'offline_heuristic',
     };
-    return { ...local, reply: userFacingReply(local) || local.reply };
   } catch (err) {
     const actions = [
       {
@@ -1026,7 +1086,7 @@ async function handleLocalAuto(name, args, onEvent) {
       },
     ];
     return {
-      reply: userFacingReply({ actions }) || err.message,
+      reply: err.message,
       pending: null,
       actions,
       mode: 'offline_heuristic',
