@@ -20,6 +20,7 @@ export const config = {
   garaApiKey: process.env.GARA_API_KEY?.trim() || '',
   jwtSecret: process.env.GARA_JWT_SECRET?.trim() || process.env.GARA_API_KEY?.trim() || 'gara-dev-jwt-change-me',
   identityVaultKey: process.env.GARA_VAULT_KEY?.trim() || '',
+  identityFile: process.env.GARA_IDENTITY_FILE || join(process.cwd(), 'data', 'identity.json'),
   tlsCert: process.env.GARA_TLS_CERT || '',
   tlsKey: process.env.GARA_TLS_KEY || '',
   apps: {

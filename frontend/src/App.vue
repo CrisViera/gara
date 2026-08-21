@@ -6,6 +6,7 @@ import {
   fetchConversationsRemote,
   fetchGreeting,
   fetchMemory,
+  getSessionToken,
   saveConversationsRemote,
   saveMemory,
   sendChat,
@@ -56,6 +57,7 @@ let swipeStartX = 0
 let swipeStartY = 0
 let swipeBase = 0
 let swipeMoved = false
+let holdTimer = null
 let swipePointerId = null
 /** @type {'x' | 'y' | null} */
 let swipeAxis = null
@@ -277,19 +279,19 @@ const voice = useVoice({
 
 onMounted(async () => {
   await auth.restore()
-  await hydrateRemoteData()
-  const list = store.list()
-  conversations.value = list
-  activeId.value = list[0]?.id
-  maybeShowOnboarding()
-  hydrateGreeting()
+  if (user.value) {
+    await hydrateRemoteData()
+    const list = store.list()
+    conversations.value = list
+    activeId.value = list[0]?.id
+    maybeShowOnboarding()
+    hydrateGreeting()
+    schedule.start(() => ({ memory: memory.value, name: displayName.value }))
+  }
   queued.value = outbox.list().length
   const shared = await consumeShareTarget()
   if (shared?.text) input.value = shared.text
   if (shared?.image) pendingImage.value = { dataUrl: shared.image, name: 'compartida' }
-  if (user.value) {
-    schedule.start(() => ({ memory: memory.value, name: displayName.value }))
-  }
   window.addEventListener('online', flushOutbox)
 
   onResize = () => {
@@ -360,13 +362,13 @@ function shouldAvoidAutoFocus() {
 }
 
 function overlayBlocksComposer() {
-  return showOnboarding.value || accountOpen.value
+  return showOnboarding.value || accountOpen.value || Boolean(renamingId.value)
 }
 
 function composerHeld() {
   if (overlayBlocksComposer()) return true
   const a = document.activeElement
-  return Boolean(a?.closest?.('.sidebar, .overlay, .onboard, .msg-menu, .attach-wrap, .conv-search'))
+  return Boolean(a?.closest?.('.sidebar, .overlay, .onboard, .msg-menu, .attach-wrap, .conv-search, .rename-input, .chat-name'))
 }
 
 function isInteractiveTarget(el) {
@@ -533,6 +535,7 @@ function finishOnboarding(payload) {
 }
 
 async function hydrateGreeting() {
+  if (!getSessionToken() || !user.value) return
   const conv = active.value
   if (!conv) return
   const first = conv.messages[0]
@@ -600,6 +603,7 @@ function scheduleConvSync() {
 }
 
 async function hydrateRemoteData() {
+  if (!getSessionToken() || !user.value) return
   try {
     const [mem, remote] = await Promise.all([
       fetchMemory().catch(() => null),
@@ -667,10 +671,18 @@ function toggleConvMenu(id) {
 }
 
 function startRename(c) {
+  if (!c?.id) return
   renamingId.value = c.id
   renameDraft.value = c.title || ''
   menuOpenId.value = null
+  swipeOpenId.value = null
+  if (isCompact.value) sidebarOpen.value = false
   nextTick(() => document.querySelector('.rename-input')?.focus())
+}
+
+function cancelRename() {
+  renamingId.value = null
+  renameDraft.value = ''
 }
 
 function commitRename() {
@@ -707,6 +719,15 @@ function onSwipeStart(e, id) {
   if (swipeOpenId.value && swipeOpenId.value !== id) {
     swipeOpenId.value = null
   }
+  clearTimeout(holdTimer)
+  holdTimer = setTimeout(() => {
+    if (swipeMoved || swipeDragId.value !== id) return
+    const conv = conversations.value.find((row) => row.id === id)
+    swipeMoved = true
+    swipeDragId.value = null
+    swipeX.value = 0
+    startRename(conv)
+  }, 500)
 }
 
 function onSwipeMove(e, id) {
@@ -718,6 +739,7 @@ function onSwipeMove(e, id) {
     swipeAxis = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'x' : 'y'
   }
   if (swipeAxis !== 'x') return
+  clearTimeout(holdTimer)
   if (e.currentTarget?.setPointerCapture && !e.currentTarget.hasPointerCapture?.(e.pointerId)) {
     e.currentTarget.setPointerCapture(e.pointerId)
   }
@@ -728,6 +750,7 @@ function onSwipeMove(e, id) {
 }
 
 function onSwipeEnd(e, id) {
+  clearTimeout(holdTimer)
   if (swipeDragId.value !== id) return
   if (swipeAxis === 'x') {
     const open = swipeX.value <= -SWIPE_THRESHOLD
@@ -753,7 +776,7 @@ function convFrontStyle(id) {
 function onDocPointerDown(e) {
   lastPointerTarget = e.target
   const t = e.target
-  if (t?.closest?.('.conv-more-wrap, .msg-more, .attach-wrap')) return
+  if (t?.closest?.('.conv-more-wrap, .msg-more, .attach-wrap, .rename-input, .chat-name')) return
   menuOpenId.value = null
   msgMenuId.value = null
   attachOpen.value = false
@@ -765,6 +788,10 @@ function onDocPointerDown(e) {
 
 function onConvKeydown(e) {
   if (e.key !== 'Escape') return
+  if (renamingId.value) {
+    cancelRename()
+    return
+  }
   if (voiceHudOpen.value) {
     stopVoiceHud()
     return
@@ -1429,7 +1456,7 @@ function formatTime(ts) {
               v-model="renameDraft"
               class="rename-input"
               @keydown.enter.prevent="commitRename"
-              @keydown.esc.prevent="renamingId = null"
+              @keydown.esc.prevent="cancelRename"
               @blur="commitRename"
             />
             <button
@@ -1438,6 +1465,7 @@ function formatTime(ts) {
               class="conv-item"
               :data-active="c.id === activeId"
               @click="onConvPick(c.id)"
+              @dblclick.stop="startRename(c)"
             >
               <span class="conv-title">{{ c.title }}</span>
               <span class="conv-time">{{ formatTime(c.updatedAt) }}</span>
@@ -1514,6 +1542,25 @@ function formatTime(ts) {
 
         <div class="brand-block">
           <h1 class="wordmark">Gara</h1>
+          <input
+            v-if="active && renamingId === active.id && !sidebarOpen"
+            v-model="renameDraft"
+            class="rename-input chat-rename"
+            maxlength="80"
+            aria-label="Nombre de la conversación"
+            @keydown.enter.prevent="commitRename"
+            @keydown.esc.prevent="cancelRename"
+            @blur="commitRename"
+          />
+          <button
+            v-else-if="active"
+            type="button"
+            class="chat-name"
+            title="Cambiar el nombre de esta conversación"
+            @click="startRename(active)"
+          >
+            {{ active.title }}
+          </button>
         </div>
 
         <div class="top-actions">
@@ -2140,6 +2187,11 @@ function formatTime(ts) {
 .conv-row:has(.conv-swipe-del) {
   overflow: hidden;
 }
+.conv-row:has(.conv-menu),
+.conv-row:has(.rename-input) {
+  overflow: visible;
+  z-index: 5;
+}
 
 .conv-swipe-del {
   position: absolute;
@@ -2342,6 +2394,33 @@ function formatTime(ts) {
   line-height: 1;
   letter-spacing: -0.03em;
   color: var(--sea-deep);
+}
+
+.chat-name {
+  display: block;
+  width: 100%;
+  margin: 0.28rem 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chat-name:focus-visible {
+  outline: none;
+  color: var(--sea-deep);
+}
+.chat-rename {
+  width: min(100%, 16rem);
+  margin: 0.25rem auto 0;
+  text-align: center;
 }
 
 .tagline {

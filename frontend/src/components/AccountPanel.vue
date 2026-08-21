@@ -27,7 +27,6 @@ const auth = useAuth()
 const { user, links, catalog } = auth
 const { isDark, toggle: toggleTheme } = useTheme()
 const geo = useLocation()
-const secure = typeof window !== 'undefined' && window.isSecureContext
 
 const selected = ref('')
 const identifier = ref('')
@@ -362,9 +361,6 @@ async function toggleLocation() {
         <p class="hint">
           Gara te habla de tú, por tu nombre, y aprende costumbres con tu consentimiento. Cumplimos
           LOPD y RGPD.
-        </p>
-        <p class="hint">
-          Conexión: {{ secure ? 'HTTPS (micrófono y ubicación pueden funcionar)' : 'HTTP (en iPhone el micrófono y la ubicación suelen fallar)' }}.
         </p>
         <div class="legal-links">
           <button type="button" class="linkish" @click="$emit('open-legal', 'privacy')">

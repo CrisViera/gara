@@ -14,6 +14,12 @@ try {
   /* ignore */
 }
 
-registerSW({ immediate: true })
+if (import.meta.env.PROD) {
+  try {
+    registerSW({ immediate: true })
+  } catch {
+    /* ignore */
+  }
+}
 
 createApp(App).mount('#app')
