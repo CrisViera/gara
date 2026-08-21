@@ -21,6 +21,17 @@ function blank() {
     briefingHour: 8,
     briefingOn: true,
     notifyOn: true,
+    locationOn: false,
+    micOn: false,
+    cameraOn: false,
+    ttsOn: true,
+    voicePrefs: {
+      voiceURI: '',
+      voiceName: '',
+      rate: 1,
+      pitch: 1,
+      lang: 'es-ES',
+    },
     updatedAt: Date.now(),
   };
 }
@@ -75,7 +86,25 @@ export function sanitizeMemory(parsed = {}) {
     briefingHour: Math.min(23, Math.max(0, Number(parsed.briefingHour ?? 8) || 8)),
     briefingOn: parsed.briefingOn !== false,
     notifyOn: parsed.notifyOn !== false,
+    locationOn: Boolean(parsed.locationOn),
+    micOn: Boolean(parsed.micOn),
+    cameraOn: Boolean(parsed.cameraOn),
+    ttsOn: parsed.ttsOn !== false,
+    voicePrefs: sanitizeVoicePrefs(parsed.voicePrefs),
   };
+}
+
+function sanitizeVoicePrefs(raw) {
+  const v = raw && typeof raw === 'object' ? raw : {}
+  const rate = Number(v.rate)
+  const pitch = Number(v.pitch)
+  return {
+    voiceURI: String(v.voiceURI || '').slice(0, 200),
+    voiceName: String(v.voiceName || '').slice(0, 120),
+    rate: Number.isFinite(rate) ? Math.min(1.4, Math.max(0.7, rate)) : 1,
+    pitch: Number.isFinite(pitch) ? Math.min(1.3, Math.max(0.7, pitch)) : 1,
+    lang: String(v.lang || 'es-ES').slice(0, 16) || 'es-ES',
+  }
 }
 
 function bumpProduct(list, item) {

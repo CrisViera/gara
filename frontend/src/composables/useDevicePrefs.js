@@ -1,0 +1,158 @@
+import { computed, ref } from 'vue'
+
+const KEY = 'gara.prefs'
+
+const defaults = () => ({
+  locationOn: false,
+  micOn: false,
+  cameraOn: false,
+  ttsOn: true,
+  voiceURI: '',
+  voiceName: '',
+  rate: 1,
+  pitch: 1,
+  lang: 'es-ES',
+})
+
+function read() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || 'null')
+    if (!raw || typeof raw !== 'object') return defaults()
+    return {
+      ...defaults(),
+      ...raw,
+      rate: clamp(Number(raw.rate) || 1, 0.7, 1.4),
+      pitch: clamp(Number(raw.pitch) || 1, 0.7, 1.3),
+      lang: String(raw.lang || 'es-ES').slice(0, 16),
+      voiceURI: String(raw.voiceURI || '').slice(0, 200),
+      voiceName: String(raw.voiceName || '').slice(0, 120),
+      locationOn: Boolean(raw.locationOn),
+      micOn: Boolean(raw.micOn),
+      cameraOn: Boolean(raw.cameraOn),
+      ttsOn: raw.ttsOn !== false,
+    }
+  } catch {
+    return defaults()
+  }
+}
+
+function clamp(n, min, max) {
+  return Math.min(max, Math.max(min, n))
+}
+
+function write(next) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next))
+  } catch {
+    /* ignore */
+  }
+}
+
+const prefs = ref(read())
+
+export function useDevicePrefs() {
+  function patch(partial) {
+    const next = {
+      ...prefs.value,
+      ...partial,
+      rate: clamp(Number(partial.rate ?? prefs.value.rate) || 1, 0.7, 1.4),
+      pitch: clamp(Number(partial.pitch ?? prefs.value.pitch) || 1, 0.7, 1.3),
+    }
+    prefs.value = next
+    write(next)
+    return next
+  }
+
+  function hydrateFromMemory(mem) {
+    if (!mem || typeof mem !== 'object') return
+    const voice = mem.voicePrefs && typeof mem.voicePrefs === 'object' ? mem.voicePrefs : null
+    if (!voice && mem.locationOn == null && mem.ttsOn == null) return
+    patch({
+      locationOn: mem.locationOn ?? prefs.value.locationOn,
+      micOn: mem.micOn ?? prefs.value.micOn,
+      cameraOn: mem.cameraOn ?? prefs.value.cameraOn,
+      ttsOn: mem.ttsOn ?? prefs.value.ttsOn,
+      ...(voice
+        ? {
+            voiceURI: voice.voiceURI ?? prefs.value.voiceURI,
+            voiceName: voice.voiceName ?? prefs.value.voiceName,
+            rate: voice.rate ?? prefs.value.rate,
+            pitch: voice.pitch ?? prefs.value.pitch,
+            lang: voice.lang ?? prefs.value.lang,
+          }
+        : {}),
+    })
+  }
+
+  function toMemoryPatch() {
+    const p = prefs.value
+    return {
+      locationOn: p.locationOn,
+      micOn: p.micOn,
+      cameraOn: p.cameraOn,
+      ttsOn: p.ttsOn,
+      voicePrefs: {
+        voiceURI: p.voiceURI,
+        voiceName: p.voiceName,
+        rate: p.rate,
+        pitch: p.pitch,
+        lang: p.lang,
+      },
+    }
+  }
+
+  const ttsOn = computed({
+    get: () => prefs.value.ttsOn,
+    set: (v) => patch({ ttsOn: Boolean(v) }),
+  })
+
+  return { prefs, patch, hydrateFromMemory, toMemoryPatch, ttsOn }
+}
+
+/** Lista de voces TTS en español (reactiva al cargar el motor). */
+export function useSpeechVoices() {
+  const voices = ref([])
+
+  function refresh() {
+    if (typeof window === 'undefined' || !window.speechSynthesis) {
+      voices.value = []
+      return
+    }
+    const all = window.speechSynthesis.getVoices?.() || []
+    const es = all.filter((v) => /^es/i.test(v.lang) || /spanish|español/i.test(v.name))
+    voices.value = (es.length ? es : all).map((v) => ({
+      uri: v.voiceURI,
+      name: v.name,
+      lang: v.lang,
+      local: Boolean(v.localService),
+    }))
+  }
+
+  if (typeof window !== 'undefined' && window.speechSynthesis) {
+    refresh()
+    window.speechSynthesis.addEventListener?.('voiceschanged', refresh)
+    window.speechSynthesis.onvoiceschanged = refresh
+  }
+
+  return { voices, refresh }
+}
+
+export function syncPermissionState(name, onGranted, onDenied) {
+  if (typeof navigator === 'undefined' || !navigator.permissions?.query) return () => {}
+  let status
+  navigator.permissions
+    .query({ name })
+    .then((s) => {
+      status = s
+      if (s.state === 'granted') onGranted?.()
+      if (s.state === 'denied') onDenied?.()
+      s.onchange = () => {
+        if (s.state === 'granted') onGranted?.()
+        if (s.state === 'denied') onDenied?.()
+      }
+    })
+    .catch(() => {})
+  return () => {
+    if (status) status.onchange = null
+  }
+}

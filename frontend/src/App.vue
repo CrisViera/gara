@@ -26,6 +26,7 @@ import VoiceListenOverlay from './components/VoiceListenOverlay.vue'
 import { useAuth } from './composables/useAuth.js'
 import { useConsent } from './composables/useConsent.js'
 import { useConversations } from './composables/useConversations.js'
+import { useDevicePrefs } from './composables/useDevicePrefs.js'
 import { useLocation } from './composables/useLocation.js'
 import { isNetworkError, useOfflineQueue } from './composables/useOfflineQueue.js'
 import { useSchedule } from './composables/useSchedule.js'
@@ -36,6 +37,7 @@ import { cookiesText, privacyText } from './legal/texts.js'
 const auth = useAuth()
 const { user, ready } = auth
 const geo = useLocation()
+const devicePrefs = useDevicePrefs()
 const cookies = useConsent()
 const schedule = useSchedule()
 const outbox = useOfflineQueue()
@@ -81,7 +83,10 @@ const speaking = ref(false)
 const voiceTurn = ref('idle')
 const liveTranscript = ref('')
 const voiceError = ref('')
-const ttsEnabled = ref(true)
+const ttsEnabled = computed({
+  get: () => devicePrefs.prefs.value.ttsOn,
+  set: (v) => devicePrefs.patch({ ttsOn: Boolean(v) }),
+})
 const showOnboarding = ref(false)
 const undoingKey = ref('')
 const streamPhase = ref('')
@@ -248,6 +253,13 @@ function pullSentences(buf) {
 const voice = useVoice({
   lang: 'es-ES',
   transcribe: transcribeAudio,
+  getTtsOptions: () => ({
+    voiceURI: devicePrefs.prefs.value.voiceURI,
+    voiceName: devicePrefs.prefs.value.voiceName,
+    rate: devicePrefs.prefs.value.rate,
+    pitch: devicePrefs.prefs.value.pitch,
+    lang: devicePrefs.prefs.value.lang || 'es-ES',
+  }),
   onPartial: (t) => {
     if (sending.value && !speaking.value) return
     liveTranscript.value = t
@@ -270,9 +282,12 @@ const voice = useVoice({
           : code === 'no-stt'
             ? 'Este navegador no puede transcribir audio'
             : `Voz: ${code}`
+    if (code === 'not-allowed') devicePrefs.patch({ micOn: false })
+    else if (code !== 'network' && code !== 'no-stt') devicePrefs.patch({ micOn: true })
   },
   onListeningChange: (v) => {
     listening.value = v
+    if (v) devicePrefs.patch({ micOn: true })
     if (!v && !voiceMode.value) liveTranscript.value = ''
   },
   onSpeakingChange: (v) => {
@@ -294,6 +309,9 @@ onMounted(async () => {
     maybeShowOnboarding()
     hydrateGreeting()
     schedule.start(() => ({ memory: memory.value, name: displayName.value }))
+  }
+  if (devicePrefs.prefs.value.locationOn || geo.payload()) {
+    geo.ensure({ force: false }).catch(() => {})
   }
   queued.value = outbox.list().length
   const shared = await consumeShareTarget()
@@ -692,6 +710,7 @@ async function hydrateRemoteData() {
       fetchConversationsRemote().catch(() => null),
     ])
     if (mem?.memory) memory.value = mem.memory
+    if (mem?.memory) devicePrefs.hydrateFromMemory(mem.memory)
     if (remote?.conversations?.length) {
       store.replaceAll(mergeConversationLists(store.list(), remote.conversations))
     }
@@ -911,7 +930,7 @@ function onVoiceHudBarge() {
 
 async function onAllowLocation() {
   try {
-    await geo.request()
+    await geo.ensure({ force: false })
     const lastAsk = [...messages.value]
       .reverse()
       .find((m) => m.role === 'user' && /tiempo|clima|dónde|donde|ubicaci|cerca|temperatura|llueve|calor|frío|frio/i.test(m.text || ''))
@@ -919,6 +938,22 @@ async function onAllowLocation() {
   } catch (err) {
     voiceError.value = err.message || 'No pude usar la ubicación'
   }
+}
+
+function saveDevicePrefs() {
+  persistMemoryPatch(devicePrefs.toMemoryPatch())
+}
+
+function previewVoice() {
+  if (!ttsEnabled.value) ttsEnabled.value = true
+  voice.speak('Hola, soy Gara. Así sueno con tu configuración.', { resumeListen: false })
+}
+
+function toggleTts() {
+  ttsEnabled.value = !ttsEnabled.value
+  saveDevicePrefs()
+  if (!ttsEnabled.value) voice.stopSpeaking()
+  focusInput()
 }
 
 /**
@@ -1053,7 +1088,10 @@ async function submit(text, opts = {}) {
     await maybeLockTitle()
     fetchMemory()
       .then((m) => {
-        if (m?.memory) memory.value = m.memory
+        if (m?.memory) {
+          memory.value = m.memory
+          devicePrefs.hydrateFromMemory(m.memory)
+        }
       })
       .catch(() => {})
     sending.value = false
@@ -1314,6 +1352,15 @@ function applyChatResult(garaId, result) {
       : m,
   )
   persistActive({ messages, pending: result.pending ?? null })
+
+  const asksLoc = (result.actions || []).some(
+    (a) => a.result?.askLocation || a.result?.type === 'location_request',
+  )
+  if (asksLoc && (devicePrefs.prefs.value.locationOn || geo.payload())) {
+    nextTick(() => {
+      onAllowLocation().catch(() => {})
+    })
+  }
 }
 
 function findLastWrite(msgs) {
@@ -1442,17 +1489,12 @@ function toggleVoiceMode() {
   voiceMode.value = !voiceMode.value
   if (voiceMode.value) {
     ttsEnabled.value = true
+    saveDevicePrefs()
     voice.startListening({ conversation: true })
   } else {
     voice.stopListening()
     voice.stopSpeaking()
   }
-}
-
-function toggleTts() {
-  ttsEnabled.value = !ttsEnabled.value
-  if (!ttsEnabled.value) voice.stopSpeaking()
-  focusInput()
 }
 
 async function copyMessage(m) {
@@ -1996,6 +2038,8 @@ function formatTime(ts) {
       @close="accountOpen = false; accountFocus = ''"
       @toggle-tts="toggleTts"
       @save-memory="persistMemoryPatch"
+      @save-device-prefs="saveDevicePrefs"
+      @preview-voice="previewVoice"
       @wipe-chats="wipeChats"
       @open-legal="legalKind = $event"
       @reset-consent="cookies.reset()"

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { useAuth } from '../composables/useAuth.js'
+import { useDevicePrefs, useSpeechVoices } from '../composables/useDevicePrefs.js'
 import { useLocation } from '../composables/useLocation.js'
 import { useTheme } from '../composables/useTheme.js'
 
@@ -22,11 +23,15 @@ const emit = defineEmits([
   'request-notify',
   'export-data',
   'delete-account',
+  'save-device-prefs',
+  'preview-voice',
 ])
 const auth = useAuth()
 const { user, links, catalog } = auth
 const { isDark, toggle: toggleTheme } = useTheme()
 const geo = useLocation()
+const { prefs, patch } = useDevicePrefs()
+const { voices, refresh: refreshVoices } = useSpeechVoices()
 
 const selected = ref('')
 const identifier = ref('')
@@ -34,9 +39,12 @@ const password = ref('')
 const error = ref('')
 const busy = ref(false)
 const panelEl = ref(null)
+const micStatus = ref('unknown')
+const cameraStatus = ref('unknown')
 
 const apps = computed(() => catalog.value || [])
 const current = computed(() => apps.value.find((a) => a.key === selected.value) || null)
+const locationOn = computed(() => geo.status.value === 'granted' || prefs.value.locationOn)
 
 watch(
   () => [props.open, props.focusApp, apps.value.length],
@@ -46,6 +54,8 @@ watch(
     identifier.value = ''
     password.value = ''
     error.value = ''
+    refreshVoices()
+    probeMediaPerms()
     await nextTick()
     if (panelEl.value) panelEl.value.scrollTop = 0
     if (props.focusApp) {
@@ -55,6 +65,116 @@ watch(
     }
   },
 )
+
+async function probeMediaPerms() {
+  if (!navigator.permissions?.query) return
+  try {
+    const mic = await navigator.permissions.query({ name: 'microphone' })
+    micStatus.value = mic.state
+    if (mic.state === 'granted') patch({ micOn: true })
+    mic.onchange = () => {
+      micStatus.value = mic.state
+      if (mic.state === 'granted') patch({ micOn: true })
+    }
+  } catch {
+    /* Safari may not support microphone query */
+  }
+  try {
+    const cam = await navigator.permissions.query({ name: 'camera' })
+    cameraStatus.value = cam.state
+    if (cam.state === 'granted') patch({ cameraOn: true })
+    cam.onchange = () => {
+      cameraStatus.value = cam.state
+      if (cam.state === 'granted') patch({ cameraOn: true })
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+function persistDevice() {
+  emit('save-device-prefs')
+}
+
+async function toggleLocation() {
+  error.value = ''
+  if (locationOn.value) {
+    geo.clear()
+    persistDevice()
+    return
+  }
+  try {
+    await geo.ensure({ force: true })
+    persistDevice()
+  } catch (err) {
+    error.value = err.message || 'No pude usar la ubicación'
+  }
+}
+
+async function toggleMic() {
+  error.value = ''
+  if (prefs.value.micOn && micStatus.value === 'granted') {
+    patch({ micOn: false })
+    persistDevice()
+    return
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    stream.getTracks().forEach((t) => t.stop())
+    patch({ micOn: true })
+    micStatus.value = 'granted'
+    persistDevice()
+  } catch (err) {
+    error.value = err?.message || 'No pude usar el micrófono'
+    patch({ micOn: false })
+    persistDevice()
+  }
+}
+
+async function toggleCamera() {
+  error.value = ''
+  if (prefs.value.cameraOn && cameraStatus.value === 'granted') {
+    patch({ cameraOn: false })
+    persistDevice()
+    return
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true })
+    stream.getTracks().forEach((t) => t.stop())
+    patch({ cameraOn: true })
+    cameraStatus.value = 'granted'
+    persistDevice()
+  } catch (err) {
+    error.value = err?.message || 'No pude usar la cámara'
+    patch({ cameraOn: false })
+    persistDevice()
+  }
+}
+
+function onVoiceSelect(e) {
+  const uri = e.target.value
+  const hit = voices.value.find((v) => v.uri === uri)
+  patch({
+    voiceURI: uri,
+    voiceName: hit?.name || '',
+    lang: hit?.lang || prefs.value.lang,
+  })
+  persistDevice()
+}
+
+function onRateInput(e) {
+  patch({ rate: Number(e.target.value) })
+  persistDevice()
+}
+
+function onPitchInput(e) {
+  patch({ pitch: Number(e.target.value) })
+  persistDevice()
+}
+
+function previewVoice() {
+  emit('preview-voice')
+}
 
 function isLinked(key) {
   return Boolean(links.value?.[key])
@@ -194,19 +314,6 @@ async function logout() {
   await auth.logout()
   emit('close')
 }
-
-async function toggleLocation() {
-  error.value = ''
-  if (geo.status.value === 'granted') {
-    geo.clear()
-    return
-  }
-  try {
-    await geo.request()
-  } catch (err) {
-    error.value = err.message || 'No pude usar la ubicación'
-  }
-}
 </script>
 
 <template>
@@ -235,13 +342,31 @@ async function toggleLocation() {
           <input type="checkbox" :checked="ttsEnabled" @change="$emit('toggle-tts')" />
           <span class="tick" aria-hidden="true" />
         </label>
-        <label class="check-row" :data-on="geo.status.value === 'granted'">
+        <label class="check-row" :data-on="locationOn">
           <span>Ubicación</span>
           <input
             type="checkbox"
-            :checked="geo.status.value === 'granted'"
+            :checked="locationOn"
             :disabled="geo.status.value === 'asking'"
             @change="toggleLocation"
+          />
+          <span class="tick" aria-hidden="true" />
+        </label>
+        <label class="check-row" :data-on="prefs.micOn || micStatus === 'granted'">
+          <span>Micrófono</span>
+          <input
+            type="checkbox"
+            :checked="prefs.micOn || micStatus === 'granted'"
+            @change="toggleMic"
+          />
+          <span class="tick" aria-hidden="true" />
+        </label>
+        <label class="check-row" :data-on="prefs.cameraOn || cameraStatus === 'granted'">
+          <span>Cámara</span>
+          <input
+            type="checkbox"
+            :checked="prefs.cameraOn || cameraStatus === 'granted'"
+            @change="toggleCamera"
           />
           <span class="tick" aria-hidden="true" />
         </label>
@@ -264,6 +389,47 @@ async function toggleLocation() {
           <span class="tick" aria-hidden="true" />
         </label>
       </div>
+      <p v-if="error" class="hint warn">{{ error }}</p>
+      <p class="hint">
+        Ubicación, micrófono y cámara se recuerdan en este dispositivo. El sistema solo vuelve a
+        preguntar si las denegaste en Ajustes.
+      </p>
+
+      <section class="voice-prefs">
+        <p class="kicker">Voz de Gara</p>
+        <label class="field">
+          Voz
+          <select :value="prefs.voiceURI" @change="onVoiceSelect">
+            <option value="">Automática (español)</option>
+            <option v-for="v in voices" :key="v.uri" :value="v.uri">
+              {{ v.name }} ({{ v.lang }})
+            </option>
+          </select>
+        </label>
+        <label class="field">
+          Velocidad ({{ Number(prefs.rate).toFixed(2) }})
+          <input
+            type="range"
+            min="0.7"
+            max="1.35"
+            step="0.05"
+            :value="prefs.rate"
+            @input="onRateInput"
+          />
+        </label>
+        <label class="field">
+          Tono ({{ Number(prefs.pitch).toFixed(2) }})
+          <input
+            type="range"
+            min="0.7"
+            max="1.3"
+            step="0.05"
+            :value="prefs.pitch"
+            @input="onPitchInput"
+          />
+        </label>
+        <button type="button" class="ghost preview" @click="previewVoice">Probar voz</button>
+      </section>
 
       <section class="memory">
         <p class="kicker">Lo que Gara recuerda</p>
@@ -531,6 +697,39 @@ h2 {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
+}
+.voice-prefs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.voice-prefs .field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+.voice-prefs select,
+.voice-prefs input[type='range'] {
+  width: 100%;
+  accent-color: var(--sea-deep);
+}
+.voice-prefs select {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-chip);
+  background: var(--surface);
+  color: var(--ink);
+  padding: 0.55rem 0.65rem;
+  font: inherit;
+  font-weight: 600;
+}
+.voice-prefs .preview {
+  align-self: flex-start;
+}
+.hint.warn {
+  color: #c4554a;
 }
 .check-row {
   width: 100%;

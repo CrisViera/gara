@@ -75,6 +75,7 @@ export function useVoice({
   onListeningChange,
   onSpeakingChange,
   onStateChange,
+  getTtsOptions,
 } = {}) {
   let state = 'idle'
   let listening = false
@@ -523,8 +524,22 @@ export function useVoice({
   }
 
   function pickVoice() {
+    const opts = typeof getTtsOptions === 'function' ? getTtsOptions() : null
     const voices = window.speechSynthesis.getVoices?.() || []
-    const es = voices.filter((v) => /^es(-|_)/i.test(v.lang) || /spanish|español/i.test(v.name))
+    if (opts?.voiceURI) {
+      const hit = voices.find((v) => v.voiceURI === opts.voiceURI)
+      if (hit) return hit
+    }
+    if (opts?.voiceName) {
+      const hit = voices.find((v) => v.name === opts.voiceName)
+      if (hit) return hit
+    }
+    const wantLang = opts?.lang || lang
+    const es = voices.filter(
+      (v) =>
+        new RegExp(`^${String(wantLang).slice(0, 2)}`, 'i').test(v.lang) ||
+        /spanish|español/i.test(v.name),
+    )
     return (
       es.find((v) => /female|mujer|monica|paulina|lucia|sabina|google español/i.test(v.name)) ||
       es[0] ||
@@ -581,10 +596,17 @@ export function useVoice({
 
   function speakBrowserChunk(next, gen) {
     if (gen !== ttsGeneration) return
+    const opts = typeof getTtsOptions === 'function' ? getTtsOptions() || {} : {}
     const utter = new SpeechSynthesisUtterance(next)
-    utter.lang = lang
-    utter.rate = isIos() ? 1 : 1.12
-    utter.pitch = 1
+    utter.lang = opts.lang || lang
+    const rate = Number(opts.rate)
+    utter.rate = Number.isFinite(rate)
+      ? Math.min(1.4, Math.max(0.7, rate))
+      : isIos()
+        ? 1
+        : 1.12
+    const pitch = Number(opts.pitch)
+    utter.pitch = Number.isFinite(pitch) ? Math.min(1.3, Math.max(0.7, pitch)) : 1
     utter.volume = 1
     const voice = pickVoice()
     if (voice) utter.voice = voice
