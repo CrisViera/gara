@@ -78,6 +78,7 @@ let onOfflineHandler = null
 const input = ref('')
 const inputEl = ref(null)
 const sending = ref(false)
+const composerFocused = ref(false)
 const status = ref({ ok: false, label: 'Comprobando…' })
 const threadEl = ref(null)
 const sendBtnEl = ref(null)
@@ -144,6 +145,20 @@ const voiceHudOpen = computed(() => {
     voiceTurn.value === 'thinking' ||
     voiceHold.value
   )
+})
+
+/** Ambiente del chat: tú escribes → ella piensa → ella responde */
+const chatMood = computed(() => {
+  if (sending.value) {
+    if (streamPhase.value === 'writing') return 'responding'
+    const streaming = messages.value.some((m) => m.streaming && String(m.text || '').length > 0)
+    if (streaming) return 'responding'
+    return 'thinking'
+  }
+  if (composerFocused.value || input.value.trim().length > 0 || pendingImage.value) {
+    return 'composing'
+  }
+  return 'idle'
 })
 
 const phaseCopy = computed(() => {
@@ -472,17 +487,9 @@ function resizeInput() {
   el.style.height = `${to}px`
 }
 
-function onInputBlur(e) {
-  if (overlayBlocksComposer() || shouldAvoidAutoFocus()) return
-  const next = e.relatedTarget || lastPointerTarget
-  if (isInteractiveTarget(next)) return
-  setTimeout(() => {
-    if (overlayBlocksComposer() || shouldAvoidAutoFocus()) return
-    if (isInteractiveTarget(lastPointerTarget)) return
-    const active = document.activeElement
-    if (active && active !== document.body && active !== inputEl.value) return
-    focusInput()
-  }, 0)
+function onComposerBlur(e) {
+  composerFocused.value = false
+  onInputBlur(e)
 }
 
 onBeforeUnmount(() => {
@@ -1593,7 +1600,13 @@ function formatTime(ts) {
 <template>
   <AuthScreen v-if="ready && !user" @done="onAuthed" @open-legal="legalKind = $event" />
   <BootSplash v-else-if="!ready" />
-  <div v-else class="app" :data-sidebar="sidebarOpen ? 'open' : 'closed'" :data-voice="voiceMode">
+  <div
+    v-else
+    class="app"
+    :data-sidebar="sidebarOpen ? 'open' : 'closed'"
+    :data-voice="voiceMode"
+    :data-mood="chatMood"
+  >
     <Transition name="onboard">
       <Onboarding v-if="showOnboarding" @done="finishOnboarding" />
     </Transition>
@@ -1601,6 +1614,7 @@ function formatTime(ts) {
       <div class="wash wash-a" />
       <div class="wash wash-b" />
       <div class="wash wash-c" />
+      <div class="mood-veil" />
     </div>
 
     <Transition name="scrim">
@@ -1914,7 +1928,12 @@ function formatTime(ts) {
           </TransitionGroup>
 
           <Transition name="fade">
-            <div v-if="sending && streamPhase !== 'writing'" class="typing-wrap" aria-live="polite">
+            <div
+              v-if="sending && streamPhase !== 'writing'"
+              class="typing-wrap"
+              data-mood="thinking"
+              aria-live="polite"
+            >
               <div class="typing" aria-hidden="true">
                 <span /><span /><span />
               </div>
@@ -1979,7 +1998,12 @@ function formatTime(ts) {
             </button>
           </div>
 
-          <form class="composer" :data-speaking="speaking" @submit.prevent="submit()">
+          <form
+            class="composer"
+            :data-speaking="speaking"
+            :data-mood="chatMood"
+            @submit.prevent="submit()"
+          >
             <label class="sr-only" for="gara-input">Mensaje</label>
             <textarea
               id="gara-input"
@@ -1988,7 +2012,8 @@ function formatTime(ts) {
               rows="1"
               :placeholder="listening ? 'Te escucho…' : voiceMode ? 'Habla o escribe…' : pendingImage ? 'Añade un detalle o envía la foto…' : 'Escríbeme o dicta…'"
               @keydown="onKeydown"
-              @blur="onInputBlur"
+              @focus="composerFocused = true"
+              @blur="onComposerBlur"
               @input="resizeInput"
             />
             <div class="composer-actions">
@@ -2171,6 +2196,7 @@ function formatTime(ts) {
   z-index: 0;
   pointer-events: none;
   background: var(--app-wash);
+  transition: background 0.7s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .wash {
@@ -2179,6 +2205,10 @@ function formatTime(ts) {
   filter: blur(72px);
   opacity: 0.55;
   animation: drift 18s ease-in-out infinite alternate;
+  transition:
+    background 0.7s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity 0.55s ease,
+    filter 0.55s ease;
 }
 .wash-a {
   width: 48vmax;
@@ -2202,6 +2232,110 @@ function formatTime(ts) {
   bottom: -12%;
   background: color-mix(in srgb, var(--sea-soft) 55%, transparent);
   animation-delay: -3s;
+}
+
+.mood-veil {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.65s ease, background 0.65s ease;
+  pointer-events: none;
+}
+
+/* Tú escribes — cian abierto, wash más vivo cerca del composer */
+.app[data-mood='composing'] .fx {
+  background:
+    radial-gradient(ellipse 90% 55% at 50% 88%, color-mix(in srgb, var(--sea) 22%, transparent), transparent 58%),
+    var(--app-wash);
+}
+.app[data-mood='composing'] .wash-a {
+  background: color-mix(in srgb, #4ecaf5 42%, transparent);
+  opacity: 0.72;
+  animation-duration: 11s;
+}
+.app[data-mood='composing'] .wash-b {
+  background: color-mix(in srgb, #1aade6 34%, transparent);
+  opacity: 0.62;
+  animation-duration: 13s;
+}
+.app[data-mood='composing'] .wash-c {
+  background: color-mix(in srgb, #9ae8ff 50%, transparent);
+  opacity: 0.7;
+  animation-duration: 9s;
+  bottom: -4%;
+}
+.app[data-mood='composing'] .mood-veil {
+  opacity: 1;
+  background: radial-gradient(ellipse 70% 40% at 50% 100%, color-mix(in srgb, var(--sea) 16%, transparent), transparent 70%);
+}
+
+/* Ella piensa — sage apacible, drift lento */
+.app[data-mood='thinking'] .fx {
+  background:
+    radial-gradient(ellipse 75% 50% at 48% 42%, color-mix(in srgb, #8fbc8f 14%, transparent), transparent 60%),
+    var(--app-wash);
+}
+.app[data-mood='thinking'] .wash-a {
+  background: color-mix(in srgb, #5a9e9a 36%, transparent);
+  opacity: 0.48;
+  animation-duration: 22s;
+  filter: blur(80px);
+}
+.app[data-mood='thinking'] .wash-b {
+  background: color-mix(in srgb, #c9e8a8 40%, transparent);
+  opacity: 0.42;
+  animation-duration: 26s;
+}
+.app[data-mood='thinking'] .wash-c {
+  background: color-mix(in srgb, #2a6b72 28%, transparent);
+  opacity: 0.4;
+  animation-duration: 20s;
+}
+.app[data-mood='thinking'] .mood-veil {
+  opacity: 1;
+  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, #a8c97a 10%, transparent), transparent 55%);
+}
+
+/* Ella responde — verde mar, más energía */
+.app[data-mood='responding'] .fx {
+  background:
+    radial-gradient(ellipse 80% 52% at 42% 36%, color-mix(in srgb, #1fbfa0 18%, transparent), transparent 58%),
+    var(--app-wash);
+}
+.app[data-mood='responding'] .wash-a {
+  background: color-mix(in srgb, #1fbfa0 40%, transparent);
+  opacity: 0.68;
+  animation-duration: 8s;
+}
+.app[data-mood='responding'] .wash-b {
+  background: color-mix(in srgb, #7dffd4 36%, transparent);
+  opacity: 0.55;
+  animation-duration: 10s;
+}
+.app[data-mood='responding'] .wash-c {
+  background: color-mix(in srgb, #0d6b5c 32%, transparent);
+  opacity: 0.5;
+  animation-duration: 7s;
+}
+.app[data-mood='responding'] .mood-veil {
+  opacity: 1;
+  background: radial-gradient(ellipse 65% 45% at 35% 30%, color-mix(in srgb, #1fbfa0 14%, transparent), transparent 65%);
+}
+
+html[data-theme='dark'] .app[data-mood='composing'] .fx {
+  background:
+    radial-gradient(ellipse 90% 55% at 50% 88%, color-mix(in srgb, var(--sea) 28%, transparent), transparent 58%),
+    var(--app-wash);
+}
+html[data-theme='dark'] .app[data-mood='thinking'] .fx {
+  background:
+    radial-gradient(ellipse 75% 50% at 48% 42%, color-mix(in srgb, #5a8a6a 22%, transparent), transparent 60%),
+    var(--app-wash);
+}
+html[data-theme='dark'] .app[data-mood='responding'] .fx {
+  background:
+    radial-gradient(ellipse 80% 52% at 42% 36%, color-mix(in srgb, #1fbfa0 26%, transparent), transparent 58%),
+    var(--app-wash);
 }
 
 .scrim {
@@ -2770,11 +2904,19 @@ function formatTime(ts) {
 .bubble-text.is-streaming {
   opacity: 0.7;
 }
+.bubble-text[data-stream='true'] {
+  border-color: color-mix(in srgb, #1fbfa0 42%, var(--line));
+  box-shadow:
+    var(--shadow),
+    0 0 0 1px color-mix(in srgb, #1fbfa0 16%, transparent),
+    0 10px 28px color-mix(in srgb, #1fbfa0 14%, transparent);
+  animation: respond-glow 1.6s ease-in-out infinite;
+}
 .bubble-text[data-stream='true']::after {
   content: '▍';
   display: inline-block;
   margin-left: 0.12em;
-  color: var(--sea-deep);
+  color: #1fbfa0;
   animation: caret 0.85s steps(1) infinite;
 }
 .cards {
@@ -2899,7 +3041,13 @@ function formatTime(ts) {
   display: flex;
   align-items: center;
   gap: 0.55rem;
-  padding: 0.2rem 0.15rem;
+  padding: 0.35rem 0.55rem;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, #8fbc8f 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, #5a9e9a 22%, var(--line));
+  align-self: flex-start;
+  max-width: min(86%, 22rem);
+  animation: think-wrap 2.8s ease-in-out infinite;
 }
 .stop-link {
   border: 0;
@@ -2914,7 +3062,7 @@ function formatTime(ts) {
   margin: 0;
   font-size: 0.82rem;
   font-weight: 700;
-  color: var(--ink-soft);
+  color: color-mix(in srgb, #2a6b72 55%, var(--ink-soft));
 }
 .typing {
   display: flex;
@@ -2925,14 +3073,14 @@ function formatTime(ts) {
   width: 0.4rem;
   height: 0.4rem;
   border-radius: 50%;
-  background: var(--sea);
-  animation: bounce 1.05s infinite ease-in-out;
+  background: #5a9e9a;
+  animation: think-dot 1.35s infinite ease-in-out;
 }
 .typing span:nth-child(2) {
-  animation-delay: 0.12s;
+  animation-delay: 0.18s;
 }
 .typing span:nth-child(3) {
-  animation-delay: 0.24s;
+  animation-delay: 0.36s;
 }
 
 .suggestions {
@@ -3090,6 +3238,23 @@ function formatTime(ts) {
 .composer:focus-within {
   border-color: var(--sea);
   animation: composer-border 2.4s ease-in-out infinite;
+}
+.composer[data-mood='composing']:focus-within {
+  animation-name: composer-border-compose;
+}
+.composer[data-mood='thinking'] {
+  border-color: color-mix(in srgb, #5a9e9a 55%, var(--line));
+  box-shadow:
+    0 4px 14px color-mix(in srgb, #5a9e9a 12%, transparent),
+    0 0 0 2px color-mix(in srgb, #8fbc8f 14%, transparent);
+  animation: none;
+}
+.composer[data-mood='responding'] {
+  border-color: color-mix(in srgb, #1fbfa0 58%, var(--line));
+  box-shadow:
+    0 4px 16px color-mix(in srgb, #1fbfa0 16%, transparent),
+    0 0 0 3px color-mix(in srgb, #7dffd4 18%, transparent);
+  animation: composer-border-respond 1.4s ease-in-out infinite;
 }
 .composer textarea {
   position: relative;
@@ -3486,6 +3651,73 @@ function formatTime(ts) {
     opacity: 1;
   }
 }
+@keyframes think-dot {
+  0%,
+  100% {
+    transform: translateY(0) scale(0.9);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateY(-0.22rem) scale(1.08);
+    opacity: 1;
+  }
+}
+@keyframes think-wrap {
+  0%,
+  100% {
+    border-color: color-mix(in srgb, #5a9e9a 22%, var(--line));
+  }
+  50% {
+    border-color: color-mix(in srgb, #8fbc8f 45%, var(--line));
+  }
+}
+@keyframes respond-glow {
+  0%,
+  100% {
+    box-shadow:
+      var(--shadow),
+      0 0 0 1px color-mix(in srgb, #1fbfa0 14%, transparent),
+      0 8px 24px color-mix(in srgb, #1fbfa0 10%, transparent);
+  }
+  50% {
+    box-shadow:
+      var(--shadow),
+      0 0 0 2px color-mix(in srgb, #1fbfa0 28%, transparent),
+      0 12px 32px color-mix(in srgb, #1fbfa0 18%, transparent);
+  }
+}
+@keyframes composer-border-compose {
+  0%,
+  100% {
+    border-color: color-mix(in srgb, #4ecaf5 75%, var(--line));
+    box-shadow:
+      0 3px 8px color-mix(in srgb, #4ecaf5 14%, transparent),
+      0 8px 22px color-mix(in srgb, #1aade6 16%, transparent),
+      0 0 0 3px color-mix(in srgb, #4ecaf5 16%, transparent);
+  }
+  50% {
+    border-color: #1aade6;
+    box-shadow:
+      0 4px 12px color-mix(in srgb, #4ecaf5 20%, transparent),
+      0 12px 28px color-mix(in srgb, #1aade6 22%, transparent),
+      0 0 0 5px color-mix(in srgb, #4ecaf5 24%, transparent);
+  }
+}
+@keyframes composer-border-respond {
+  0%,
+  100% {
+    border-color: color-mix(in srgb, #1fbfa0 65%, var(--line));
+    box-shadow:
+      0 3px 10px color-mix(in srgb, #1fbfa0 14%, transparent),
+      0 0 0 3px color-mix(in srgb, #7dffd4 16%, transparent);
+  }
+  50% {
+    border-color: #1fbfa0;
+    box-shadow:
+      0 5px 16px color-mix(in srgb, #1fbfa0 22%, transparent),
+      0 0 0 5px color-mix(in srgb, #7dffd4 24%, transparent);
+  }
+}
 
 /* Tablet */
 @media (max-width: 959px) {
@@ -3758,7 +3990,11 @@ function formatTime(ts) {
   .bubble-text[data-stream='true']::after,
   .action-btn.send.is-launching,
   .composer:focus-within,
-  .chip {
+  .composer[data-mood='responding'],
+  .chip,
+  .typing-wrap,
+  .typing span,
+  .bubble-text[data-stream='true'] {
     animation: none;
   }
   .composer textarea {
