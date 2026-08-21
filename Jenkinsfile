@@ -1,0 +1,109 @@
+pipeline {
+    agent any
+
+    environment {
+        DEPLOY_DIR = '/opt/gara'
+        COMPOSE_FILE = 'deploy/docker-compose.prod.yml'
+        PUBLIC_URL = 'https://gara.cristianvieracruz.es'
+        APP_REPO = 'git@github.com:CrisViera/gara.git'
+        GIT_CREDENTIALS = 'github-deploy-key'
+    }
+
+    options {
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+    }
+
+    triggers {
+        pollSCM('H/5 * * * *')
+        githubPush()
+    }
+
+    stages {
+        stage('Prepare git') {
+            steps {
+                sh '''
+                    git config --global --add safe.directory /opt/gara
+                    git config --global --add safe.directory '*'
+                '''
+            }
+        }
+
+        stage('Checkout') {
+            steps {
+                dir("${DEPLOY_DIR}") {
+                    checkout scmGit(
+                        branches: [[name: '*/main']],
+                        userRemoteConfigs: [[url: "${APP_REPO}", credentialsId: "${GIT_CREDENTIALS}"]],
+                    )
+                }
+            }
+        }
+
+        stage('Tests') {
+            steps {
+                dir("${DEPLOY_DIR}") {
+                    sh '''
+                        docker build -f Dockerfile.prod -t gara-backend-ci:${BUILD_NUMBER} .
+                        docker run --rm \
+                          -e GARA_DRY_RUN=true \
+                          -e GARA_JWT_SECRET=ci-secret \
+                          --entrypoint sh \
+                          gara-backend-ci:${BUILD_NUMBER} \
+                          -c 'node --test tests/*.test.js'
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                dir("${DEPLOY_DIR}") {
+                    sh '''
+                        set -e
+                        if [ ! -f .env ]; then
+                          echo "ERROR: falta ${DEPLOY_DIR}/.env en el servidor"
+                          exit 1
+                        fi
+                        set -a
+                        . ./.env
+                        set +a
+                        docker compose -f deploy/docker-compose.prod.yml up -d --build
+                        docker image prune -f
+                    '''
+                }
+            }
+        }
+
+        stage('Health check') {
+            steps {
+                dir("${DEPLOY_DIR}") {
+                    sh '''
+                        set -e
+                        sleep 8
+                        for i in 1 2 3 4 5 6; do
+                          if docker exec gara_backend_prod node -e 'fetch("http://127.0.0.1:4050/health").then(async (r)=>{const j=await r.json(); if(!j.ok) process.exit(1); console.log(JSON.stringify(j))}).catch((e)=>{console.error(e); process.exit(1)})'; then
+                            echo "Backend OK"
+                            exit 0
+                          fi
+                          echo "Esperando backend... intento $i"
+                          sleep 8
+                        done
+                        echo "Health check fallido"
+                        docker compose -f deploy/docker-compose.prod.yml logs --tail=50
+                        exit 1
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "Desplegado en ${PUBLIC_URL}"
+        }
+        failure {
+            echo 'Deploy fallido. Revisa: docker compose -f deploy/docker-compose.prod.yml logs'
+        }
+    }
+}

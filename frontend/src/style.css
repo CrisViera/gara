@@ -1,0 +1,56 @@
+:root {
+  --ink: #2d3f4d;
+  --ink-soft: #5a7080;
+  --foam: #f0f7fb;
+  --surface: #ffffff;
+  --mist: #7a93a3;
+  --sea: #6bb0d6;
+  --sea-deep: #4a96c0;
+  --sky: #d6ebf6;
+  --sand: #f5f9fc;
+  --line: rgba(74, 150, 192, 0.16);
+  --shadow: 0 10px 30px rgba(74, 150, 192, 0.1);
+  --radius: 1.25rem;
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-body: 'Nunito Sans', system-ui, sans-serif;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  min-height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font-body);
+  color: var(--ink);
+  background: var(--foam);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+textarea,
+input {
+  font: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  touch-action: manipulation;
+}
+
+::selection {
+  background: rgba(107, 176, 214, 0.3);
+  color: var(--ink);
+}

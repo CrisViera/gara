@@ -1,0 +1,159 @@
+# Despliegue Gara (Docker + Jenkins)
+
+Patrón compartido con Igym, QueFalta y Questly. Monorepo: backend Node y frontend Vue en el mismo repositorio.
+
+---
+
+## Valores de esta app
+
+| Concepto | Valor |
+|---|---|
+| Deploy dir | `/opt/gara` |
+| Job Jenkins | `gara` |
+| Dominio | `https://gara.cristianvieracruz.es` |
+| Alias | `https://www.gara.cristianvieracruz.es` |
+| Puerto local | `127.0.0.1:9083` |
+| Repo | `git@github.com:CrisViera/gara.git` |
+| Contenedores | `gara_frontend_prod`, `gara_backend_prod` |
+
+> Puerto **9083** porque 9080–9082 los usan Questly, Igym y MusaMetrica.
+
+---
+
+## Estructura en el servidor
+
+```
+/opt/gara/
+├── .env                    # producción (NO en git)
+├── Jenkinsfile
+├── Dockerfile.prod
+├── deploy/
+│   ├── docker-compose.prod.yml
+│   ├── apache-vhost.conf
+│   └── DEPLOY.md
+└── frontend/
+    ├── Dockerfile.prod
+    └── nginx.conf
+```
+
+---
+
+## 1. Servidor — primera vez
+
+```bash
+sudo mkdir -p /opt/gara
+sudo chown -R ubuntu:ubuntu /opt/gara
+
+git clone git@github.com:CrisViera/gara.git /opt/gara
+```
+
+### `.env` de producción
+
+Archivo: `/opt/gara/.env`
+
+Usar las URLs públicas de las otras apps (el contenedor no ve `localhost` del host):
+
+```env
+PORT=4050
+NODE_ENV=production
+GARA_DRY_RUN=false
+
+GROQ_API_KEY=
+GROQ_MODEL=openai/gpt-oss-20b
+
+GARA_API_KEY=
+GARA_JWT_SECRET=
+GARA_VAULT_KEY=
+
+MINDRA_API_BASE=https://api.mindra.cristianvieracruz.es/api
+MINDRA_APP_URL=https://mindra.cristianvieracruz.es
+
+IGYM_API_BASE=https://igym.cristianvieracruz.es/api
+IGYM_APP_URL=https://igym.cristianvieracruz.es
+
+QUEFALTA_API_BASE=https://quefalta.cristianvieracruz.es/api
+QUEFALTA_APP_URL=https://quefalta.cristianvieracruz.es
+
+MUSAMETRICA_API_BASE=https://musametrica.cristianvieracruz.es/api
+MUSAMETRICA_APP_URL=https://musametrica.cristianvieracruz.es
+
+QUESTLY_API_BASE=https://questly.cristianvieracruz.es/api
+QUESTLY_APP_URL=https://questly.cristianvieracruz.es
+```
+
+### Montar en Jenkins
+
+En `/opt/jenkins/docker-compose.yml`:
+
+```yaml
+volumes:
+  - /opt/gara:/opt/gara
+```
+
+```bash
+cd /opt/jenkins && sudo docker compose up -d
+```
+
+---
+
+## 2. Jenkins
+
+1. **New Item** → `gara` → Pipeline
+2. **Pipeline script from SCM** → Git
+3. URL: `git@github.com:CrisViera/gara.git`
+4. Credentials: `github-deploy-key`
+5. Branch: `*/main`
+6. Script Path: `Jenkinsfile`
+7. Triggers: GitHub hook + Poll SCM `H/5 * * * *`
+
+---
+
+## 3. Webhook GitHub
+
+| Campo | Valor |
+|---|---|
+| Payload URL | `https://jenkins.cristianvieracruz.es/github-webhook/` |
+| Content type | `application/json` |
+| Events | Push |
+
+---
+
+## 4. Reverse proxy (host)
+
+Apache: `deploy/apache-vhost.conf` → `/etc/apache2/sites-available/gara.conf`
+
+```bash
+sudo a2ensite gara
+sudo certbot --apache -d gara.cristianvieracruz.es -d www.gara.cristianvieracruz.es
+sudo systemctl reload apache2
+```
+
+---
+
+## 5. Despliegue manual
+
+```bash
+cd /opt/gara
+set -a && . ./.env && set +a
+docker compose -f deploy/docker-compose.prod.yml up -d --build
+```
+
+Verificar:
+
+```bash
+docker ps | grep gara
+curl -s http://127.0.0.1:9083/health
+curl -sI https://gara.cristianvieracruz.es
+```
+
+---
+
+## 6. Checklist
+
+- [ ] `/opt/gara/` con el repo y `.env`
+- [ ] Volumen `/opt/gara` en Jenkins
+- [ ] `Jenkinsfile` en GitHub (rama `main`)
+- [ ] Job Pipeline `gara` en Jenkins
+- [ ] Webhook en el repo
+- [ ] Reverse proxy → `127.0.0.1:9083`
+- [ ] Primer build OK

@@ -1,0 +1,43 @@
+# Producción — clonar el repo en /opt/gara y dejar el .env al lado:
+#   /opt/gara/          ← este repositorio
+#   /opt/gara/.env      ← secretos (NO en git)
+#
+# Uso:
+#   cd /opt/gara
+#   docker compose -f deploy/docker-compose.prod.yml up -d --build
+
+name: gara
+
+services:
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile.prod
+    container_name: gara_frontend_prod
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+    ports:
+      - "127.0.0.1:9083:80"
+
+  backend:
+    build:
+      context: ..
+      dockerfile: Dockerfile.prod
+    container_name: gara_backend_prod
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      NODE_ENV: production
+      PORT: 4050
+      GARA_DRY_RUN: ${GARA_DRY_RUN:-false}
+      GARA_IDENTITY_FILE: /app/data/identity.json
+    volumes:
+      - gara_data_prod:/app/data
+    expose:
+      - "4050"
+
+volumes:
+  gara_data_prod:

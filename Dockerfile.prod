@@ -1,0 +1,19 @@
+FROM node:22-alpine
+
+WORKDIR /app
+
+COPY package*.json ./
+RUN npm ci --omit=dev
+
+COPY src ./src
+COPY tests ./tests
+
+RUN mkdir -p /app/data
+
+ENV NODE_ENV=production
+ENV PORT=4050
+ENV GARA_IDENTITY_FILE=/app/data/identity.json
+
+EXPOSE 4050
+
+CMD ["node", "src/server.js"]

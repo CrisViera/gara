@@ -1,0 +1,176 @@
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import bcrypt from 'bcryptjs';
+import { config } from '../config.js';
+import { APP_KEYS } from './catalog.js';
+import { decryptSecret, encryptSecret } from './crypto.js';
+
+const empty = { users: [], links: [] };
+
+function filePath() {
+  return config.identityFile;
+}
+
+function load() {
+  try {
+    const raw = readFileSync(filePath(), 'utf8');
+    const parsed = JSON.parse(raw);
+    return {
+      users: Array.isArray(parsed.users) ? parsed.users : [],
+      links: Array.isArray(parsed.links) ? parsed.links : [],
+    };
+  } catch (err) {
+    if (err.code === 'ENOENT') return { ...empty, users: [], links: [] };
+    throw err;
+  }
+}
+
+function save(data) {
+  const file = filePath();
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(data, null, 2));
+  renameSync(tmp, file);
+}
+
+export function publicUser(user) {
+  if (!user) return null;
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    createdAt: user.createdAt,
+  };
+}
+
+export function findUserByEmail(email) {
+  const needle = String(email || '').trim().toLowerCase();
+  return load().users.find((u) => u.email === needle) || null;
+}
+
+export function findUserById(id) {
+  return load().users.find((u) => u.id === id) || null;
+}
+
+export async function registerUser({ name, email, password }) {
+  const cleanName = String(name || '').trim();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanPassword = String(password || '');
+
+  if (cleanName.length < 2) {
+    const err = new Error('El nombre debe tener al menos 2 caracteres.');
+    err.code = 'INVALID_NAME';
+    err.status = 400;
+    throw err;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    const err = new Error('Email no válido.');
+    err.code = 'INVALID_EMAIL';
+    err.status = 400;
+    throw err;
+  }
+  if (cleanPassword.length < 8) {
+    const err = new Error('La contraseña de Gara debe tener al menos 8 caracteres.');
+    err.code = 'WEAK_PASSWORD';
+    err.status = 400;
+    throw err;
+  }
+  if (findUserByEmail(cleanEmail)) {
+    const err = new Error('Ese email ya tiene cuenta en Gara.');
+    err.code = 'EMAIL_TAKEN';
+    err.status = 409;
+    throw err;
+  }
+
+  const user = {
+    id: randomUUID(),
+    name: cleanName,
+    email: cleanEmail,
+    passwordHash: await bcrypt.hash(cleanPassword, 10),
+    createdAt: Date.now(),
+  };
+  const data = load();
+  data.users.push(user);
+  save(data);
+  return publicUser(user);
+}
+
+export async function verifyUserPassword(email, password) {
+  const user = findUserByEmail(email);
+  if (!user) return null;
+  const ok = await bcrypt.compare(String(password || ''), user.passwordHash);
+  return ok ? user : null;
+}
+
+function publicLink(link) {
+  return {
+    app: link.app,
+    remoteUserId: link.remoteUserId,
+    remoteEmail: link.remoteEmail,
+    remoteLabel: link.remoteLabel,
+    linkedAt: link.linkedAt,
+    meta: {
+      familiaId: link.meta?.familiaId || null,
+    },
+  };
+}
+
+export function listPublicLinks(userId) {
+  const byApp = Object.fromEntries(APP_KEYS.map((key) => [key, null]));
+  for (const link of load().links.filter((l) => l.userId === userId)) {
+    byApp[link.app] = publicLink(link);
+  }
+  return byApp;
+}
+
+export function getDecryptedLinks(userId) {
+  /** @type {Record<string, { token: string, apiKey?: string, familiaId?: string, remoteUserId?: string }>} */
+  const out = {};
+  for (const link of load().links.filter((l) => l.userId === userId)) {
+    try {
+      out[link.app] = {
+        token: decryptSecret(link.tokenCipher),
+        familiaId: link.meta?.familiaId || '',
+        remoteUserId: link.remoteUserId,
+        remoteEmail: link.remoteEmail,
+      };
+    } catch {
+      out[link.app] = { token: '', familiaId: '', remoteUserId: link.remoteUserId };
+    }
+  }
+  return out;
+}
+
+export function upsertLink(userId, appKey, payload) {
+  const data = load();
+  const existing = data.links.find((l) => l.userId === userId && l.app === appKey);
+  const next = {
+    id: existing?.id || randomUUID(),
+    userId,
+    app: appKey,
+    remoteUserId: payload.remoteUserId != null ? String(payload.remoteUserId) : null,
+    remoteEmail: payload.remoteEmail || null,
+    remoteLabel: payload.remoteLabel || payload.remoteEmail || null,
+    tokenCipher: encryptSecret(payload.token),
+    meta: {
+      familiaId: payload.familiaId ? String(payload.familiaId) : null,
+    },
+    linkedAt: Date.now(),
+  };
+  if (existing) {
+    data.links[data.links.indexOf(existing)] = next;
+  } else {
+    data.links.push(next);
+  }
+  save(data);
+  return publicLink(next);
+}
+
+export function removeLink(userId, appKey) {
+  const data = load();
+  const before = data.links.length;
+  data.links = data.links.filter((l) => !(l.userId === userId && l.app === appKey));
+  save(data);
+  return data.links.length < before;
+}

@@ -1,0 +1,125 @@
+import { config } from '../config.js';
+import { getAppCatalogEntry } from './catalog.js';
+
+export class LinkError extends Error {
+  constructor(message, { code = 'LINK_FAILED', status = 400 } = {}) {
+    super(message);
+    this.code = code;
+    this.status = status;
+  }
+}
+
+function extractToken(data) {
+  return (
+    data?.token ||
+    data?.access_token ||
+    data?.plainTextToken ||
+    data?.data?.token ||
+    null
+  );
+}
+
+function extractRemoteUser(data) {
+  const raw = data?.user || data?.usuario || data?.data?.user || null;
+  if (raw?.data && (raw.data.id != null || raw.data.email)) return raw.data;
+  return raw;
+}
+
+async function postLogin(appKey, path, body) {
+  const app = config.apps[appKey];
+  if (!app?.baseUrl) {
+    throw new LinkError(`No hay URL configurada para ${appKey}.`, {
+      code: 'APP_UNCONFIGURED',
+      status: 503,
+    });
+  }
+
+  const url = `${app.baseUrl.replace(/\/$/, '')}${path}`;
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-Gara-Link': '1',
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    throw new LinkError(`No pude contactar con ${appKey}: ${err.message}`, {
+      code: 'APP_UNREACHABLE',
+      status: 502,
+    });
+  }
+
+  const text = await res.text();
+  let data;
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = { raw: text };
+  }
+
+  if (!res.ok) {
+    const msg =
+      data?.message ||
+      data?.error ||
+      (Array.isArray(data?.errors?.email) ? data.errors.email[0] : null) ||
+      'Credenciales incorrectas o la app rechazó el acceso.';
+    throw new LinkError(String(msg), { code: 'APP_AUTH_FAILED', status: 401 });
+  }
+
+  const token = extractToken(data);
+  if (!token) {
+    throw new LinkError(
+      `${appKey} inició sesión pero no devolvió un token de API. Gara no puede vincularla aún.`,
+      { code: 'NO_TOKEN', status: 502 },
+    );
+  }
+
+  const remote = extractRemoteUser(data);
+  return { data, token, remote };
+}
+
+export async function linkAppAccount(appKey, credentials) {
+  const entry = getAppCatalogEntry(appKey);
+  if (!entry) {
+    throw new LinkError('App desconocida.', { code: 'UNKNOWN_APP', status: 404 });
+  }
+
+  const identifier = String(credentials?.identifier || credentials?.email || credentials?.usuario || '').trim();
+  const password = String(credentials?.password || '');
+  if (!identifier || !password) {
+    throw new LinkError('Faltan usuario/email o contraseña de esa app.', {
+      code: 'MISSING_CREDENTIALS',
+      status: 400,
+    });
+  }
+
+  const body =
+    entry.identifierField === 'usuario'
+      ? { usuario: identifier, password }
+      : { email: identifier, password };
+
+  const { data, token, remote } = await postLogin(appKey, entry.loginPath, body);
+
+  const remoteEmail =
+    remote?.email || (entry.identifierField === 'email' ? identifier : null);
+  const remoteLabel =
+    remote?.name || remote?.nombre || remote?.usuario || identifier;
+  const familiaId =
+    credentials?.familiaId ||
+    data?.familia_activa_id ||
+    data?.familiaId ||
+    data?.familias?.[0]?.id ||
+    null;
+
+  return {
+    token,
+    remoteUserId: remote?.id ?? null,
+    remoteEmail,
+    remoteLabel,
+    familiaId,
+  };
+}
