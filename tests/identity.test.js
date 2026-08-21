@@ -40,6 +40,39 @@ test('extractToken encuentra token anidado', async () => {
   assert.equal(extractToken({ user: { email: 'a@b.c' } }), null);
 });
 
+test('si el login no trae token reutiliza el de entorno del mismo email', async () => {
+  const prevToken = config.apps.mindra.token;
+  const prevUrl = config.apps.mindra.baseUrl;
+  config.apps.mindra.token = 'env-token-mindra-xyz';
+  config.apps.mindra.baseUrl = 'http://mindra.test/api';
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const href = String(url);
+    if (href.endsWith('/auth/login')) {
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        text: async () => JSON.stringify({ user: { id: 1, email: 'a@b.c' }, message: 'ok' }),
+      };
+    }
+    if (href.endsWith('/user')) {
+      return { ok: true, json: async () => ({ email: 'a@b.c' }) };
+    }
+    throw new Error(href);
+  };
+  try {
+    const { linkAppAccount } = await import('../src/identity/linkers.js');
+    const linked = await linkAppAccount('mindra', { identifier: 'a@b.c', password: 'clave' });
+    assert.equal(linked.token, 'env-token-mindra-xyz');
+    assert.equal(linked.remoteEmail, 'a@b.c');
+  } finally {
+    globalThis.fetch = origFetch;
+    config.apps.mindra.token = prevToken;
+    config.apps.mindra.baseUrl = prevUrl;
+  }
+});
+
 test('registro e inicio de sesión de Gara', async () => {
   const user = await registerUser({
     name: 'Cris',

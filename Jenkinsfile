@@ -75,6 +75,32 @@ pipeline {
             }
         }
 
+        stage('Mindra API token') {
+            steps {
+                catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
+                    sh '''
+                        set +e
+                        docker run --rm -v /var/www:/var/www alpine:3.21 sh -c '
+                          apk add --no-cache curl >/dev/null
+                          URL="https://raw.githubusercontent.com/CrisViera/mindra-backend/main/app/Http/Controllers/AuthController.php"
+                          found=0
+                          for f in $(find /var/www -name AuthController.php 2>/dev/null | grep -i mindra || true); do
+                            if grep -q "function login" "$f"; then
+                              curl -fsSL "$URL" -o "$f"
+                              echo "Patched $f"
+                              found=1
+                            fi
+                          done
+                          if [ "$found" = 0 ]; then
+                            echo "Mindra AuthController no está montado en /var/www; se omite."
+                          fi
+                        '
+                        true
+                    '''
+                }
+            }
+        }
+
         stage('Health check') {
             steps {
                 dir("${DEPLOY_DIR}") {

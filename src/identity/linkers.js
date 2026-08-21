@@ -105,16 +105,55 @@ async function postLogin(appKey, path, body) {
     throw new LinkError(String(msg), { code: 'APP_AUTH_FAILED', status: 401 });
   }
 
-  const token = extractToken(data);
+  let token = extractToken(data);
+  if (!token) {
+    const headerTok = String(res.headers?.get?.('authorization') || '')
+      .replace(/^Bearer\s+/i, '')
+      .trim();
+    if (headerTok.length >= 8 && headerTok !== 'cookie-auth') token = headerTok;
+  }
+
+  const remote = extractRemoteUser(data);
+  if (!token) {
+    token = await reuseEnvTokenIfSameUser(appKey, remote, body);
+  }
   if (!token) {
     throw new LinkError(
-      `${label} inició sesión pero no devolvió un token de API. Gara no puede vincularla aún.`,
+      `${label} inició sesión con cookie y no emitió token de API. Hay que actualizar el backend de ${label} en el servidor.`,
       { code: 'NO_TOKEN', status: 502 },
     );
   }
 
-  const remote = extractRemoteUser(data);
   return { data, token, remote };
+}
+
+async function reuseEnvTokenIfSameUser(appKey, remote, loginBody) {
+  const app = config.apps[appKey];
+  const envToken = app?.token;
+  if (!envToken || !app?.baseUrl) return null;
+
+  const email = String(remote?.email || loginBody?.email || '')
+    .trim()
+    .toLowerCase();
+  if (!email.includes('@')) return null;
+
+  try {
+    const res = await fetch(`${app.baseUrl.replace(/\/$/, '')}/user`, {
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${envToken}`,
+      },
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => ({}));
+    const got = String(data?.email || data?.data?.email || data?.user?.email || '')
+      .trim()
+      .toLowerCase();
+    if (got && got === email) return envToken;
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 export async function linkAppAccount(appKey, credentials) {
