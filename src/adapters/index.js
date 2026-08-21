@@ -4,6 +4,7 @@ import { getIdentity } from '../identity/context.js';
 import { resolveLaunch } from '../identity/launch.js';
 import { toGramos, resolveAlimentoAndRegister } from './igymConsumo.js';
 import { findActiveEntrenamiento, resolveSerieAndRegister } from './igymSerie.js';
+import { createWorkoutPlan } from './igymRoutine.js';
 import { resolveTasksAndComplete, unwrapTasks, pickBestTask } from './questlyTasks.js';
 import {
   resolveRewardRedeem,
@@ -40,6 +41,20 @@ import {
   formatReminder,
   listReminders,
 } from '../reminders/store.js';
+import {
+  igymAdjustWorkout,
+  igymManagePlan,
+  igymCreateCardioSession,
+  igymNutritionAction,
+  igymProgressAction,
+  quefaltaKitchenAction,
+  mindraThoughtRecord,
+  mindraCoupleTask,
+  questlyParentPlan,
+  musametricaRevisePoem,
+  garaPrepareDay,
+  garaSetHabit,
+} from './backlog.js';
 
 export async function apiFetch(appKey, path, { method = 'GET', body, requireToken = true } = {}) {
   assertAppConfigured(appKey, { requireToken });
@@ -387,6 +402,10 @@ export const adapters = {
       mensaje: data?.mensaje || 'He abierto un entrenamiento en iGym.',
       _gara: { entrenamiento_id: data?.id || data?.data?.id || null },
     };
+  },
+
+  async igym_create_workout_plan(args) {
+    return createWorkoutPlan(args, { apiFetch, dryRun: config.dryRun });
   },
 
   async igym_register_serie(args) {
@@ -760,6 +779,43 @@ export const adapters = {
 
   async questly_review_item(args) {
     return resolveQuestlyReview(args, { apiFetch, dryRun: config.dryRun });
+  },
+
+  async igym_adjust_workout(args) {
+    return igymAdjustWorkout(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async igym_manage_plan(args) {
+    return igymManagePlan(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async igym_create_cardio_session(args) {
+    return igymCreateCardioSession(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async igym_nutrition_action(args) {
+    return igymNutritionAction(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async igym_progress_action(args) {
+    return igymProgressAction(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async quefalta_kitchen_action(args) {
+    return quefaltaKitchenAction(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async mindra_thought_record(args) {
+    return mindraThoughtRecord(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async mindra_couple_task(args) {
+    return mindraCoupleTask(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async questly_parent_plan(args) {
+    return questlyParentPlan(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async musametrica_revise_poem(args) {
+    return musametricaRevisePoem(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async gara_prepare_day() {
+    return garaPrepareDay({ apiFetch, dryRun: config.dryRun });
+  },
+  async gara_set_habit(args) {
+    return garaSetHabit(args, { apiFetch, dryRun: config.dryRun });
   },
 };
 

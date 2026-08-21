@@ -440,6 +440,7 @@ onBeforeUnmount(() => {
 watch(
   messages,
   async () => {
+    if (launchingId.value) return
     await nextTick()
     if (threadEl.value) threadEl.value.scrollTop = threadEl.value.scrollHeight
   },
@@ -452,48 +453,122 @@ function prefersReducedMotion() {
 
 async function flyBubbleFromSend(id) {
   if (prefersReducedMotion()) return
-  launchingId.value = id
-  sendBtnEl.value?.classList.add('is-launching')
-  await nextTick()
-  await nextTick()
   const origin = sendBtnEl.value?.getBoundingClientRect()
-  const bubble = threadEl.value?.querySelector(`[data-mid="${CSS.escape(id)}"]`)
-  if (!origin || !bubble) {
+  const thread = threadEl.value
+  launchingId.value = id
+  if (thread) thread.dataset.flying = 'true'
+  sendBtnEl.value?.classList.add('is-launching')
+
+  const waitFrames = (n = 2) =>
+    new Promise((resolve) => {
+      let left = n
+      const step = () => {
+        left -= 1
+        if (left <= 0) resolve()
+        else requestAnimationFrame(step)
+      }
+      requestAnimationFrame(step)
+    })
+  const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  const cleanup = () => {
     launchingId.value = null
     sendBtnEl.value?.classList.remove('is-launching')
-    return
+    if (thread) {
+      delete thread.dataset.flying
+    }
   }
-
-  const dest = bubble.getBoundingClientRect()
-  const dx = origin.left + origin.width / 2 - (dest.left + dest.width * 0.82)
-  const dy = origin.top + origin.height / 2 - (dest.top + dest.height * 0.72)
-
-  const clone = bubble.cloneNode(true)
-  clone.classList.add('bubble-fly')
-  clone.style.position = 'fixed'
-  clone.style.left = `${dest.left}px`
-  clone.style.top = `${dest.top}px`
-  clone.style.width = `${Math.max(dest.width, 48)}px`
-  clone.style.margin = '0'
-  clone.style.zIndex = '80'
-  clone.style.pointerEvents = 'none'
-  clone.style.transformOrigin = '92% 100%'
-  document.body.appendChild(clone)
 
   try {
-    await clone.animate(
-      [
-        { transform: `translate(${dx}px, ${dy}px) scale(0.18)`, opacity: 0.4 },
-        { transform: 'translate(0, 0) scale(1)', opacity: 1 },
-      ],
-      { duration: 560, easing: 'cubic-bezier(0.2, 0.82, 0.22, 1)', fill: 'forwards' },
-    ).finished
+    await nextTick()
+    await waitFrames(2)
+
+    const bubble = thread?.querySelector(`[data-mid="${CSS.escape(id)}"]`)
+    if (!origin || !bubble) {
+      cleanup()
+      return
+    }
+
+    thread.scrollTop = thread.scrollHeight
+    await waitFrames(2)
+
+    const dest = bubble.getBoundingClientRect()
+    if (!dest.width || !dest.height) {
+      cleanup()
+      return
+    }
+
+    const startX = origin.left + origin.width / 2 - (dest.left + dest.width / 2)
+    const startY = origin.top + origin.height / 2 - (dest.top + dest.height * 0.5)
+    const ui = document.documentElement.dataset.ui || 'material'
+    const styles = getComputedStyle(document.documentElement)
+    const duration = Number.parseFloat(styles.getPropertyValue('--fly-duration')) || (ui === 'glass' ? 680 : 360)
+    const easing = styles.getPropertyValue('--fly-easing').trim() || (ui === 'glass'
+      ? 'cubic-bezier(0.22, 1.2, 0.32, 1)'
+      : 'cubic-bezier(0.05, 0.7, 0.1, 1)')
+
+    const clone = bubble.cloneNode(true)
+    clone.classList.remove('arriving')
+    clone.classList.add('bubble-fly')
+    clone.dataset.ui = ui
+    clone.style.position = 'fixed'
+    clone.style.left = `${dest.left}px`
+    clone.style.top = `${dest.top}px`
+    clone.style.width = `${Math.max(dest.width, 48)}px`
+    clone.style.margin = '0'
+    clone.style.zIndex = '80'
+    clone.style.pointerEvents = 'none'
+    clone.style.opacity = '1'
+    clone.style.willChange = 'transform, opacity'
+    clone.style.transformOrigin = ui === 'glass' ? '92% 100%' : '50% 100%'
+    const host = document.getElementById('app') || document.body
+    host.appendChild(clone)
+
+    const keyframes =
+      ui === 'glass'
+        ? [
+            { transform: `translate(${startX}px, ${startY}px) scale(0.18)`, opacity: 0.4 },
+            {
+              transform: `translate(${startX * 0.2}px, ${startY * 0.26}px) scale(1.03)`,
+              opacity: 1,
+              offset: 0.7,
+            },
+            { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+          ]
+        : [
+            { transform: `translate(${startX}px, ${startY}px) scale(0.62)`, opacity: 0.55 },
+            { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+          ]
+
+    try {
+      const anim = clone.animate(keyframes, {
+        duration,
+        easing,
+        fill: 'forwards',
+      })
+      await anim.finished
+    } catch {
+      /* Animation interrupted */
+    }
+
+    bubble.classList.add('settling')
+    launchingId.value = null
+    await nextTick()
+    clone.style.transition = 'opacity 140ms var(--ease-out, ease)'
+    clone.style.opacity = '0'
+    await waitMs(150)
+    clone.remove()
+    bubble.classList.remove('settling')
+    sendBtnEl.value?.classList.remove('is-launching')
+
+    if (thread) {
+      thread.dataset.flying = 'settle'
+      thread.scrollTop = thread.scrollHeight
+      await waitMs(280)
+      delete thread.dataset.flying
+    }
   } catch {
-    /* Animation interrupted */
+    cleanup()
   }
-  clone.remove()
-  launchingId.value = null
-  sendBtnEl.value?.classList.remove('is-launching')
 }
 
 function onAuthed() {
@@ -1715,13 +1790,17 @@ function formatTime(ts) {
           </Transition>
 
           <Transition name="fade">
-            <div v-if="messages.length <= 2 && !voiceMode && suggestions.length" class="suggestions">
+            <div
+              v-if="messages.length <= 2 && !voiceMode && suggestions.length"
+              class="suggestions"
+              :data-hidden="Boolean(launchingId)"
+            >
               <button
                 v-for="s in suggestions"
                 :key="s"
                 type="button"
                 class="chip"
-                :disabled="sending"
+                :disabled="sending || Boolean(launchingId)"
                 @click="onChip(s)"
               >
                 {{ s }}
@@ -1743,13 +1822,17 @@ function formatTime(ts) {
               <button type="button" class="photo-clear" @click="clearPhoto">Quitar</button>
             </div>
           </div>
-          <div v-if="!voiceMode && messages.length > 2 && dockChips.length" class="dock-chips">
+          <div
+            v-if="!voiceMode && messages.length > 2 && dockChips.length"
+            class="dock-chips"
+            :data-hidden="Boolean(launchingId)"
+          >
             <button
               v-for="s in dockChips"
               :key="s"
               type="button"
               class="chip"
-              :disabled="sending"
+              :disabled="sending || Boolean(launchingId)"
               @click="onChip(s)"
             >
               {{ s }}
@@ -1891,7 +1974,7 @@ function formatTime(ts) {
       :status="status"
       :tts-enabled="ttsEnabled"
       :memory="memory"
-      @close="accountOpen = false"
+      @close="accountOpen = false; accountFocus = ''"
       @toggle-tts="toggleTts"
       @save-memory="persistMemoryPatch"
       @wipe-chats="wipeChats"
@@ -1993,9 +2076,10 @@ function formatTime(ts) {
   flex-direction: column;
   gap: 0.7rem;
   padding: calc(var(--pad) + env(safe-area-inset-top, 0px)) var(--pad) calc(var(--pad) + env(safe-area-inset-bottom, 0px));
-  border-right: 1px solid var(--line);
-  background: color-mix(in srgb, var(--surface) 78%, transparent);
-  backdrop-filter: blur(18px);
+  border-right: 1px solid var(--bar-border);
+  background: var(--bar-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
 }
 
 .side-top {
@@ -2007,7 +2091,7 @@ function formatTime(ts) {
 .new-btn {
   flex: 1;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-btn);
   padding: 0.7rem 0.95rem;
   font-weight: 700;
   cursor: pointer;
@@ -2015,10 +2099,10 @@ function formatTime(ts) {
   background: var(--sea-deep);
   box-shadow: 0 8px 18px color-mix(in srgb, var(--sea-deep) 28%, transparent);
   touch-action: manipulation;
-  transition: transform 0.22s var(--ease-spring), background 0.18s ease, box-shadow 0.22s ease;
+  transition: transform var(--dur-med) var(--ease-spring), background var(--dur-fast) ease, box-shadow var(--dur-med) var(--ease-out);
 }
 .new-btn:active {
-  transform: scale(0.96);
+  transform: scale(var(--press-scale));
   background: var(--sea);
 }
 
@@ -2027,15 +2111,15 @@ function formatTime(ts) {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
-  border-radius: 999px;
+  border-radius: var(--radius-btn);
   cursor: pointer;
   touch-action: manipulation;
-  transition: transform 0.18s ease, background 0.18s ease, opacity 0.18s ease;
+  transition: transform var(--dur-fast) var(--ease-spring), background var(--dur-fast) ease, opacity var(--dur-fast) ease;
 }
 .icon-btn:active,
 .ghost-save:active,
 .menu-btn:active {
-  transform: scale(0.94);
+  transform: scale(var(--press-scale));
   background: var(--sea-soft);
 }
 
@@ -2056,14 +2140,14 @@ function formatTime(ts) {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--sea-deep);
-  border-radius: 999px;
+  border-radius: var(--radius-btn);
   cursor: pointer;
   font-weight: 700;
   font-size: 0.82rem;
   flex-shrink: 0;
   box-shadow: 0 4px 12px rgba(74, 150, 192, 0.1);
   touch-action: manipulation;
-  transition: transform 0.18s ease, background 0.18s ease;
+  transition: transform var(--dur-fast) var(--ease-press), background var(--dur-fast) ease;
 }
 
 .ghost-save {
@@ -2136,7 +2220,7 @@ function formatTime(ts) {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-card);
   padding: 0.5rem 0.7rem;
   font-size: 0.85rem;
 }
@@ -2183,7 +2267,7 @@ function formatTime(ts) {
 
 .conv-row {
   position: relative;
-  border-radius: 0.95rem;
+  border-radius: var(--radius-card);
 }
 .conv-row:has(.conv-swipe-del) {
   overflow: hidden;
@@ -2196,9 +2280,12 @@ function formatTime(ts) {
 
 .conv-swipe-del {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 92px;
   border: 0;
-  border-radius: 0.95rem;
+  border-radius: 0 var(--radius-card) var(--radius-card) 0;
   background: #c4554a;
   color: #fff;
   font-weight: 700;
@@ -2207,8 +2294,9 @@ function formatTime(ts) {
   z-index: 0;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  padding: 0 0.75rem;
+  justify-content: center;
+  padding: 0 0.35rem;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .conv-front {
@@ -2217,16 +2305,17 @@ function formatTime(ts) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: stretch;
-  background: color-mix(in srgb, var(--surface) 88%, var(--foam));
-  border-radius: 0.95rem;
-  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.2s ease;
+  background: color-mix(in srgb, var(--surface) 92%, var(--foam));
+  isolation: isolate;
+  border-radius: var(--radius-card);
+  transition: transform var(--dur-med) var(--ease-spring), border-radius var(--dur-fast) ease;
   touch-action: pan-y;
 }
 .conv-row[data-revealed='true'] .conv-front,
 .conv-row[data-dragging='true'] .conv-front,
 .conv-row[data-revealed='true'] .conv-item,
 .conv-row[data-dragging='true'] .conv-item {
-  border-radius: 0.95rem 0 0 0.95rem;
+  border-radius: var(--radius-card) 0 0 var(--radius-card);
 }
 .conv-row[data-dragging='true'] .conv-front {
   transition: none;
@@ -2240,17 +2329,17 @@ function formatTime(ts) {
   border: 1px solid transparent;
   background: transparent;
   color: inherit;
-  border-radius: 0.95rem;
+  border-radius: var(--radius-card);
   padding: 0.7rem 0.75rem;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
   min-width: 0;
-  transition: background 0.2s, border-color 0.2s, transform 0.18s ease;
+  transition: background var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast) var(--ease-press);
 }
 .conv-item:active {
-  transform: scale(0.98);
+  transform: scale(var(--press-scale));
   background: var(--sea-soft);
 }
 .conv-item[data-active='true'] {
@@ -2279,13 +2368,13 @@ function formatTime(ts) {
   width: 2.15rem;
   height: 2.15rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-btn);
   background: transparent;
   color: var(--mist);
   cursor: pointer;
   display: grid;
   place-items: center;
-  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-press), opacity var(--dur-fast) ease;
 }
 .conv-more[data-open='true'],
 .conv-more:focus-visible {
@@ -2293,7 +2382,7 @@ function formatTime(ts) {
   color: var(--ink);
 }
 .conv-more:active {
-  transform: scale(0.92);
+  transform: scale(var(--press-scale));
 }
 
 .conv-menu {
@@ -2303,7 +2392,7 @@ function formatTime(ts) {
   z-index: 8;
   min-width: 9.2rem;
   padding: 0.28rem;
-  border-radius: 0.8rem;
+  border-radius: var(--radius-card);
   background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
@@ -2317,7 +2406,7 @@ function formatTime(ts) {
   font-weight: 700;
   font-size: 0.86rem;
   padding: 0.55rem 0.7rem;
-  border-radius: 0.55rem;
+  border-radius: var(--radius-chip);
   cursor: pointer;
   transition: background 0.18s ease;
 }
@@ -2340,16 +2429,16 @@ function formatTime(ts) {
 .app-pill {
   font-size: 0.68rem;
   padding: 0.28rem 0.55rem;
-  border-radius: 999px;
+  border-radius: var(--radius-btn);
   border: 1px solid var(--line);
   color: var(--ink-soft);
   background: var(--surface);
   cursor: pointer;
   touch-action: manipulation;
-  transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+  transition: transform var(--dur-fast) var(--ease-press), background var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
 .app-pill:active {
-  transform: scale(0.95);
+  transform: scale(var(--press-scale));
   background: var(--sea-soft);
 }
 .app-pill[data-linked='true'] {
@@ -2450,6 +2539,7 @@ function formatTime(ts) {
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   -ms-overflow-style: none;
+  transition: padding-bottom 0.32s var(--ease-out);
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 0,
@@ -2464,6 +2554,16 @@ function formatTime(ts) {
     #000 calc(100% - 1.45rem),
     transparent 100%
   );
+}
+.thread[data-flying='true'] {
+  padding-bottom: 4.25rem;
+  scroll-behavior: auto;
+  transition: none;
+}
+.thread[data-flying='settle'] {
+  padding-bottom: 1.25rem;
+  scroll-behavior: auto;
+  transition: padding-bottom 0.28s var(--ease-out);
 }
 .thread::-webkit-scrollbar {
   display: none;
@@ -2488,7 +2588,7 @@ function formatTime(ts) {
   color: var(--ink);
   background: var(--sea-soft);
   border: 1px solid var(--line);
-  border-radius: 0.9rem;
+  border-radius: var(--radius-card);
   padding: 0.55rem 0.75rem;
   display: flex;
   justify-content: space-between;
@@ -2517,7 +2617,7 @@ function formatTime(ts) {
   white-space: pre-wrap;
   line-height: 1.55;
   padding: 0.85rem 2.15rem 0.85rem 1rem;
-  border-radius: 1.35rem;
+  border-radius: var(--radius-bubble);
   font-size: 0.98rem;
 }
 
@@ -2591,7 +2691,7 @@ function formatTime(ts) {
   width: 1.7rem;
   height: 1.7rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-btn);
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -2609,7 +2709,7 @@ function formatTime(ts) {
   z-index: 8;
   min-width: 8.4rem;
   padding: 0.28rem;
-  border-radius: 0.8rem;
+  border-radius: var(--radius-card);
   background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
@@ -2634,7 +2734,7 @@ function formatTime(ts) {
   gap: 0.35rem;
   margin: 0 0 0 0.15rem;
   padding: 0.48rem 0.9rem;
-  border-radius: 999px;
+  border-radius: var(--radius-btn);
   border: 1px solid rgba(74, 150, 192, 0.35);
   background: var(--surface);
   color: var(--sea-deep);
@@ -2643,10 +2743,10 @@ function formatTime(ts) {
   text-decoration: none;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
-  transition: transform 0.18s ease, background 0.18s ease;
+  transition: transform var(--dur-fast) var(--ease-press), background var(--dur-fast) ease;
 }
 .open-app:active {
-  transform: scale(0.97);
+  transform: scale(var(--press-scale));
   background: var(--sea-soft);
 }
 
@@ -2696,25 +2796,37 @@ function formatTime(ts) {
   justify-content: center;
   gap: 0.45rem;
   padding-top: 0.35rem;
+  transition: opacity var(--dur-med) var(--ease-out), transform var(--dur-med) var(--ease-out);
+}
+.suggestions[data-hidden='true'] {
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
 }
 .dock-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
   padding: 0 0.15rem 0.15rem;
+  transition: opacity var(--dur-med) var(--ease-out), transform var(--dur-med) var(--ease-out);
+}
+.dock-chips[data-hidden='true'] {
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
 }
 .chip {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink-soft);
-  border-radius: 999px;
+  border-radius: var(--radius-btn);
   padding: 0.55rem 0.9rem;
   font-size: 0.88rem;
   font-weight: 500;
   cursor: pointer;
-  transition: transform 0.22s var(--ease-spring), border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+  transition: transform var(--dur-fast) var(--ease-spring), border-color var(--dur-fast) ease, background var(--dur-fast) ease, color var(--dur-fast) ease;
   box-shadow: 0 4px 14px color-mix(in srgb, var(--sea) 10%, transparent);
-  animation: pop-in 0.42s var(--ease-spring) both;
+  animation: pop-in var(--dur-enter) var(--ease-spring) both;
   touch-action: manipulation;
 }
 .dock-chips .chip:nth-child(1),
@@ -2728,7 +2840,7 @@ function formatTime(ts) {
 .dock-chips .chip:nth-child(5),
 .suggestions .chip:nth-child(5) { animation-delay: 0.22s; }
 .chip:active:not(:disabled) {
-  transform: scale(0.95);
+  transform: scale(var(--press-scale));
   border-color: color-mix(in srgb, var(--sea) 55%, var(--line));
   background: var(--sea-soft);
   color: var(--ink);
@@ -2744,7 +2856,7 @@ function formatTime(ts) {
   gap: 0.6rem;
   align-items: center;
   padding: 0.7rem 0.85rem;
-  border-radius: 1rem;
+  border-radius: var(--radius-card);
   border: 1px solid color-mix(in srgb, var(--sea) 35%, var(--line));
   background: color-mix(in srgb, var(--sea-soft) 80%, var(--surface));
   animation: pop-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -2760,15 +2872,15 @@ function formatTime(ts) {
 }
 .btn {
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-btn);
   padding: 0.55rem 1rem;
   font-weight: 700;
   cursor: pointer;
   touch-action: manipulation;
-  transition: transform 0.18s ease, background 0.18s ease;
+  transition: transform var(--dur-fast) var(--ease-press), background var(--dur-fast) ease;
 }
 .btn:active {
-  transform: scale(0.96);
+  transform: scale(var(--press-scale));
 }
 .btn.primary {
   background: var(--sea-deep);
@@ -2796,7 +2908,7 @@ function formatTime(ts) {
   width: 5.2rem;
   height: 5.2rem;
   object-fit: cover;
-  border-radius: 0.85rem;
+  border-radius: var(--radius-card);
   border: 1px solid var(--line);
 }
 .photo-meta p {
@@ -2821,12 +2933,13 @@ function formatTime(ts) {
   gap: 0.55rem;
   margin: 0 1px;
   padding: 0.45rem 0.5rem 0.45rem 0.85rem;
-  border-radius: 1.35rem;
-  border: 1px solid var(--line);
-  background: var(--surface);
+  border-radius: var(--radius-composer);
+  border: 1px solid var(--bar-border);
+  background: var(--bar-bg);
   box-shadow:
     0 2px 4px color-mix(in srgb, var(--sea-deep) 6%, transparent),
-    0 8px 20px color-mix(in srgb, var(--sea-deep) 12%, transparent);
+    0 8px 20px color-mix(in srgb, var(--sea-deep) 12%, transparent),
+    var(--glass-shine);
   transition: border-color 0.35s ease, box-shadow 0.35s ease;
 }
 .composer:focus-within {
@@ -2880,17 +2993,17 @@ function formatTime(ts) {
   height: 2.75rem;
   flex: 0 0 2.75rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-btn);
   display: inline-grid;
   place-items: center;
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
-  transition: transform 0.18s ease, opacity 0.15s, background 0.15s;
+  transition: transform var(--dur-fast) var(--ease-press), opacity var(--dur-fast), background var(--dur-fast);
   touch-action: manipulation;
 }
 .action-btn:active:not(:disabled) {
-  transform: scale(0.92);
+  transform: scale(var(--press-scale));
 }
 .action-btn:disabled {
   opacity: 0.4;
@@ -3029,15 +3142,17 @@ function formatTime(ts) {
 
 .msg-enter-active,
 .msg-leave-active {
-  transition: all 0.42s var(--ease-spring);
+  transition:
+    opacity var(--dur-enter) var(--ease-spring),
+    transform var(--dur-enter) var(--ease-spring);
 }
 .msg-enter-from {
   opacity: 0;
-  transform: translateY(16px) scale(0.96);
+  transform: translateY(var(--enter-y)) scale(var(--enter-scale));
 }
 .msg-leave-to {
   opacity: 0;
-  transform: translateY(-8px) scale(0.98);
+  transform: translateY(calc(var(--enter-y) * -0.5)) scale(0.98);
 }
 .bubble.arriving.msg-enter-from,
 .bubble.arriving.msg-enter-active,
@@ -3049,19 +3164,28 @@ function formatTime(ts) {
 .bubble.arriving {
   opacity: 0;
 }
+.bubble.settling {
+  opacity: 1;
+  transition: opacity 0.16s var(--ease-out);
+}
+.bubble-fly,
+.bubble-fly.arriving {
+  opacity: 1 !important;
+  transform: none;
+}
 .bubble-fly .msg-more,
 .bubble-fly .open-app {
   display: none;
 }
 .action-btn.send.is-launching {
-  animation: send-pop 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: send-pop var(--dur-med) var(--ease-spring);
 }
 @keyframes send-pop {
   0% {
     transform: scale(1);
   }
-  32% {
-    transform: scale(0.84);
+  35% {
+    transform: scale(var(--press-scale));
   }
   100% {
     transform: scale(1);
@@ -3069,17 +3193,17 @@ function formatTime(ts) {
 }
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  transition: opacity var(--dur-med) var(--ease-out), transform var(--dur-med) var(--ease-out);
 }
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
-  transform: translateY(6px);
+  transform: translateY(4px);
 }
 
 .hud-enter-active,
 .hud-leave-active {
-  transition: opacity 0.35s ease;
+  transition: opacity var(--dur-med) var(--ease-out);
 }
 .hud-enter-from,
 .hud-leave-to {
@@ -3088,30 +3212,30 @@ function formatTime(ts) {
 
 .pop-enter-active,
 .pop-leave-active {
-  transition: opacity 0.32s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity var(--dur-med) var(--ease-out), transform var(--dur-enter) var(--ease-spring);
 }
 .pop-enter-from,
 .pop-leave-to {
   opacity: 0;
-  transform: translateY(8px) scale(0.96);
+  transform: translateY(calc(var(--enter-y) * 0.5)) scale(var(--enter-scale));
 }
 
 .lift-enter-active,
 .lift-leave-active {
-  transition: opacity 0.38s var(--ease-out), transform 0.45s var(--ease-spring);
+  transition: opacity var(--dur-med) var(--ease-out), transform var(--dur-slow) var(--ease-spring);
 }
 .lift-enter-from,
 .lift-leave-to {
   opacity: 0;
-  transform: translateY(28px) scale(0.96);
+  transform: translateY(calc(var(--enter-y) * 1.6)) scale(var(--enter-scale));
 }
 .sheet-enter-active,
 .sheet-leave-active {
-  transition: opacity 0.35s var(--ease-out);
+  transition: opacity var(--dur-med) var(--ease-out);
 }
 .sheet-enter-active :deep(.sheet),
 .sheet-leave-active :deep(.sheet) {
-  transition: transform 0.48s var(--ease-spring);
+  transition: transform var(--dur-slow) var(--ease-spring);
 }
 .sheet-enter-from,
 .sheet-leave-to {
@@ -3124,11 +3248,11 @@ function formatTime(ts) {
 
 .onboard-enter-active,
 .onboard-leave-active {
-  transition: opacity 0.4s ease;
+  transition: opacity var(--dur-med) var(--ease-out);
 }
 .onboard-enter-active :deep(.sheet),
 .onboard-leave-active :deep(.sheet) {
-  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+  transition: transform var(--dur-slow) var(--ease-spring), opacity var(--dur-med) var(--ease-out);
 }
 .onboard-enter-from,
 .onboard-leave-to {
@@ -3153,7 +3277,7 @@ function formatTime(ts) {
 @keyframes pop-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.96);
+    transform: translateY(var(--enter-y)) scale(var(--enter-scale));
   }
   to {
     opacity: 1;
@@ -3256,8 +3380,8 @@ function formatTime(ts) {
     visibility: visible;
     pointer-events: auto;
     transition:
-      transform 0.45s var(--ease-spring),
-      visibility 0.45s;
+      transform var(--dur-slow) var(--ease-spring),
+      visibility var(--dur-slow);
   }
 
   .app[data-sidebar='closed'] .sidebar {
@@ -3441,7 +3565,7 @@ function formatTime(ts) {
   }
 
   .composer {
-    border-radius: 1.15rem;
+    border-radius: var(--radius-composer);
     padding: 0.4rem 0.4rem 0.4rem 0.75rem;
     gap: 0.4rem;
     align-items: flex-end;

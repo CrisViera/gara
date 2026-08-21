@@ -102,7 +102,7 @@ section p {
 }
 section {
   margin-top: 0.85rem;
-  animation: rise-in 0.45s var(--ease-spring, cubic-bezier(0.22, 1.35, 0.36, 1)) both;
+  animation: rise-in var(--dur-enter, 0.45s) var(--ease-spring, cubic-bezier(0.22, 1.35, 0.36, 1)) both;
 }
 section:nth-of-type(1) { animation-delay: 0.05s; }
 section:nth-of-type(2) { animation-delay: 0.1s; }

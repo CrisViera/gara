@@ -88,11 +88,20 @@ export async function undoAction(hint) {
       return localOnly('iGym', 'El entrenamiento ya está cerrado; ábrelo de nuevo en iGym si hace falta.');
     }
 
-    if (tool === 'igym_start_workout') {
-      const workoutId = id || result._gara?.entrenamiento_id;
-      if (!workoutId) return localOnly('iGym', 'No tengo el id del entrenamiento.');
-      await tryDelete('igym', `/entrenamientos/${workoutId}`);
-      return { undone: true, mensaje: 'He cerrado ese entrenamiento en iGym.' };
+    if (tool === 'igym_start_workout' || tool === 'igym_create_workout_plan') {
+      const workoutId = result._gara?.entrenamiento_id || (tool === 'igym_start_workout' ? id : null);
+      const rutinaId = result._gara?.rutina_id;
+      if (workoutId) {
+        await tryDelete('igym', `/entrenamientos/${workoutId}`);
+      }
+      if (tool === 'igym_create_workout_plan' && rutinaId) {
+        await tryDelete('igym', `/rutinas/${rutinaId}`);
+        return { undone: true, mensaje: 'He quitado esa tabla de iGym.' };
+      }
+      if (workoutId) {
+        return { undone: true, mensaje: 'He cerrado ese entrenamiento en iGym.' };
+      }
+      return localOnly('iGym', 'No tengo el id de la tabla o del entrenamiento.');
     }
 
     if (tool === 'quefalta_add_to_list') {

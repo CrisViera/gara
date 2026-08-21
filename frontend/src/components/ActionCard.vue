@@ -139,11 +139,11 @@ function applyChecks() {
 .card {
   margin-top: 0.55rem;
   padding: 0.7rem 0.8rem 0.65rem;
-  border-radius: 1rem;
+  border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--sea-soft) 80%, var(--surface));
   border: 1px solid var(--line);
   text-align: left;
-  animation: card-in 0.52s var(--ease-spring, cubic-bezier(0.22, 1.35, 0.36, 1)) both;
+  animation: card-in var(--dur-enter, 0.52s) var(--ease-spring, cubic-bezier(0.22, 1.35, 0.36, 1)) both;
   animation-delay: var(--in-delay, 0ms);
   transition:
     opacity 0.4s ease,
@@ -325,7 +325,7 @@ button.open {
 @keyframes card-in {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.94);
+    transform: translateY(var(--enter-y, 14px)) scale(var(--enter-scale, 0.94));
   }
   to {
     opacity: 1;

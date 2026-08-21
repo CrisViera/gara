@@ -13,15 +13,36 @@
   --shadow: 0 10px 30px rgba(20, 180, 238, 0.12);
   --app-wash: linear-gradient(165deg, #f2fbff 0%, #d9f4ff 45%, #eef9ff 100%);
   --radius: 1.25rem;
+  --radius-btn: 999px;
+  --radius-chip: 999px;
+  --radius-card: 1.15rem;
+  --radius-bubble: 1.35rem;
+  --radius-composer: 1.35rem;
+  --bar-bg: var(--surface);
+  --bar-border: var(--line);
+  --glass-blur: none;
+  --glass-shine: transparent;
   --font-display: 'Fraunces', Georgia, serif;
   --font-body: 'Nunito Sans', system-ui, sans-serif;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-top: env(safe-area-inset-top, 0px);
+  /* Motion (base; glass/material lo afinan) */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.22, 1.35, 0.36, 1);
+  --ease-emphasized: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-press: cubic-bezier(0.3, 0, 0.5, 1);
+  --dur-fast: 0.18s;
+  --dur-med: 0.35s;
+  --dur-slow: 0.48s;
+  --dur-enter: 0.42s;
+  --press-scale: 0.94;
+  --enter-y: 14px;
+  --enter-scale: 0.96;
+  --fly-duration: 620ms;
+  --fly-easing: cubic-bezier(0.22, 1.15, 0.28, 1);
 }
 
-:root[data-theme='dark'] {
+html[data-theme='dark'] {
   --ink: #e8f6fd;
   --ink-soft: #9ecbe0;
   --foam: #0c1820;
@@ -33,10 +54,89 @@
   --sky: #1a3a4a;
   --sand: #10222b;
   --line: rgba(126, 224, 255, 0.2);
-  --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
   --app-wash: linear-gradient(165deg, #0c1820 0%, #12242e 48%, #16303c 100%);
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+html[data-ui='glass'] {
+  --radius: 1.6rem;
+  --radius-btn: 999px;
+  --radius-chip: 999px;
+  --radius-card: 1.35rem;
+  --radius-bubble: 1.5rem;
+  --radius-composer: 1.6rem;
+  --bar-bg: rgba(255, 255, 255, 0.52);
+  --bar-border: rgba(255, 255, 255, 0.55);
+  --glass-blur: saturate(1.9) blur(28px);
+  --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  --shadow: 0 8px 32px rgba(16, 42, 58, 0.12);
+  --surface: rgba(255, 255, 255, 0.62);
+  --font-body: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Nunito Sans', system-ui, sans-serif;
+  --font-display: 'Fraunces', ui-serif, Georgia, serif;
+  /* Spring fluido tipo iOS (sin rebote excesivo) */
+  --ease-out: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-spring: cubic-bezier(0.28, 1.2, 0.42, 1);
+  --ease-emphasized: cubic-bezier(0.22, 1.1, 0.36, 1);
+  --ease-press: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --dur-fast: 0.22s;
+  --dur-med: 0.4s;
+  --dur-slow: 0.55s;
+  --dur-enter: 0.45s;
+  --press-scale: 0.92;
+  --enter-y: 14px;
+  --enter-scale: 0.96;
+  --fly-duration: 680ms;
+  --fly-easing: cubic-bezier(0.22, 1.2, 0.32, 1);
+}
+
+html[data-ui='glass'][data-theme='dark'] {
+  --bar-bg: rgba(18, 36, 48, 0.48);
+  --bar-border: rgba(255, 255, 255, 0.14);
+  --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --surface: rgba(18, 36, 48, 0.55);
+  --shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+html[data-ui='material'] {
+  --radius: 0.75rem;
+  --radius-btn: 1.25rem;
+  --radius-chip: 0.5rem;
+  --radius-card: 0.75rem;
+  --radius-bubble: 1rem;
+  --radius-composer: 1.75rem;
+  --bar-bg: #f6f8fb;
+  --bar-border: rgba(28, 61, 82, 0.12);
+  --glass-blur: none;
+  --glass-shine: transparent;
+  --shadow: 0 1px 2px rgba(28, 61, 82, 0.14), 0 2px 8px rgba(28, 61, 82, 0.08);
+  --surface: #f6f8fb;
+  --foam: #eef1f6;
+  --app-wash: #e8ecf2;
+  --line: rgba(28, 61, 82, 0.12);
+  --font-body: 'Roboto', 'Nunito Sans', system-ui, sans-serif;
+  --font-display: 'Roboto', system-ui, sans-serif;
+  /* Material 3: standard + emphasized decelerate (sin rebote) */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-spring: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-emphasized: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --ease-press: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 0.1s;
+  --dur-med: 0.22s;
+  --dur-slow: 0.38s;
+  --dur-enter: 0.28s;
+  --press-scale: 0.97;
+  --enter-y: 8px;
+  --enter-scale: 0.98;
+  --fly-duration: 360ms;
+  --fly-easing: cubic-bezier(0.05, 0.7, 0.1, 1);
+}
+
+html[data-ui='material'][data-theme='dark'] {
+  --bar-bg: #1c252c;
+  --bar-border: rgba(255, 255, 255, 0.1);
+  --surface: #1c252c;
+  --foam: #152028;
+  --app-wash: #12181d;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 12px rgba(0, 0, 0, 0.28);
 }
 
 *,

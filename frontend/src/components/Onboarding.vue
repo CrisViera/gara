@@ -160,8 +160,9 @@ function pickExample(text) {
   place-items: center;
   padding: 1.25rem;
   background: color-mix(in srgb, var(--foam, #f0f7fb) 72%, transparent);
-  backdrop-filter: blur(14px);
-  animation: veil-in 0.4s ease both;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  animation: veil-in var(--dur-med, 0.4s) var(--ease-out, ease) both;
 }
 .sheet {
   width: min(440px, 100%);
@@ -169,12 +170,12 @@ function pickExample(text) {
   flex-direction: column;
   gap: 0.7rem;
   padding: 1.5rem 1.35rem 1.25rem;
-  border-radius: 1.35rem;
+  border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--surface) 94%, transparent);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
   color: var(--ink);
-  animation: sheet-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: sheet-in var(--dur-enter, 0.55s) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 .step {
   display: flex;

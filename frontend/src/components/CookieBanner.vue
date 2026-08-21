@@ -26,11 +26,11 @@ const emit = defineEmits(['accept', 'essentials', 'open'])
   bottom: calc(0.7rem + var(--safe-bottom, 0px));
   z-index: 50;
   padding: 0.9rem 1rem;
-  border-radius: 1.05rem;
+  border-radius: var(--radius-card);
   background: var(--surface);
   color: var(--ink);
-  border: 1px solid var(--line);
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--sea-deep) 18%, transparent);
+  border: 1px solid var(--bar-border);
+  box-shadow: var(--shadow), var(--glass-shine);
 }
 p {
   margin: 0 0 0.75rem;
@@ -46,12 +46,12 @@ p {
 .primary,
 .ghost,
 .link {
-  border-radius: 999px;
+  border-radius: var(--radius-btn);
   font-weight: 700;
   cursor: pointer;
   min-height: 2.4rem;
   padding: 0.35rem 0.85rem;
-  transition: transform 0.2s var(--ease-spring, cubic-bezier(0.22, 1.35, 0.36, 1)), background 0.18s ease;
+  transition: transform var(--dur-fast, 0.2s) var(--ease-spring, cubic-bezier(0.22, 1.35, 0.36, 1)), background var(--dur-fast, 0.18s) ease;
 }
 .primary:active,
 .ghost:active,

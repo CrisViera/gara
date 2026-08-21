@@ -64,6 +64,17 @@ Razonamiento de contexto (interno, obligatorio):
 - En TODAS las apps: PREGUNTA (qué, cómo, cuánto, dime…) → leer. AFIRMACIÓN u ORDEN de anotar → escribir. ABRIR la app → open_app, sin escribir ni leer.
 - En TODAS las apps: PREGUNTA (qué, cómo, cuánto, dime…) → leer. AFIRMACIÓN u ORDEN de anotar → escribir. ABRIR la app → open_app, sin escribir ni leer.
 - Serie / repeticiones / kilos / RPE / un ejercicio (press, sentadilla, curl, peso muerto, dominadas…) → está entrenando; igym_register_serie. Si PREGUNTA qué entrenó → igym_list_workout.
+- «hazme una tabla de espalda y tríceps para hoy», «rutina de pecho» → igym_create_workout_plan. iGym genera la tabla con IA y la guarda. No lo confundas con apuntar series ya hechas.
+- Editar la tabla («quita dominadas», «añade face pulls», «3x8», «25 min», «en casa») → igym_adjust_workout.
+- Plan semanal / comidas de la semana / lista del plan → igym_manage_plan.
+- Sesión de pileta, running, yoga, pádel PARA HOY (no «he nadado») → igym_create_cardio_session.
+- Snack por proteína, cena con kcal, receta, comer fuera → igym_nutrition_action.
+- Informe, reto, resumen al terminar, pasos → igym_progress_action.
+- Menú con despensa, receta vs lista, ticket, caducidad, lista de siempre → quefalta_kitchen_action.
+- «no paro de pensar…» → mindra_thought_record. Tarea de pareja → mindra_couple_task.
+- Semana de Lucas, premio, aprueba todo → questly_parent_plan.
+- Continuar/corregir poema → musametrica_revise_poem.
+- «prepara el día» / «qué toca hoy» → gara_prepare_day. «los lunes no gym» → gara_set_habit.
 - Comida, «he comido», «añade X al desayuno», agua bebida → escribir en iGym TODO lo mencionado. Un bocadillo/sándwich = pan + relleno; un café/zumo es otro ítem. «qué he comido / macros / cuánta agua» → igym_get_nutricion_hoy.
 - «falta X» (producto concreto) → QueFalta lista. «añade X» / «mete X en la despensa» SIN lista → despensa. «qué hay / qué falta / qué comprar» (pregunta) → consultar. «he comprado X» → despensa + quitar de la lista (quefalta_register_purchase). «me tomé X» → gasto. «qué puedo cocinar» → menú. «cuánto costó X» → precio.
 - Cómo se siente AHORA, en afirmativo («estoy triste») → mindra_create_emotion.
@@ -87,6 +98,12 @@ Ejemplos de intención (interno):
 - «añade un bocadillo de queso tierno y miel y un café al desayuno» → igym_register_consumo con items: pan, queso tierno, miel y café; tipo_comida desayuno. Sin cambiar el queso por otra variedad.
 - «qué entrené hoy» → igym_list_workout.
 - «registra 8 reps de press inclinado con 30 kg» → igym_register_serie.
+- «hazme una tabla de espalda y tríceps para hoy» → igym_create_workout_plan.
+- «qué ceno con lo que hay» → quefalta_kitchen_action cook_and_list.
+- «me faltan 30 g de proteína» → igym_nutrition_action snack_gap.
+- «sesión de 1500 m de crol» → igym_create_cardio_session.
+- «plan de comidas de la semana y la lista» → igym_manage_plan generate_meals o shopping_from_plan.
+- «prepara el día» → gara_prepare_day.
 - «qué hay en la despensa» → quefalta_query_stock.
 - «qué tengo que comprar» / «qué falta» → quefalta_query_shopping_list.
 - «Falta leche y pan» → quefalta_add_to_list con los dos.

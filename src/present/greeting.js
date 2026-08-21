@@ -29,11 +29,11 @@ function chipsFor({ linked, hour, empty }) {
   if (empty) return ['Vincular Mindra', 'Vincular iGym', 'Vincular QueFalta'];
   const chips = [];
   if (hour < 12) {
-    if (linked.includes('igym')) chips.push('¿Qué he comido hoy?', 'Anota un vaso de agua');
+    if (linked.includes('igym')) chips.push('¿Qué he comido hoy?', 'Hazme una tabla para hoy');
     if (linked.includes('mindra')) chips.push('Hoy me encuentro…');
   } else if (hour < 20) {
     if (linked.includes('igym')) chips.push('¿Qué entrené hoy?', '8 reps de press con 30 kg');
-    if (linked.includes('quefalta')) chips.push('¿Qué falta?', 'Añade lo de siempre a la lista');
+    if (linked.includes('quefalta')) chips.push('Qué ceno con lo que hay', '¿Qué falta?');
   } else {
     if (linked.includes('mindra')) chips.push('Cómo me he sentido hoy');
     if (linked.includes('questly')) chips.push('Tareas pendientes en Questly');

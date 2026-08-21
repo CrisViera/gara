@@ -22,6 +22,7 @@ test('tools MVP incluyen mindra, igym y quefalta', () => {
   assert.ok(map.has('questly_review_item'));
   assert.ok(map.has('igym_register_swim'));
   assert.ok(map.has('igym_register_metrics'));
+  assert.ok(map.has('igym_create_workout_plan'));
   assert.ok(map.has('gara_set_reminder'));
   assert.ok(map.has('gara_list_reminders'));
 });

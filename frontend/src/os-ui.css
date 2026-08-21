@@ -1,0 +1,477 @@
+/**
+ * Capa de SO. Importada al final de main.js: #app + html[data-ui]
+ * gana a los estilos scoped de Vue.
+ */
+
+/* ——— Liquid Glass (iOS / macOS) ——— */
+
+html[data-ui='glass'] #app .sidebar,
+html[data-ui='glass'] #app .composer,
+html[data-ui='glass'] #app .panel,
+html[data-ui='glass'] #app .sheet,
+html[data-ui='glass'] #app .conv-menu,
+html[data-ui='glass'] #app .msg-menu,
+html[data-ui='glass'] #app .thread-confirm,
+html[data-ui='glass'] #app .queue-banner,
+html[data-ui='glass'] #app .card,
+html[data-ui='glass'] #app .theme-toggle,
+html[data-ui='glass'] #app .banner {
+  background: var(--bar-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-color: var(--bar-border);
+  box-shadow: var(--shadow), var(--glass-shine);
+}
+
+/* Fila de chat: opaca para no filtrar el rojo de Eliminar por debajo */
+html[data-ui='glass'] #app .conv-front {
+  background: color-mix(in srgb, var(--foam) 78%, #ffffff);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 0.5px solid color-mix(in srgb, var(--bar-border) 70%, transparent);
+  box-shadow: var(--glass-shine), 0 4px 14px rgba(16, 42, 58, 0.08);
+}
+
+html[data-ui='glass'][data-theme='dark'] #app .conv-front {
+  background: color-mix(in srgb, var(--foam) 88%, #1a3040);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: var(--glass-shine), 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+html[data-ui='glass'] #app .conv-item[data-active='true'] {
+  background: color-mix(in srgb, var(--sea-soft) 92%, var(--foam));
+}
+
+html[data-ui='glass'] #app .topbar {
+  background: var(--bar-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 0.5px solid var(--bar-border);
+  border-radius: var(--radius);
+  padding: 0.4rem 0.45rem;
+  box-shadow: var(--glass-shine);
+  margin-bottom: 0.5rem;
+}
+
+html[data-ui='glass'] #app .composer {
+  border-radius: var(--radius-composer) !important;
+  border-width: 0.5px;
+}
+
+html[data-ui='glass'] #app .bubble[data-role='gara'] .bubble-text,
+html[data-ui='glass'] #app .bubble[data-role='system'] .bubble-text {
+  background: var(--bar-bg);
+  backdrop-filter: saturate(1.7) blur(18px);
+  -webkit-backdrop-filter: saturate(1.7) blur(18px);
+  border: 0.5px solid var(--bar-border);
+  box-shadow: var(--shadow), var(--glass-shine);
+  border-radius: var(--radius-bubble);
+  border-bottom-left-radius: 0.45rem;
+}
+
+html[data-ui='glass'] #app .bubble[data-role='user'] .bubble-text {
+  background: color-mix(in srgb, var(--sea-deep) 72%, transparent);
+  backdrop-filter: saturate(1.55) blur(14px);
+  -webkit-backdrop-filter: saturate(1.55) blur(14px);
+  border: 0.5px solid rgba(255, 255, 255, 0.32);
+  box-shadow: var(--glass-shine);
+  border-radius: var(--radius-bubble);
+  border-bottom-right-radius: 0.45rem;
+}
+
+html[data-ui='glass'] #app .action-btn,
+html[data-ui='glass'] #app .btn,
+html[data-ui='glass'] #app .chip,
+html[data-ui='glass'] #app .menu-btn,
+html[data-ui='glass'] #app .icon-btn,
+html[data-ui='glass'] #app .ghost-save,
+html[data-ui='glass'] #app .new-btn,
+html[data-ui='glass'] #app .account-btn,
+html[data-ui='glass'] #app .opt,
+html[data-ui='glass'] #app .undo,
+html[data-ui='glass'] #app .apply,
+html[data-ui='glass'] #app .primary,
+html[data-ui='glass'] #app .stop,
+html[data-ui='glass'] #app .ready {
+  border-radius: var(--radius-btn);
+}
+
+html[data-ui='glass'] #app .action-btn.mic,
+html[data-ui='glass'] #app .action-btn.send {
+  border-radius: 50%;
+}
+
+html[data-ui='glass'] #app .conv-front,
+html[data-ui='glass'] #app .conv-item {
+  border-radius: var(--radius-card);
+}
+
+html[data-ui='glass'] #app .conv-swipe-del {
+  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+}
+
+html[data-ui='glass'] #app .conv-search input,
+html[data-ui='glass'] #app .photo-preview img {
+  border-radius: var(--radius-card);
+  background: var(--bar-bg);
+  backdrop-filter: saturate(1.4) blur(12px);
+  -webkit-backdrop-filter: saturate(1.4) blur(12px);
+}
+
+html[data-ui='glass'] #app .onboard {
+  background: color-mix(in srgb, var(--foam) 45%, transparent);
+  backdrop-filter: saturate(1.8) blur(24px);
+  -webkit-backdrop-filter: saturate(1.8) blur(24px);
+}
+
+html[data-ui='glass'] #app .voice-hud {
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(90, 180, 220, 0.18), transparent 55%),
+    linear-gradient(180deg, rgba(7, 20, 28, 0.72) 0%, rgba(11, 26, 36, 0.82) 100%);
+  backdrop-filter: saturate(1.6) blur(40px);
+  -webkit-backdrop-filter: saturate(1.6) blur(40px);
+}
+
+html[data-ui='glass'] #app .scrim {
+  backdrop-filter: blur(8px) saturate(1.2);
+  -webkit-backdrop-filter: blur(8px) saturate(1.2);
+  background: rgba(20, 40, 55, 0.22);
+}
+
+/* ——— Material (Android / desktop) ——— */
+
+html[data-ui='material'] .fx .wash {
+  opacity: 0.1;
+  filter: blur(40px);
+}
+
+html[data-ui='material'] #app .sidebar,
+html[data-ui='material'] #app .composer,
+html[data-ui='material'] #app .panel,
+html[data-ui='material'] #app .sheet,
+html[data-ui='material'] #app .card,
+html[data-ui='material'] #app .theme-toggle,
+html[data-ui='material'] #app .conv-menu,
+html[data-ui='material'] #app .msg-menu,
+html[data-ui='material'] #app .thread-confirm,
+html[data-ui='material'] #app .banner,
+html[data-ui='material'] #app .queue-banner,
+html[data-ui='material'] #app .conv-front {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: var(--surface);
+  border-color: var(--bar-border);
+  box-shadow: var(--shadow);
+  border-radius: var(--radius-card);
+}
+
+html[data-ui='material'] #app .topbar {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  margin-bottom: 0.35rem;
+  border-radius: 0;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-ui='material'] #app .composer {
+  border-radius: var(--radius-composer) !important;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  border: 1px solid var(--bar-border);
+}
+
+html[data-ui='material'] #app .sidebar {
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: 1px 0 0 var(--bar-border);
+}
+
+html[data-ui='material'] #app .panel {
+  border-radius: var(--radius-card) 0 0 var(--radius-card);
+}
+
+html[data-ui='material'] #app .bubble[data-role='gara'] .bubble-text,
+html[data-ui='material'] #app .bubble[data-role='system'] .bubble-text {
+  background: var(--surface);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: var(--shadow);
+  border: 0;
+  border-radius: var(--radius-bubble);
+  border-bottom-left-radius: 0.15rem;
+}
+
+html[data-ui='material'] #app .bubble[data-role='user'] .bubble-text {
+  background: var(--sea-deep);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 0;
+  box-shadow: var(--shadow);
+  border-radius: var(--radius-bubble);
+  border-bottom-right-radius: 0.15rem;
+}
+
+html[data-ui='material'] #app .chip,
+html[data-ui='material'] #app .menu-btn,
+html[data-ui='material'] #app .icon-btn,
+html[data-ui='material'] #app .ghost-save,
+html[data-ui='material'] #app .account-btn,
+html[data-ui='material'] #app .opt,
+html[data-ui='material'] #app .undo,
+html[data-ui='material'] #app .apply {
+  border-radius: var(--radius-chip);
+}
+
+html[data-ui='material'] #app .action-btn,
+html[data-ui='material'] #app .btn,
+html[data-ui='material'] #app .new-btn,
+html[data-ui='material'] #app .primary,
+html[data-ui='material'] #app .stop,
+html[data-ui='material'] #app .ready {
+  border-radius: var(--radius-btn);
+}
+
+html[data-ui='material'] #app .action-btn.mic,
+html[data-ui='material'] #app .action-btn.send {
+  border-radius: 1rem;
+}
+
+html[data-ui='material'] #app .conv-front,
+html[data-ui='material'] #app .conv-item {
+  border-radius: var(--radius-card);
+}
+
+html[data-ui='material'] #app .conv-swipe-del {
+  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+  background: #b3261e;
+}
+
+html[data-ui='material'] #app .conv-front {
+  background: var(--surface);
+  isolation: isolate;
+}
+
+html[data-ui='material'] #app .conv-search input {
+  border-radius: var(--radius-chip);
+  background: var(--foam);
+  border-color: var(--bar-border);
+}
+
+html[data-ui='material'] #app .action-btn,
+html[data-ui='material'] #app .btn,
+html[data-ui='material'] #app .chip,
+html[data-ui='material'] #app .new-btn,
+html[data-ui='material'] #app .primary {
+  position: relative;
+  overflow: hidden;
+}
+
+html[data-ui='material'] #app .action-btn::after,
+html[data-ui='material'] #app .btn::after,
+html[data-ui='material'] #app .chip::after,
+html[data-ui='material'] #app .new-btn::after,
+html[data-ui='material'] #app .primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+html[data-ui='material'] #app .action-btn:active::after,
+html[data-ui='material'] #app .btn:active::after,
+html[data-ui='material'] #app .chip:active::after,
+html[data-ui='material'] #app .new-btn:active::after,
+html[data-ui='material'] #app .primary:active::after {
+  opacity: 0.12;
+}
+
+html[data-ui='material'] #app .action-btn:active:not(:disabled),
+html[data-ui='material'] #app .btn:active:not(:disabled),
+html[data-ui='material'] #app .chip:active {
+  transform: none;
+}
+
+html[data-ui='material'] #app .onboard {
+  background: rgba(18, 24, 29, 0.45);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-ui='material'] #app .voice-hud {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: linear-gradient(180deg, #12181d 0%, #1a2329 55%, #0e1418 100%);
+}
+
+html[data-ui='material'] #app .scrim {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(18, 24, 29, 0.42);
+}
+
+html[data-ui='material'] #app .wordmark {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+html[data-os='android'] #app .composer-dock {
+  padding-bottom: max(0.25rem, env(safe-area-inset-bottom, 0px));
+}
+
+html[data-os='ios'] #app .composer-dock,
+html[data-os='macos'] #app .composer-dock {
+  padding-bottom: max(0.2rem, env(safe-area-inset-bottom, 0px));
+}
+
+/* ——— Motion por SO ——— */
+
+html[data-ui='glass'] #app .action-btn:active:not(:disabled),
+html[data-ui='glass'] #app .chip:active,
+html[data-ui='glass'] #app .new-btn:active,
+html[data-ui='glass'] #app .btn:active:not(:disabled),
+html[data-ui='glass'] #app .menu-btn:active,
+html[data-ui='glass'] #app .icon-btn:active {
+  transform: scale(var(--press-scale));
+  transition-timing-function: var(--ease-spring);
+}
+
+html[data-ui='glass'] #app .msg-enter-active,
+html[data-ui='glass'] #app .msg-leave-active {
+  transition:
+    opacity var(--dur-enter) var(--ease-spring),
+    transform var(--dur-enter) var(--ease-spring),
+    filter var(--dur-enter) var(--ease-out);
+}
+
+html[data-ui='glass'] #app .msg-enter-from {
+  filter: none;
+  opacity: 0;
+}
+
+html[data-ui='glass'] #app .msg-enter-to,
+html[data-ui='glass'] #app .msg-enter-active {
+  filter: none;
+}
+
+html[data-ui='glass'] #app .sheet-enter-from :deep(.sheet),
+html[data-ui='glass'] #app .sheet-leave-to :deep(.sheet),
+html[data-ui='glass'] #app .onboard-enter-from :deep(.sheet),
+html[data-ui='glass'] #app .onboard-leave-to :deep(.sheet) {
+  transform: translateY(108%) scale(0.96);
+}
+
+html[data-ui='glass'] #app .panel {
+  transition: transform var(--dur-slow) var(--ease-spring);
+}
+
+html[data-ui='glass'] #app .chip,
+html[data-ui='glass'] #app .card {
+  animation-duration: var(--dur-enter);
+  animation-timing-function: var(--ease-spring);
+}
+
+html[data-ui='glass'] #app .composer:focus-within {
+  transition: border-color var(--dur-med) var(--ease-out), box-shadow var(--dur-med) var(--ease-out);
+}
+
+html[data-ui='glass'] #app .action-btn.send.is-launching {
+  animation-name: send-pop-glass;
+  animation-duration: var(--dur-med);
+  animation-timing-function: var(--ease-spring);
+}
+
+@keyframes send-pop-glass {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(0.9);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+html[data-ui='material'] #app .action-btn:active:not(:disabled),
+html[data-ui='material'] #app .new-btn:active,
+html[data-ui='material'] #app .btn:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-press);
+}
+
+html[data-ui='material'] #app .msg-enter-active,
+html[data-ui='material'] #app .msg-leave-active {
+  transition:
+    opacity var(--dur-enter) var(--ease-out),
+    transform var(--dur-enter) var(--ease-spring);
+}
+
+html[data-ui='material'] #app .msg-enter-from {
+  filter: none;
+}
+
+html[data-ui='material'] #app .sheet-enter-from :deep(.sheet),
+html[data-ui='material'] #app .sheet-leave-to :deep(.sheet),
+html[data-ui='material'] #app .onboard-enter-from :deep(.sheet),
+html[data-ui='material'] #app .onboard-leave-to :deep(.sheet) {
+  transform: translateY(100%);
+}
+
+html[data-ui='material'] #app .panel {
+  transition: transform var(--dur-slow) var(--ease-out);
+}
+
+html[data-ui='material'] #app .chip,
+html[data-ui='material'] #app .card {
+  animation-duration: var(--dur-enter);
+  animation-timing-function: var(--ease-out);
+}
+
+html[data-ui='material'] #app .action-btn.send.is-launching {
+  animation-name: send-pop-material;
+  animation-duration: var(--dur-fast);
+  animation-timing-function: var(--ease-out);
+}
+
+@keyframes send-pop-material {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+html[data-ui='material'] #app .fan-enter-active .attach-opt,
+html[data-ui='material'] #app .fan-leave-active .attach-opt {
+  animation-duration: 0.22s;
+  animation-timing-function: var(--ease-out);
+}
+
+html[data-ui='glass'] #app .fan-enter-active .attach-opt,
+html[data-ui='glass'] #app .fan-leave-active .attach-opt {
+  animation-duration: 0.48s;
+  animation-timing-function: var(--ease-spring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui='glass'] #app .msg-enter-from,
+  html[data-ui='material'] #app .msg-enter-from {
+    filter: none;
+  }
+  html[data-ui='glass'] #app .action-btn.send.is-launching,
+  html[data-ui='material'] #app .action-btn.send.is-launching {
+    animation: none;
+  }
+}

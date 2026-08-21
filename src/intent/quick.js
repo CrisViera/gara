@@ -11,6 +11,8 @@ import {
 } from './phrases.js';
 import { extractTaskQueries } from '../adapters/questlyTasks.js';
 import { inferDistanceSport, inferSwimStyle, parseMeters } from '../adapters/igymCardio.js';
+import { inferCreateWorkoutPlan } from '../adapters/igymRoutine.js';
+import { inferBacklogQuick } from '../adapters/backlog.js';
 
 /**
  * Acciones frecuentes que no necesitan pasar por el LLM.
@@ -202,6 +204,12 @@ export function inferQuickAction(text, mem, opts = {}) {
 
   const creatine = inferCreatine(text);
   if (creatine) return creatine;
+
+  const plan = inferCreateWorkoutPlan(text);
+  if (plan) return plan;
+
+  const backlog = inferBacklogQuick(text);
+  if (backlog) return backlog;
 
   const finish = inferFinishWorkout(text);
   if (finish) return finish;

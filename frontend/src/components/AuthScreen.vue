@@ -183,7 +183,7 @@ function onStageAnimEnd(e) {
   place-items: center;
   padding: 1.5rem;
   color: var(--ink);
-  animation: gate-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: gate-in var(--dur-slow, 0.7s) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 .fx {
   position: fixed;
@@ -208,11 +208,12 @@ function onStageAnimEnd(e) {
   width: 2.6rem;
   height: 2.6rem;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-btn);
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   color: var(--ink);
   cursor: pointer;
-  backdrop-filter: blur(12px);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   box-shadow: var(--shadow);
 }
 .theme-toggle:active {
@@ -247,10 +248,10 @@ function onStageAnimEnd(e) {
   width: min(420px, 100%);
 }
 .stage[data-shake='true'] {
-  animation: shake 0.48s ease;
+  animation: shake var(--dur-slow, 0.48s) var(--ease-press, ease);
 }
 .stage[data-pulse='true'] {
-  animation: card-pulse 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: card-pulse var(--dur-enter, 0.42s) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
 }
 .card {
   width: 100%;
@@ -258,12 +259,13 @@ function onStageAnimEnd(e) {
   flex-direction: column;
   gap: 0.75rem;
   padding: 1.6rem 1.45rem 1.35rem;
-  border-radius: 1.35rem;
+  border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--surface) 88%, transparent);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(18px);
-  animation: card-in 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+  border: 1px solid var(--bar-border);
+  box-shadow: var(--shadow), var(--glass-shine);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  animation: card-in calc(var(--dur-slow, 0.48s) * 1.6) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) 0.08s both;
   transition: box-shadow 0.35s ease;
 }
 .card[data-busy='true'] {
@@ -275,7 +277,7 @@ h1 {
   font-size: 2.4rem;
   font-weight: 600;
   color: var(--sea-deep);
-  animation: rise 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.26s both;
+  animation: rise calc(var(--dur-slow, 0.48s) * 1.4) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) 0.26s both;
 }
 .lead {
   margin: 0 0 0.4rem;

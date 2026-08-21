@@ -9,6 +9,7 @@ export const TOOL_LABELS = {
   igym_register_creatine: 'apuntar creatina',
   igym_register_consumo: 'registrar una comida',
   igym_start_workout: 'empezar un entrenamiento',
+  igym_create_workout_plan: 'armar una tabla en iGym',
   igym_register_serie: 'apuntar una serie',
   igym_list_workout: 'consultar tu entrenamiento',
   igym_finish_workout: 'cerrar el entrenamiento',
@@ -47,6 +48,18 @@ export const TOOL_LABELS = {
   gara_set_reminder: 'crear un aviso',
   gara_list_reminders: 'ver tus avisos',
   gara_cancel_reminder: 'cancelar un aviso',
+  igym_adjust_workout: 'ajustar la tabla',
+  igym_manage_plan: 'gestionar un plan',
+  igym_create_cardio_session: 'dejar una sesión de cardio',
+  igym_nutrition_action: 'ajustar la nutrición',
+  igym_progress_action: 'mirar el progreso',
+  quefalta_kitchen_action: 'cocina y despensa',
+  mindra_thought_record: 'guardar un pensamiento',
+  mindra_couple_task: 'tarea de pareja',
+  questly_parent_plan: 'planificar tareas',
+  musametrica_revise_poem: 'revisar un poema',
+  gara_prepare_day: 'preparar el día',
+  gara_set_habit: 'guardar un hábito',
   open_app: 'abrir una app',
 };
 
@@ -57,6 +70,7 @@ export const WRITE_TOOLS = new Set([
   'igym_register_creatine',
   'igym_register_consumo',
   'igym_start_workout',
+  'igym_create_workout_plan',
   'igym_register_serie',
   'igym_finish_workout',
   'igym_register_swim',
@@ -77,6 +91,17 @@ export const WRITE_TOOLS = new Set([
   'questly_review_item',
   'gara_set_reminder',
   'gara_cancel_reminder',
+  'igym_adjust_workout',
+  'igym_manage_plan',
+  'igym_create_cardio_session',
+  'igym_nutrition_action',
+  'igym_progress_action',
+  'quefalta_kitchen_action',
+  'mindra_thought_record',
+  'mindra_couple_task',
+  'questly_parent_plan',
+  'musametrica_revise_poem',
+  'gara_set_habit',
 ]);
 
 export function humanToolLabel(name) {
@@ -108,7 +133,10 @@ export function phaseLabel(toolName) {
   if (toolName === 'ask_clarification') return 'Pensando…';
   if (toolName === 'request_location') return 'Pidiendo ubicación…';
   const app = toolApp(toolName);
-  if (WRITE_TOOLS.has(toolName)) return `Anotando en ${app}…`;
+  if (WRITE_TOOLS.has(toolName)) {
+    if (toolName === 'igym_create_workout_plan') return 'Armando la tabla en iGym…';
+    return `Anotando en ${app}…`;
+  }
   return `Consultando ${app}…`;
 }
 

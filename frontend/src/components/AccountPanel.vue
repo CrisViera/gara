@@ -33,6 +33,7 @@ const identifier = ref('')
 const password = ref('')
 const error = ref('')
 const busy = ref(false)
+const panelEl = ref(null)
 
 const apps = computed(() => catalog.value || [])
 const current = computed(() => apps.value.find((a) => a.key === selected.value) || null)
@@ -46,7 +47,12 @@ watch(
     password.value = ''
     error.value = ''
     await nextTick()
-    document.querySelector('.overlay .link-form input')?.focus()
+    if (panelEl.value) panelEl.value.scrollTop = 0
+    if (props.focusApp) {
+      const form = panelEl.value?.querySelector('.link-form')
+      form?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      form?.querySelector('input')?.focus()
+    }
   },
 )
 
@@ -207,7 +213,7 @@ async function toggleLocation() {
   <Transition name="account">
   <div v-if="open" class="overlay">
     <button class="scrim" type="button" aria-label="Cerrar" @click="$emit('close')" />
-    <aside class="panel">
+    <aside ref="panelEl" class="panel">
       <header>
         <div>
           <p class="kicker">Cuenta Gara</p>
@@ -463,16 +469,18 @@ async function toggleLocation() {
   scrollbar-width: none;
   -ms-overflow-style: none;
   padding: calc(1.1rem + env(safe-area-inset-top, 0px)) 1.15rem calc(1.1rem + env(safe-area-inset-bottom, 0px));
-  background: color-mix(in srgb, var(--surface) 96%, transparent);
-  border-left: 1px solid var(--line);
+  background: var(--bar-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-left: 1px solid var(--bar-border);
   color: var(--ink);
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
-  transition: transform 0.48s var(--ease-spring);
+  transition: transform var(--dur-slow, 0.48s) var(--ease-spring);
 }
 .panel > * {
-  animation: rise-in 0.55s var(--ease-spring) both;
+  animation: rise-in var(--dur-enter, 0.55s) var(--ease-spring) both;
 }
 .panel > *:nth-child(1) { animation-delay: 0.04s; }
 .panel > *:nth-child(2) { animation-delay: 0.09s; }
@@ -576,7 +584,7 @@ h2 {
     transform 0.22s var(--ease-spring);
 }
 .check-row[data-on='true'] .tick {
-  animation: tick-pop 0.42s var(--ease-spring);
+  animation: tick-pop var(--dur-enter, 0.42s) var(--ease-spring);
 }
 .tick::after {
   content: '';
@@ -637,7 +645,7 @@ h2 {
   font-size: 0.78rem;
   font-weight: 700;
   cursor: pointer;
-  animation: pop-in 0.4s var(--ease-spring) both;
+  animation: pop-in var(--dur-enter, 0.4s) var(--ease-spring) both;
   transition: transform 0.18s var(--ease-spring), background 0.18s ease;
 }
 .mem-chip:nth-child(1) { animation-delay: 0.02s; }
@@ -823,7 +831,7 @@ input:focus {
 }
 .account-enter-active .panel,
 .account-leave-active .panel {
-  transition: transform 0.48s var(--ease-spring);
+  transition: transform var(--dur-slow, 0.48s) var(--ease-spring);
 }
 .account-enter-from,
 .account-leave-to {

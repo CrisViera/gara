@@ -27,7 +27,15 @@ function resolved(current) {
 function apply(current) {
   const theme = resolved(current)
   document.documentElement.dataset.theme = theme
-  const color = theme === 'dark' ? '#0c1820' : '#f2fbff'
+  const ui = document.documentElement.dataset.ui || 'material'
+  const color =
+    ui === 'material'
+      ? theme === 'dark'
+        ? '#12181d'
+        : '#e8ecf2'
+      : theme === 'dark'
+        ? '#0c1820'
+        : '#f2fbff'
   const meta = document.querySelector('meta[name="theme-color"]')
   if (meta) meta.setAttribute('content', color)
 }

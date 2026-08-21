@@ -323,6 +323,28 @@ export const TOOLS = [
     },
   },
   {
+    name: 'igym_create_workout_plan',
+    app: 'igym',
+    autonomy: 'auto',
+    description:
+      'Pide a iGym que GENERE con IA una tabla/rutina y la guarde (y abra el entrenamiento de hoy si no hay uno en curso). «hazme una tabla de espalda y tríceps para hoy», «rutina de pecho». No lo uses para apuntar series ya hechas (igym_register_serie) ni para preguntar qué entrenó (igym_list_workout).',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        descripcion: {
+          type: 'string',
+          description: 'Pedido en español, con grupos musculares y si es para hoy',
+        },
+        nombre: {
+          type: ['string', 'null'],
+          description: 'Nombre de la tabla si el usuario lo dice',
+        },
+      },
+      required: ['descripcion'],
+    },
+  },
+  {
     name: 'igym_register_serie',
     app: 'igym',
     autonomy: 'auto',
@@ -1011,6 +1033,244 @@ export const TOOLS = [
       additionalProperties: false,
       properties: { query: { type: 'string' } },
       required: ['query'],
+    },
+  },
+  {
+    name: 'igym_adjust_workout',
+    app: 'igym',
+    autonomy: 'auto',
+    description:
+      'Edita la tabla de hoy en iGym: quitar/sustituir/añadir ejercicio, 3x8, deload, 25 min, casa/hotel, favorito, repetir ayer, abrir día del plan. No para apuntar series ya hechas.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['remove', 'replace', 'add', 'set_volume', 'deload', 'time_limit', 'equipment', 'favorite', 'repeat_yesterday', 'from_plan', 'explain'],
+        },
+        ejercicio: { type: ['string', 'null'] },
+        reemplazo: { type: ['string', 'null'] },
+        series: { type: ['number', 'null'] },
+        repeticiones: { type: ['number', 'null'] },
+        minutos: { type: ['number', 'null'] },
+        material: { type: ['string', 'null'] },
+        descripcion: { type: ['string', 'null'] },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'igym_manage_plan',
+    app: 'igym',
+    autonomy: 'confirm',
+    description:
+      'Plan semanal de iGym: PPL, comidas de la semana, activar, duplicar, día de descanso, pasar lista de compra a QueFalta.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['week_split', 'generate_meals', 'activate', 'duplicate', 'rest_day', 'shopping_from_plan'],
+        },
+        nombre: { type: ['string', 'null'] },
+        descripcion: { type: ['string', 'null'] },
+        dias: { type: ['number', 'null'] },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'igym_create_cardio_session',
+    app: 'igym',
+    autonomy: 'auto',
+    description:
+      'Deja lista una sesión de natación, running, bici, yoga o pádel en iGym. «sesión de 1500 m de crol», «8x50», «running 8 km», «30 min de yoga». No para «he nadado» (eso es igym_register_swim).',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        deporte: { type: 'string' },
+        descripcion: { type: ['string', 'null'] },
+        distancia_m: { type: ['number', 'null'] },
+        minutos: { type: ['number', 'null'] },
+        estilo: { type: ['string', 'null'] },
+        repeticiones: { type: ['number', 'null'] },
+        intervalo_m: { type: ['number', 'null'] },
+        nombre: { type: ['string', 'null'] },
+      },
+      required: ['deporte'],
+    },
+  },
+  {
+    name: 'igym_nutrition_action',
+    app: 'igym',
+    autonomy: 'auto',
+    description:
+      'Nutrición con IA: snack por proteína que falta, cena con kcal restantes, receta, comer fuera estimado, desayuno de siempre, borrar último consumo.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['snack_gap', 'dinner_budget', 'generate_recipe', 'affinity', 'eating_out', 'usual_breakfast', 'delete_last', 'toggle_plan_meals', 'replicate_meals'],
+        },
+        descripcion: { type: ['string', 'null'] },
+        tipo_comida: { type: ['string', 'null'] },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'igym_progress_action',
+    app: 'igym',
+    autonomy: 'auto',
+    description:
+      'Progreso iGym: informe semanal, ranks, sync wearables, aceptar reto, cerrar con resumen IA, ánimo, limpiar vacíos, copiar amigo.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['weekly_report', 'ranks', 'wearables_sync', 'challenge', 'finish_summary', 'cheer', 'clean_empty', 'copy_friend'],
+        },
+        query: { type: ['string', 'null'] },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'quefalta_kitchen_action',
+    app: 'quefalta',
+    autonomy: 'auto',
+    description:
+      'Cocina y casa: menú con despensa, qué falta para una receta, ticket por voz, caducidad, umbral, lista de siempre, leer lista en el súper, tachar, tirar, barbacoa.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['cook_and_list', 'recipe_gaps', 'ticket', 'expiry', 'threshold', 'usual_list', 'read_list', 'check_off', 'thrown', 'bbq', 'set_qty'],
+        },
+        descripcion: { type: ['string', 'null'] },
+        producto: { type: ['string', 'null'] },
+        fecha: { type: ['string', 'null'] },
+        cantidad: { type: ['number', 'null'] },
+        supermercado: { type: ['string', 'null'] },
+        receta: { type: ['string', 'null'] },
+        texto: { type: ['string', 'null'] },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'mindra_thought_record',
+    app: 'mindra',
+    autonomy: 'auto',
+    description: 'Guarda un registro de pensamiento (CBT) en Mindra. «no paro de pensar que…».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        automatic_thought: { type: ['string', 'null'] },
+        descripcion: { type: ['string', 'null'] },
+        situation: { type: ['string', 'null'] },
+        emotion: { type: ['string', 'null'] },
+        intensity: { type: ['number', 'null'] },
+        alternative_thought: { type: ['string', 'null'] },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'mindra_couple_task',
+    app: 'mindra',
+    autonomy: 'auto',
+    description: 'Tareas de pareja en Mindra. «tarea de pareja: recoger la cocina».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        action: { type: 'string', enum: ['create', 'list'] },
+        title: { type: ['string', 'null'] },
+        descripcion: { type: ['string', 'null'] },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'questly_parent_plan',
+    app: 'questly',
+    autonomy: 'auto',
+    description:
+      'Lote de padre en Questly: semana de tareas, premio, aprobar todo, rechazar canje, tarea repetible.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['week_batch', 'create_reward', 'approve_all', 'reject_redeem', 'recurring', 'pause_school'],
+        },
+        descripcion: { type: ['string', 'null'] },
+        child: { type: ['string', 'null'] },
+        title: { type: ['string', 'null'] },
+        points: { type: ['number', 'null'] },
+        query: { type: ['string', 'null'] },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'musametrica_revise_poem',
+    app: 'musametrica',
+    autonomy: 'confirm',
+    description: 'Continúa, corrige métrica o pasa a soneto un poema en MusaMetrica.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        action: { type: 'string', enum: ['continue', 'fix_meter', 'to_form'] },
+        query: { type: ['string', 'null'] },
+        titulo: { type: ['string', 'null'] },
+        descripcion: { type: ['string', 'null'] },
+        texto: { type: ['string', 'null'] },
+        categoria: { type: ['string', 'null'] },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'gara_prepare_day',
+    app: 'gara',
+    autonomy: 'auto',
+    description:
+      'Briefing del día: nutrición, entreno, stock bajo. «prepara el día», «qué toca hoy», «estamos en el coche».',
+    parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
+  },
+  {
+    name: 'gara_set_habit',
+    app: 'gara',
+    autonomy: 'auto',
+    description:
+      'Hábitos: lunes sin gym, hora del briefing, modo viaje, avisos de agua/pasos/creatina.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['skip_gym_day', 'briefing_hour', 'briefing_off', 'travel_mode', 'conditional_water', 'conditional_steps', 'post_breakfast_creatine'],
+        },
+        dia: { type: ['string', 'null'] },
+        hour: { type: ['number', 'null'] },
+        minute: { type: ['number', 'null'] },
+      },
+      required: ['action'],
     },
   },
 ];

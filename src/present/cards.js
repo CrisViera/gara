@@ -26,17 +26,17 @@ function cardType(tool, action) {
   if (tool === 'request_location') return 'location';
   if (tool === 'mindra_create_emotion' || tool === 'mindra_list_emotions') return 'emotion';
   if (tool === 'mindra_get_weekly_report') return 'report';
-  if (tool === 'igym_register_serie' || tool === 'igym_list_workout' || tool === 'igym_start_workout' || tool === 'igym_finish_workout' || tool === 'igym_register_swim' || tool === 'igym_list_swim' || tool === 'igym_register_distance' || tool === 'igym_list_challenges' || tool === 'igym_accept_challenge' || tool === 'igym_get_wearables' || tool === 'igym_register_metrics' || tool === 'igym_get_metrics') {
+  if (tool === 'igym_register_serie' || tool === 'igym_list_workout' || tool === 'igym_start_workout' || tool === 'igym_create_workout_plan' || tool === 'igym_adjust_workout' || tool === 'igym_manage_plan' || tool === 'igym_create_cardio_session' || tool === 'igym_progress_action' || tool === 'igym_finish_workout' || tool === 'igym_register_swim' || tool === 'igym_list_swim' || tool === 'igym_register_distance' || tool === 'igym_list_challenges' || tool === 'igym_accept_challenge' || tool === 'igym_get_wearables' || tool === 'igym_register_metrics' || tool === 'igym_get_metrics') {
     return 'workout';
   }
-  if (tool === 'igym_get_nutricion_hoy' || tool === 'igym_register_water' || tool === 'igym_register_consumo' || tool === 'igym_register_creatine') {
+  if (tool === 'igym_get_nutricion_hoy' || tool === 'igym_register_water' || tool === 'igym_register_consumo' || tool === 'igym_register_creatine' || tool === 'igym_nutrition_action') {
     return 'nutrition';
   }
-  if (tool === 'quefalta_query_shopping_list' || tool === 'quefalta_add_to_list' || tool === 'quefalta_remove_from_list') return 'shopping';
+  if (tool === 'quefalta_query_shopping_list' || tool === 'quefalta_add_to_list' || tool === 'quefalta_remove_from_list' || tool === 'quefalta_kitchen_action') return 'shopping';
   if (tool === 'quefalta_query_stock' || tool === 'quefalta_register_consumption' || tool === 'quefalta_add_to_pantry' || tool === 'quefalta_register_purchase' || tool === 'quefalta_query_menu' || tool === 'quefalta_query_price') return 'stock';
-  if (tool === 'questly_list_pending_tasks' || tool === 'questly_complete_task' || tool === 'questly_list_history' || tool === 'questly_list_rewards' || tool === 'questly_redeem_reward' || tool === 'questly_create_task' || tool === 'questly_list_reviews' || tool === 'questly_review_item') return 'tasks';
-  if (tool === 'musametrica_list_recent_poems' || tool === 'musametrica_create_poem' || tool === 'musametrica_get_poem') return 'poem';
-  if (tool === 'mindra_list_notes' || tool === 'mindra_create_note') return 'emotion';
+  if (tool === 'questly_list_pending_tasks' || tool === 'questly_complete_task' || tool === 'questly_list_history' || tool === 'questly_list_rewards' || tool === 'questly_redeem_reward' || tool === 'questly_create_task' || tool === 'questly_list_reviews' || tool === 'questly_review_item' || tool === 'questly_parent_plan') return 'tasks';
+  if (tool === 'musametrica_list_recent_poems' || tool === 'musametrica_create_poem' || tool === 'musametrica_get_poem' || tool === 'musametrica_revise_poem') return 'poem';
+  if (tool === 'mindra_list_notes' || tool === 'mindra_create_note' || tool === 'mindra_thought_record' || tool === 'mindra_couple_task') return 'emotion';
   return 'generic';
 }
 
