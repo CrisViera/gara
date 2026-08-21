@@ -2374,10 +2374,7 @@ function formatTime(ts) {
   height: 100%;
   max-height: 100%;
   overflow: hidden;
-  padding:
-    calc(var(--pad) + env(safe-area-inset-top, 0px))
-    var(--pad)
-    calc(1.15rem + env(safe-area-inset-bottom, 0px));
+  padding: var(--pad) var(--pad) 1.15rem;
 }
 
 .brand-block {
@@ -3227,6 +3224,18 @@ function formatTime(ts) {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .main {
+    padding: 0 var(--pad) 0;
+  }
+
+  .topbar {
+    padding-top: calc(var(--safe-top) + 0.35rem);
+  }
+
+  .composer-dock {
+    padding-bottom: max(0.45rem, var(--safe-bottom));
+  }
+
   .scrim {
     display: block;
     position: fixed;
@@ -3410,6 +3419,7 @@ function formatTime(ts) {
   .composer-dock {
     gap: 0.4rem;
     padding-top: 0.25rem;
+    padding-bottom: max(0.45rem, var(--safe-bottom));
   }
 
   .suggestions {
