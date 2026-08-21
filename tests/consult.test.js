@@ -5,8 +5,8 @@ import { summarizeNutricion, summarizeWorkouts } from '../src/adapters/igymSumma
 import { toolsByName } from '../src/contracts/tools.js';
 import { buildSystemPrompt } from '../src/prompts/system.js';
 
-test('tools incluyen igym_list_workout', () => {
-  assert.ok(toolsByName().has('igym_list_workout'));
+test('tools incluyen quitar de la lista', () => {
+  assert.ok(toolsByName().has('quefalta_remove_from_list'));
 });
 
 test('inferConsult lee en todas las apps y no escribe', () => {

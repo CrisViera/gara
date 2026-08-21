@@ -23,6 +23,7 @@ function blankConversation() {
         id: uid(),
         role: 'gara',
         text: WELCOME,
+        at: Date.now(),
       },
     ],
   }
@@ -95,6 +96,21 @@ export function useConversations() {
       }
       persist(all)
       return all[0]
+    },
+    rename(id, title) {
+      const all = loadAll()
+      const idx = all.findIndex((c) => c.id === id)
+      if (idx < 0) return null
+      const next = String(title || '').trim().slice(0, 80)
+      if (!next) return all[idx]
+      all[idx] = { ...all[idx], title: next, titleLocked: true, updatedAt: Date.now() }
+      persist(all)
+      return all[idx]
+    },
+    replaceAll(list) {
+      const next = Array.isArray(list) && list.length ? list : [blankConversation()]
+      persist(next)
+      return next
     },
     blankConversation,
   }

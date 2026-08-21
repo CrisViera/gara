@@ -64,7 +64,8 @@ function isAffirmativeFollowUp(text) {
   const t = String(text || '')
     .trim()
     .toLowerCase();
-  return ['sí', 'si', 'ok', 'vale', 'confirmo', 'adelante', 'yes'].includes(t);
+  if (['sí', 'si', 'ok', 'vale', 'confirmo', 'adelante', 'yes'].includes(t)) return true;
+  return /^(sí|si)\b/.test(t) && t.length < 48;
 }
 
 function summarizeArgs(args) {

@@ -1,13 +1,16 @@
 import { config } from '../config.js';
 import { executeTool } from '../adapters/index.js';
 import { undoAction } from '../adapters/undo.js';
-import { refreshIdentityLinks } from '../identity/context.js';
+import { refreshIdentityLinks, getIdentity } from '../identity/context.js';
 import { parseSetFromText } from '../adapters/igymSerie.js';
 import { inferConsult } from '../intent/consult.js';
+import { inferQuickAction } from '../intent/quick.js';
 import { inferUndo } from '../intent/undo.js';
 import { POLICY_MESSAGES } from '../policy/autonomy.js';
 import { decorateAction, emitReplyChunks, enrichPending } from '../present/cards.js';
-import { humanToolLabel, toolApp } from '../present/labels.js';
+import { humanToolLabel, phaseLabel, toolApp } from '../present/labels.js';
+import { getMemory, rememberFromAction } from '../memory/store.js';
+import { describeFoodImage } from './vision.js';
 import { chatAsPerson, planWithLlm, synthesizeReply } from './llm.js';
 import { detectCrisisSignal, evaluateToolCall } from './policyGate.js';
 
@@ -30,7 +33,7 @@ export async function handleTurn(input = {}) {
         }
       : undefined;
   input.onEvent?.({ type: 'phase', phase: 'thinking' });
-  const result = await runTurn({ ...input, onToken });
+  const result = await runTurn({ ...input, onToken, onEvent: input.onEvent });
   return deliverTurn(result, input.onEvent, streamState);
 }
 
@@ -52,9 +55,48 @@ async function deliverTurn(result, onEvent, streamState) {
   return out;
 }
 
-async function runTurn({ text, history = [], pending = null, lastWrite = null, onToken }) {
+async function runTurn({ text, history = [], pending = null, lastWrite = null, onToken, onEvent, image = null }) {
   refreshIdentityLinks();
-  const userText = String(text || '').trim();
+  const userId = getIdentity()?.user?.id || null;
+  let userText = String(text || '').trim();
+
+  if (image) {
+    onEvent?.({ type: 'phase', phase: 'Mirando la foto…' });
+    const food = await describeFoodImage(image);
+    if (food?.alimento) {
+      const meal =
+        food.tipo_comida === 'comida' || food.tipo_comida === 'almuerzo'
+          ? 'almuerzo'
+          : food.tipo_comida;
+      const args = { ...food, tipo_comida: meal };
+      const summary = `${food.alimento} (${food.cantidad} ${food.unidad}${meal ? `, ${meal}` : ''})`;
+      return {
+        reply: `Parece ${summary}. ¿Lo apunto en iGym?`,
+        pending: { toolName: 'igym_register_consumo', arguments: args },
+        actions: [
+          {
+            status: 'pending_confirmation',
+            toolName: 'igym_register_consumo',
+            tool: 'igym_register_consumo',
+            proposedArguments: args,
+            result: {
+              mensaje: `He leído: ${summary}. Confirma si lo registro.`,
+              options: ['Sí, apúntalo', 'No'],
+            },
+          },
+        ],
+      };
+    }
+    if (!userText) {
+      return {
+        reply: 'No he distinguido bien la comida. Dime qué era y la cantidad, o prueba otra foto.',
+        pending: null,
+        actions: [],
+      };
+    }
+    userText = `${userText} (adjuntó una foto de comida)`;
+  }
+
   if (!userText) {
     return {
       reply: 'Cuéntame qué necesitas y lo vemos juntos.',
@@ -64,10 +106,22 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
   }
 
   if (detectCrisisSignal(userText)) {
+    let launch = null;
+    try {
+      onEvent?.({ type: 'phase', phase: 'Abriendo Mindra…' });
+      launch = await executeTool('open_app', { app: 'mindra', screen: 'crisis' });
+    } catch {
+      launch = null;
+    }
     return {
-      reply: POLICY_MESSAGES.crisis_redirect,
+      reply:
+        'Parece un momento difícil. Te dejo el acceso a regulación en Mindra; no voy a registrar una crisis por mi cuenta. Si solo quieres anotar cómo te sientes, dímelo con calma.',
       pending: null,
-      actions: [{ status: 'blocked', reason: 'crisis_signal' }],
+      actions: [
+        { status: 'blocked', reason: 'crisis_signal' },
+        ...(launch ? [{ status: 'executed', tool: 'open_app', result: launch }] : []),
+      ],
+      opens: launch?.url ? [{ app: 'mindra', label: launch.label, url: launch.url }] : [],
     };
   }
 
@@ -109,7 +163,7 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
         repeticiones: parsedSet.repeticiones,
         peso_kg: parsedSet.peso_kg,
         numero_serie: parsedSet.numero_serie,
-      });
+      }, onEvent);
       return {
         ...local,
         reply: userFacingReply(local) || local.reply,
@@ -117,7 +171,15 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
     }
     const consult = inferConsult(userText);
     if (consult) {
-      const local = await handleLocalAuto(consult.tool, consult.args);
+      const local = await handleLocalAuto(consult.tool, consult.args, onEvent);
+      return {
+        ...local,
+        reply: userFacingReply(local) || local.reply,
+      };
+    }
+    const quick = inferQuickAction(userText, getMemory(userId));
+    if (quick) {
+      const local = await handleLocalAuto(quick.tool, quick.args, onEvent);
       return {
         ...local,
         reply: userFacingReply(local) || local.reply,
@@ -203,14 +265,20 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
           `Vas a abrir ${result.label} ahora (no ${wrongOpenHint(result.app)}). Dile con naturalidad que abres ${result.label}. No inventes que registraste datos.`,
         );
       } catch (err) {
-        actions.push({ status: 'error', tool: call.name, error: err.message, code: err.code });
+        actions.push({
+          status: 'error',
+          tool: call.name,
+          error: err.message,
+          code: err.code,
+          options: ['Reintentar', `Abrir ${toolApp(call.name)}`],
+        });
         facts.push(`No pude abrir esa app. Discúlpate y ofrece el enlace si lo hay, o que la abra a mano.`);
       }
       continue;
     }
 
     try {
-      const result = await runTool(call.name, call.arguments);
+      const result = await runTool(call.name, call.arguments, onEvent);
       if (result?.needs_context) {
         actions.push({ status: 'needs_context', tool: call.name, result });
         facts.push(factFromResult(call.name, result));
@@ -228,7 +296,16 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
       actions.push({ status: 'executed', tool: call.name, result });
       facts.push(factFromResult(call.name, result));
     } catch (err) {
-      actions.push({ status: 'error', tool: call.name, error: err.message, code: err.code });
+      actions.push({
+        status: 'error',
+        tool: call.name,
+        error: err.message,
+        code: err.code,
+        options:
+          err.code === 'APP_NOT_LINKED'
+            ? ['Vincular']
+            : ['Reintentar', `Abrir ${toolApp(call.name)}`],
+      });
       if (err.code === 'APP_NOT_LINKED') {
         facts.push(
           `La app ${err.appLabel || toolApp(call.name)} no está vinculada a esta cuenta de Gara. Dile que la vincule desde el icono de cuenta (arriba a la derecha) con el email/usuario y la contraseña de ESA app; pueden ser distintos a los de Gara. No inventes que ya la usaste.`,
@@ -410,9 +487,11 @@ async function softenHeuristicReply(fallback, userText, history, onToken) {
   return { ...fallback, reply };
 }
 
-async function runTool(name, args) {
+async function runTool(name, args, onEvent) {
   refreshIdentityLinks();
+  onEvent?.({ type: 'phase', phase: phaseLabel(name) });
   const result = await executeTool(name, args);
+  rememberFromAction(getIdentity()?.user?.id, name, result, args);
   if (config.dryRun && result?.dry_run) {
     return {
       ...result,
@@ -527,8 +606,11 @@ export function userFacingReply({ actions = [], facts = [], pending = null } = {
   const failed = list.find((a) => a.status === 'error');
   if (failed) {
     const app = toolApp(failed.tool || failed.toolName || '');
+    if (failed.code === 'APP_NOT_LINKED') {
+      return `${app} no está vinculada. Ábrela en cuenta con el usuario y la contraseña de esa app, o pulsa Vincular.`;
+    }
     return app && app !== 'Gara'
-      ? `Se me ha atravesado algo en ${app}. ¿Lo reintentamos?`
+      ? `Se me ha atravesado algo en ${app}. Puedes reintentar o abrir ${app}.`
       : 'Se me ha atravesado algo al hacerlo. ¿Lo reintentamos?';
   }
 
@@ -537,7 +619,8 @@ export function userFacingReply({ actions = [], facts = [], pending = null } = {
 
 function isShortAffirmative(text) {
   const t = text.trim().toLowerCase();
-  return ['sí', 'si', 'ok', 'vale', 'confirmo', 'adelante', 'yes'].includes(t);
+  if (['sí', 'si', 'ok', 'vale', 'confirmo', 'adelante', 'yes'].includes(t)) return true;
+  return /^(sí|si)\b/.test(t) && t.length < 48;
 }
 
 function isShortNegative(text) {
@@ -565,38 +648,17 @@ function isLlmConnectivityError(err) {
 }
 
 async function offlineHeuristic(userText) {
-  const t = userText.toLowerCase();
-
   const consult = inferConsult(userText);
   if (consult) {
     return handleLocalAuto(consult.tool, consult.args);
   }
 
-  const wantsOpen =
-    /\b(abr[eé]|abrir|ábreme|abreme|quiero ver|ver mis|ll[eé]vame|enséñame|ensename|mostrar)\b/.test(
-      t,
-    );
-  if (wantsOpen) {
-    const launch = inferOpenTarget(t);
-    if (launch) {
-      return handleLocalAuto('open_app', launch);
-    }
+  const quick = inferQuickAction(userText);
+  if (quick) {
+    return handleLocalAuto(quick.tool, quick.args);
   }
 
-  if (/triste|ansios|estres|feliz|enojad|enfad|ánimo|animo/.test(t) && !/\b(que|como|cuant)\b/.test(t.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) {
-    const emotion = t.includes('triste')
-      ? 'tristeza'
-      : t.includes('ansios')
-        ? 'ansiedad'
-        : t.includes('feliz')
-          ? 'alegría'
-          : 'emoción';
-    return handleLocalAuto('mindra_create_emotion', {
-      emotion,
-      intensity: 5,
-      notes: userText,
-    });
-  }
+  const t = userText.toLowerCase();
 
   if (/falta|comprar|lista/.test(t) && /leche|pan|huevo|arroz|café|cafe/.test(t) && !/^qu[eé]\s+falta/.test(t) && !/qu[eé] (tengo que |debo )?comprar/.test(t)) {
     const items = [];
@@ -657,7 +719,7 @@ async function offlineHeuristic(userText) {
   };
 }
 
-async function handleLocalAuto(name, args) {
+async function handleLocalAuto(name, args, onEvent) {
   const decision = evaluateToolCall({ name, arguments: args }, {});
   if (decision.status !== 'allowed') {
     return {
@@ -670,54 +732,49 @@ async function handleLocalAuto(name, args) {
       mode: 'offline_heuristic',
     };
   }
-  const result = await runTool(name, args);
-  if (result?.needs_context) {
+  try {
+    const result = await runTool(name, args, onEvent);
+    if (result?.needs_context) {
+      const local = {
+        reply: factFromResult(name, result),
+        pending:
+          result.reason === 'no_active_workout'
+            ? {
+                toolName: name,
+                arguments: { ...(result.draft || args), start_if_needed: true },
+              }
+            : null,
+        actions: [{ status: 'needs_context', tool: name, result }],
+        dryRun: config.dryRun,
+        mode: 'offline_heuristic',
+      };
+      return { ...local, reply: userFacingReply(local) || result.question || local.reply };
+    }
     const local = {
       reply: factFromResult(name, result),
-      pending:
-        result.reason === 'no_active_workout'
-          ? {
-              toolName: name,
-              arguments: { ...(result.draft || args), start_if_needed: true },
-            }
-          : null,
-      actions: [{ status: 'needs_context', tool: name, result }],
+      pending: null,
+      actions: [{ status: 'executed', tool: name, result }],
+      opens: extractOpens([{ status: 'executed', tool: name, result }]),
       dryRun: config.dryRun,
       mode: 'offline_heuristic',
     };
-    return { ...local, reply: userFacingReply(local) || result.question || local.reply };
+    return { ...local, reply: userFacingReply(local) || local.reply };
+  } catch (err) {
+    const actions = [
+      {
+        status: 'error',
+        tool: name,
+        error: err.message,
+        code: err.code,
+        options:
+          err.code === 'APP_NOT_LINKED' ? ['Vincular'] : ['Reintentar', `Abrir ${toolApp(name)}`],
+      },
+    ];
+    return {
+      reply: userFacingReply({ actions }) || err.message,
+      pending: null,
+      actions,
+      mode: 'offline_heuristic',
+    };
   }
-  const local = {
-    reply: factFromResult(name, result),
-    pending: null,
-    actions: [{ status: 'executed', tool: name, result }],
-    opens: extractOpens([{ status: 'executed', tool: name, result }]),
-    dryRun: config.dryRun,
-    mode: 'offline_heuristic',
-  };
-  return { ...local, reply: userFacingReply(local) || local.reply };
-}
-
-function inferOpenTarget(t) {
-  if (/emocion|mindra|bienestar/.test(t)) {
-    return { app: 'mindra', screen: 'emotions' };
-  }
-  if (/quefalta|despensa|compra/.test(t)) {
-    return { app: 'quefalta', screen: 'home' };
-  }
-  if (/igym|\bgym\b|entren|nutrici/.test(t)) {
-    const screen = /nutrici|comida|macro/.test(t)
-      ? 'nutricion'
-      : /entren/.test(t)
-        ? 'entrenamiento'
-        : 'home';
-    return { app: 'igym', screen };
-  }
-  if (/musa|poema/.test(t)) {
-    return { app: 'musametrica', screen: 'home' };
-  }
-  if (/questly|tarea/.test(t)) {
-    return { app: 'questly', screen: 'home' };
-  }
-  return null;
 }

@@ -9,6 +9,7 @@ import { requireGaraSession } from '../identity/session.js';
 import { getDecryptedLinks } from '../identity/store.js';
 import { buildGreeting } from '../present/greeting.js';
 import { suggestTitle } from '../present/title.js';
+import { transcribeAudioBuffer } from '../voice/transcribe.js';
 
 const router = Router();
 
@@ -23,12 +24,13 @@ function identityStore(req) {
 }
 
 function turnInput(body) {
-  const { message, text, history, pending, lastWrite } = body || {};
+  const { message, text, history, pending, lastWrite, image } = body || {};
   return {
     text: message ?? text ?? '',
     history: Array.isArray(history) ? history : [],
     pending: pending ?? null,
     lastWrite: lastWrite ?? null,
+    image: image || null,
   };
 }
 
@@ -71,6 +73,25 @@ router.post('/chat/title', async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: err.message || 'Error interno' });
+  }
+});
+
+router.post('/voice/transcribe', async (req, res) => {
+  try {
+    const audio = String(req.body?.audio || '');
+    const mime = String(req.body?.mime || 'audio/webm');
+    if (!audio) {
+      return res.status(400).json({ error: 'Falta el audio.' });
+    }
+    const buffer = Buffer.from(audio, 'base64');
+    if (!buffer.length) {
+      return res.status(400).json({ error: 'Audio vacío.' });
+    }
+    const text = await transcribeAudioBuffer(buffer, mime);
+    res.json({ text });
+  } catch (err) {
+    console.error(err);
+    res.status(err.status || 500).json({ error: err.message || 'No pude transcribir.' });
   }
 });
 

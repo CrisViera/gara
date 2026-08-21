@@ -216,9 +216,50 @@ export const adapters = {
 
   async quefalta_query_shopping_list() {
     const data = await quefaltaProxy({ intencion: 'CONSULTA_LISTA_COMPRA' });
+    const raw = data?.items || data?.lista || data?.body?.items || [];
+    const items = (Array.isArray(raw) ? raw : []).map((i) =>
+      typeof i === 'string'
+        ? { producto: i, cantidad: 1 }
+        : { producto: i.producto || i.name || 'producto', cantidad: i.cantidad ?? 1 },
+    );
     return {
       ...data,
+      items,
       mensaje: data?.mensaje || data?.message || 'He consultado la lista de la compra en QueFalta.',
+      _gara: { items },
+    };
+  },
+
+  async quefalta_remove_from_list(args) {
+    const products = [
+      ...(Array.isArray(args.items) ? args.items.map((i) => i?.producto) : []),
+      args.producto,
+    ]
+      .map((p) => String(p || '').trim())
+      .filter(Boolean);
+    const unique = [...new Set(products)];
+    if (!unique.length) {
+      return { mensaje: 'No me has dicho qué quitar de la lista.' };
+    }
+    const results = [];
+    for (const producto of unique) {
+      const data = await quefaltaProxy({
+        intencion: 'QUITAR_DE_LISTA',
+        producto,
+      });
+      results.push(data);
+    }
+    const last = results[results.length - 1] || {};
+    const names = unique.join(', ');
+    return {
+      ...last,
+      mensaje:
+        last?.mensaje ||
+        last?.message ||
+        (unique.length === 1
+          ? `He quitado ${names} de la lista de la compra.`
+          : `He quitado ${names} de la lista de la compra.`),
+      _gara: { items: unique.map((producto) => ({ producto })) },
     };
   },
 

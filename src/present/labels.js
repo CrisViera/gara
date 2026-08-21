@@ -11,6 +11,7 @@ export const TOOL_LABELS = {
   quefalta_add_to_list: 'añadir a la lista de la compra',
   quefalta_query_stock: 'consultar la despensa',
   quefalta_query_shopping_list: 'ver la lista de la compra',
+  quefalta_remove_from_list: 'quitar de la lista de la compra',
   quefalta_register_consumption: 'anotar un gasto de despensa',
   quefalta_clear_shopping_list: 'vaciar la lista de la compra',
   quefalta_clear_pantry: 'vaciar la despensa',
@@ -29,6 +30,7 @@ export const WRITE_TOOLS = new Set([
   'igym_start_workout',
   'igym_register_serie',
   'quefalta_add_to_list',
+  'quefalta_remove_from_list',
   'quefalta_register_consumption',
   'quefalta_clear_shopping_list',
   'quefalta_clear_pantry',
@@ -57,6 +59,15 @@ export function toolAppKey(name) {
   if (String(name || '').startsWith('musametrica_')) return 'musametrica';
   if (String(name || '').startsWith('questly_')) return 'questly';
   return 'gara';
+}
+
+export function phaseLabel(toolName) {
+  if (!toolName) return 'Pensando…';
+  if (toolName === 'open_app') return 'Preparando el enlace…';
+  if (toolName === 'ask_clarification') return 'Pensando…';
+  const app = toolApp(toolName);
+  if (WRITE_TOOLS.has(toolName)) return `Anotando en ${app}…`;
+  return `Consultando ${app}…`;
 }
 
 export function pickRemoteId(result) {

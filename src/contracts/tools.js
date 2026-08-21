@@ -174,9 +174,9 @@ export const TOOLS = [
   {
     name: 'igym_register_consumo',
     app: 'igym',
-    autonomy: 'confirm',
+    autonomy: 'auto',
     description:
-      'Registra un alimento consumido. «he comido pollo». Si PREGUNTA qué ha comido hoy, usa igym_get_nutricion_hoy.',
+      'Registra un alimento consumido. «he comido pollo». Si PREGUNTA qué ha comido hoy, usa igym_get_nutricion_hoy. Si llega de una foto, el sistema ya habrá pedido confirmación.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -337,10 +337,37 @@ export const TOOLS = [
     },
   },
   {
+    name: 'quefalta_remove_from_list',
+    app: 'quefalta',
+    autonomy: 'auto',
+    description:
+      'Quita producto(s) de la lista de la compra porque ya los compró. «he comprado leche», «márcalo comprado». NO gasta stock de la despensa: eso es quefalta_register_consumption.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        items: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              producto: { type: 'string' },
+            },
+            required: ['producto'],
+          },
+        },
+        producto: { type: 'string', description: 'Atajo si solo hay un producto' },
+      },
+      required: [],
+    },
+  },
+  {
     name: 'quefalta_register_consumption',
     app: 'quefalta',
     autonomy: 'auto',
-    description: 'Registra gasto/consumo de despensa (GASTO_DIRECTO). Ej: «me tomé una leche».',
+    description: 'Registra gasto/consumo de despensa (GASTO_DIRECTO). Ej: «me tomé una leche». No lo uses si ha COMPRADO un producto de la lista: usa quefalta_remove_from_list.',
     parameters: {
       type: 'object',
       additionalProperties: false,

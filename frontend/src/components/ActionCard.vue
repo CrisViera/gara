@@ -1,12 +1,34 @@
 <script setup>
-defineProps({
+import { computed, ref } from 'vue'
+
+const props = defineProps({
   card: { type: Object, default: null },
   undo: { type: Object, default: null },
   undoing: { type: Boolean, default: false },
   undone: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['undo', 'confirm', 'option'])
+const emit = defineEmits(['undo', 'confirm', 'option', 'apply-checks'])
+
+const checked = ref(new Set())
+
+function toggleCheck(key) {
+  const next = new Set(checked.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  checked.value = next
+}
+
+function isChecked(key) {
+  return checked.value.has(key)
+}
+
+const checkedList = computed(() => [...checked.value])
+
+function applyChecks() {
+  if (!checkedList.value.length) return
+  emit('apply-checks', checkedList.value)
+}
 </script>
 
 <template>
@@ -15,10 +37,63 @@ const emit = defineEmits(['undo', 'confirm', 'option'])
       <span class="app">{{ card.app }}</span>
       <span class="title">{{ card.title }}</span>
     </header>
-    <p v-if="card.body && card.type !== 'clarify'" class="body">{{ card.body }}</p>
-    <ul v-if="card.items?.length" class="items">
+    <p v-if="card.body && card.type !== 'clarify' && !card.macros" class="body">{{ card.body }}</p>
+
+    <ul v-if="card.emotions?.length" class="emotions">
+      <li v-for="(e, i) in card.emotions" :key="i">
+        <span>{{ e.emotion }}</span>
+        <span v-if="e.intensity != null" class="bar" :style="{ '--n': Math.min(10, Number(e.intensity) || 0) / 10 }">
+          {{ e.intensity }}/10
+        </span>
+      </li>
+    </ul>
+
+    <dl v-if="card.macros" class="macros">
+      <div v-if="card.macros.kcal != null">
+        <dt>kcal</dt>
+        <dd>{{ card.macros.kcal }}<template v-if="card.macros.kcalObj"> / {{ card.macros.kcalObj }}</template></dd>
+      </div>
+      <div v-if="card.macros.prot != null">
+        <dt>prot</dt>
+        <dd>{{ card.macros.prot }} g<template v-if="card.macros.protObj"> / {{ card.macros.protObj }}</template></dd>
+      </div>
+      <div v-if="card.macros.ml != null">
+        <dt>agua</dt>
+        <dd>{{ card.macros.ml }} ml<template v-if="card.macros.mlObj"> / {{ card.macros.mlObj }}</template></dd>
+      </div>
+    </dl>
+
+    <p v-if="card.serie" class="serie">
+      <strong>{{ card.serie.ejercicio }}</strong>
+      <span v-if="card.serie.repeticiones"> · {{ card.serie.repeticiones }} reps</span>
+      <span v-if="card.serie.peso_kg != null"> · {{ card.serie.peso_kg }} kg</span>
+    </p>
+
+    <ul v-if="card.checks?.length" class="checks">
+      <li v-for="(item, i) in card.checks" :key="i">
+        <label>
+          <input
+            type="checkbox"
+            :checked="isChecked(item.producto || item.label)"
+            @change="toggleCheck(item.producto || item.label)"
+          />
+          <span :class="{ done: isChecked(item.producto || item.label) }">{{ item.label }}</span>
+        </label>
+      </li>
+    </ul>
+    <button
+      v-if="card.checks?.length && checkedList.length"
+      type="button"
+      class="apply"
+      @click="applyChecks"
+    >
+      {{ checkedList.length === 1 ? 'Marcar comprado' : `Marcar ${checkedList.length} comprados` }}
+    </button>
+
+    <ul v-else-if="card.items?.length && !card.emotions?.length && !card.serie" class="items">
       <li v-for="(item, i) in card.items" :key="i">{{ item }}</li>
     </ul>
+
     <a
       v-if="card.openUrl"
       class="open"
@@ -57,7 +132,7 @@ const emit = defineEmits(['undo', 'confirm', 'option'])
   margin-top: 0.55rem;
   padding: 0.7rem 0.8rem 0.65rem;
   border-radius: 1rem;
-  background: color-mix(in srgb, var(--sea-soft, #e5f3fb) 80%, white);
+  background: color-mix(in srgb, var(--sea-soft) 80%, var(--surface));
   border: 1px solid var(--line);
   text-align: left;
   animation: card-in 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -98,18 +173,95 @@ header {
   line-height: 1.4;
   color: var(--ink-soft);
 }
-.items {
+.items,
+.checks,
+.emotions {
   margin: 0.4rem 0 0;
-  padding: 0 0 0 1rem;
+  padding: 0;
+  list-style: none;
   color: var(--ink);
   font-size: 0.88rem;
 }
-.items li {
-  animation: rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+.items {
+  padding: 0 0 0 1rem;
+  list-style: disc;
 }
-.items li:nth-child(2) { animation-delay: 0.05s; }
-.items li:nth-child(3) { animation-delay: 0.1s; }
-.items li:nth-child(4) { animation-delay: 0.15s; }
+.emotions li,
+.checks li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.28rem;
+}
+.bar {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--sea-deep);
+  padding-left: 0.4rem;
+  position: relative;
+}
+.bar::before {
+  content: '';
+  display: inline-block;
+  width: 4.2rem;
+  height: 0.35rem;
+  margin-right: 0.35rem;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--sea-deep) calc(var(--n) * 100%),
+    color-mix(in srgb, var(--line) 80%, transparent) 0
+  );
+  vertical-align: middle;
+}
+.macros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin: 0.5rem 0 0;
+}
+.macros div {
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  padding: 0.4rem 0.45rem;
+}
+.macros dt {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--mist);
+}
+.macros dd {
+  margin: 0.1rem 0 0;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+.serie {
+  margin: 0.45rem 0 0;
+  font-size: 0.9rem;
+}
+.checks label {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  cursor: pointer;
+}
+.checks .done {
+  text-decoration: line-through;
+  color: var(--mist);
+}
+.apply {
+  margin-top: 0.5rem;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.4rem 0.75rem;
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+  color: #fff;
+  background: var(--sea-deep);
+}
 .open {
   display: inline-block;
   margin-top: 0.45rem;
@@ -126,7 +278,7 @@ header {
 }
 .chip {
   border: 1px solid var(--line);
-  background: var(--surface, #fff);
+  background: var(--surface);
   color: var(--ink);
   border-radius: 999px;
   padding: 0.35rem 0.75rem;
@@ -134,11 +286,6 @@ header {
   font-weight: 700;
   cursor: pointer;
   transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
-}
-.chip.yes {
-  background: var(--sea-deep);
-  color: #fff;
-  border-color: transparent;
 }
 .chip:active {
   transform: scale(0.96);
@@ -155,14 +302,9 @@ header {
   color: var(--mist);
   cursor: pointer;
   padding: 0.2rem 0;
-  transition: color 0.18s ease, transform 0.18s ease;
-}
-.undo:active:not(:disabled) {
-  transform: scale(0.97);
 }
 .undone-label {
   color: var(--mist);
-  animation: rise 0.35s ease both;
 }
 @keyframes card-in {
   from {
@@ -172,16 +314,6 @@ header {
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
-  }
-}
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 @media (hover: hover) and (pointer: fine) {
@@ -197,15 +329,8 @@ header {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .card,
-  .items li,
-  .undone-label {
+  .card {
     animation: none;
-  }
-  .card,
-  .chip,
-  .open,
-  .undo {
     transition: none;
   }
 }

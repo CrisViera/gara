@@ -27,6 +27,8 @@ function extractRemoteUser(data) {
 
 async function postLogin(appKey, path, body) {
   const app = config.apps[appKey];
+  const entry = getAppCatalogEntry(appKey);
+  const label = entry?.label || appKey;
   if (!app?.baseUrl) {
     throw new LinkError(`No hay URL configurada para ${appKey}.`, {
       code: 'APP_UNCONFIGURED',
@@ -47,7 +49,7 @@ async function postLogin(appKey, path, body) {
       body: JSON.stringify(body),
     });
   } catch (err) {
-    throw new LinkError(`No pude contactar con ${appKey}: ${err.message}`, {
+    throw new LinkError(`No pude contactar con ${label}: comprueba la red o que la app esté en marcha.`, {
       code: 'APP_UNREACHABLE',
       status: 502,
     });
@@ -62,11 +64,24 @@ async function postLogin(appKey, path, body) {
   }
 
   if (!res.ok) {
+    const label = entry?.label || appKey;
+    if (res.status === 401 || res.status === 403 || res.status === 422) {
+      throw new LinkError(`Usuario o contraseña de ${label} incorrectos.`, {
+        code: 'APP_AUTH_FAILED',
+        status: 401,
+      });
+    }
+    if (res.status >= 500) {
+      throw new LinkError(`${label} no responde ahora. Prueba en un momento.`, {
+        code: 'APP_DOWN',
+        status: 502,
+      });
+    }
     const msg =
       data?.message ||
       data?.error ||
       (Array.isArray(data?.errors?.email) ? data.errors.email[0] : null) ||
-      'Credenciales incorrectas o la app rechazó el acceso.';
+      `${label} rechazó el acceso.`;
     throw new LinkError(String(msg), { code: 'APP_AUTH_FAILED', status: 401 });
   }
 

@@ -1,4 +1,5 @@
 import { humanToolLabel, pickRemoteId, toolApp, toolAppKey, WRITE_TOOLS } from './labels.js';
+import { getAppCatalogEntry } from '../identity/catalog.js';
 
 function compactResult(result) {
   if (!result || typeof result !== 'object') return {};
@@ -30,7 +31,7 @@ function cardType(tool, action) {
   if (tool === 'igym_get_nutricion_hoy' || tool === 'igym_register_water' || tool === 'igym_register_consumo') {
     return 'nutrition';
   }
-  if (tool === 'quefalta_query_shopping_list' || tool === 'quefalta_add_to_list') return 'shopping';
+  if (tool === 'quefalta_query_shopping_list' || tool === 'quefalta_add_to_list' || tool === 'quefalta_remove_from_list') return 'shopping';
   if (tool === 'quefalta_query_stock' || tool === 'quefalta_register_consumption') return 'stock';
   if (tool === 'questly_list_pending_tasks' || tool === 'questly_complete_task') return 'tasks';
   if (tool === 'musametrica_list_recent_poems' || tool === 'musametrica_create_poem') return 'poem';
@@ -91,6 +92,36 @@ export function buildCard(action) {
     '';
 
   const options = result.options || action.options || [];
+  const fallbackApp = getAppCatalogEntry(toolAppKey(tool));
+  const errorOptions =
+    type === 'error' && !options.length
+      ? action.code === 'APP_NOT_LINKED'
+        ? ['Vincular']
+        : ['Reintentar', fallbackApp ? `Abrir ${fallbackApp.label}` : null].filter(Boolean)
+      : options;
+  const gara = result._gara || {};
+  const emotions = Array.isArray(result.emotions)
+    ? result.emotions.slice(0, 8).map((e) => ({
+        emotion: e.emotion || e.emocion || String(e),
+        intensity: e.intensity ?? e.intensidad ?? null,
+      }))
+    : [];
+  const checks = (gara.items || result.items || [])
+    .filter((i) => i && (i.producto || i.name))
+    .slice(0, 12)
+    .map((i) => ({
+      label: `${i.producto || i.name}${i.cantidad ? ` ×${i.cantidad}` : ''}`,
+      producto: i.producto || i.name,
+    }));
+  const serie =
+    gara.ejercicio
+      ? {
+          ejercicio: gara.ejercicio,
+          repeticiones: gara.repeticiones,
+          peso_kg: gara.peso_kg,
+        }
+      : null;
+  const macros = result.macros || null;
 
   return {
     type,
@@ -99,9 +130,18 @@ export function buildCard(action) {
     title,
     body: String(body || '').replace(/\*/g, '').trim(),
     items: itemsFrom(action),
-    options: Array.isArray(options) ? options.slice(0, 6) : [],
-    openUrl: result.type === 'open_app' ? result.url : null,
-    openLabel: result.label || null,
+    options: Array.isArray(errorOptions) ? errorOptions.slice(0, 6) : [],
+    openUrl:
+      result.type === 'open_app'
+        ? result.url
+        : type === 'error'
+          ? fallbackApp?.defaultAppUrl || null
+          : null,
+    openLabel: result.label || fallbackApp?.label || null,
+    emotions,
+    checks,
+    serie,
+    macros,
   };
 }
 

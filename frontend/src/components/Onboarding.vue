@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useAuth } from '../composables/useAuth.js'
 
 const emit = defineEmits(['done'])
@@ -32,6 +32,15 @@ watch(
   { immediate: true },
 )
 
+watch(
+  () => [step.value, current.value?.key],
+  async () => {
+    if (step.value !== 1) return
+    await nextTick()
+    document.querySelector('.onboard .link-form input')?.focus()
+  },
+)
+
 function isLinked(key) {
   return Boolean(links.value?.[key])
 }
@@ -58,7 +67,7 @@ async function submitLink() {
     identifier.value = ''
     password.value = ''
   } catch (err) {
-    error.value = err.message || 'No se pudo vincular'
+    error.value = err.message || 'No se pudo vincular. Revisa usuario y contraseña de esa app.'
   } finally {
     busy.value = false
   }
@@ -161,7 +170,7 @@ function pickExample(text) {
   gap: 0.7rem;
   padding: 1.5rem 1.35rem 1.25rem;
   border-radius: 1.35rem;
-  background: var(--surface, #fff);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
   color: var(--ink);

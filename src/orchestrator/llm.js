@@ -3,6 +3,7 @@ import { config } from '../config.js';
 import { toLlmTools } from '../contracts/tools.js';
 import { describeLinkStatus } from '../identity/catalog.js';
 import { getIdentity } from '../identity/context.js';
+import { getMemory, memoryPromptLines } from '../memory/store.js';
 import { buildSystemPrompt, buildSynthPrompt } from '../prompts/system.js';
 
 let client;
@@ -43,7 +44,8 @@ function completionParams(extra = {}) {
  */
 export async function planWithLlm(messages) {
   const { linkedLabels, unlinkedLabels } = describeLinkStatus(getIdentity()?.links || {});
-  const system = buildSystemPrompt({ dryRun: config.dryRun, linkedLabels, unlinkedLabels });
+  const memoryLines = memoryPromptLines(getMemory(getIdentity()?.user?.id));
+  const system = buildSystemPrompt({ dryRun: config.dryRun, linkedLabels, unlinkedLabels, memoryLines });
   try {
     const completion = await getClient().chat.completions.create(
       completionParams({

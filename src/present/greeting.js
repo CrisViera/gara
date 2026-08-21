@@ -1,6 +1,6 @@
-import { executeTool } from '../adapters/index.js';
-import { getIdentity } from '../identity/context.js';
 import { decorateAction } from './cards.js';
+import { getIdentity } from '../identity/context.js';
+import { executeTool } from '../adapters/index.js';
 
 function firstName(user) {
   const raw = String(user?.name || '').trim();
@@ -29,6 +29,25 @@ function snippet(action) {
   return String(body).replace(/\s+/g, ' ').replace(/ ¿Seguimos.*$/, '').trim();
 }
 
+function chipsFor({ linked, hour, empty }) {
+  if (empty) return ['Vincular Mindra', 'Vincular iGym', 'Vincular QueFalta'];
+  const chips = [];
+  if (hour < 12) {
+    if (linked.includes('igym')) chips.push('¿Qué he comido hoy?', 'Anota un vaso de agua');
+    if (linked.includes('mindra')) chips.push('Hoy me encuentro…');
+  } else if (hour < 20) {
+    if (linked.includes('igym')) chips.push('¿Qué entrené hoy?', '8 reps de press con 30 kg');
+    if (linked.includes('quefalta')) chips.push('¿Qué falta?', 'Añade lo de siempre a la lista');
+  } else {
+    if (linked.includes('mindra')) chips.push('Cómo me he sentido hoy');
+    if (linked.includes('questly')) chips.push('Tareas pendientes en Questly');
+  }
+  if (linked.includes('quefalta') && !chips.some((c) => /falta|lista/.test(c))) {
+    chips.push('¿Qué falta?');
+  }
+  return chips.slice(0, 5);
+}
+
 /**
  * Saludo corto con contexto real de las apps vinculadas.
  */
@@ -39,6 +58,7 @@ export async function buildGreeting() {
   const name = firstName(user);
   const hello = helloByHour();
   const greet = name ? `${hello}, ${name}.` : `${hello}.`;
+  const hour = new Date().getHours();
 
   const linked = Object.entries(links)
     .filter(([, v]) => v?.token)
@@ -48,20 +68,19 @@ export async function buildGreeting() {
     return {
       reply: `${greet} Vincula una app desde cuenta y empiezo a echarte un cable de verdad. ¿Por dónde empezamos?`,
       actions: [],
+      chips: chipsFor({ linked, hour, empty: true }),
       context: { linked: [], empty: true },
     };
   }
 
   const jobs = [];
-  if (links.mindra?.token) {
-    jobs.push(safeTool('mindra_list_emotions', { period: 'today' }));
-  }
+  if (links.mindra?.token) jobs.push(safeTool('mindra_list_emotions', { period: 'today' }));
   if (links.igym?.token) {
+    jobs.push(safeTool('igym_get_nutricion_hoy', {}));
     jobs.push(safeTool('igym_list_workout', {}));
   }
-  if (links.questly?.token) {
-    jobs.push(safeTool('questly_list_pending_tasks', {}));
-  }
+  if (links.quefalta?.token) jobs.push(safeTool('quefalta_query_shopping_list', {}));
+  if (links.questly?.token) jobs.push(safeTool('questly_list_pending_tasks', {}));
 
   const actions = (await Promise.all(jobs)).filter(Boolean);
   const bits = actions.map(snippet).filter(Boolean).slice(0, 3);
@@ -73,6 +92,8 @@ export async function buildGreeting() {
   return {
     reply,
     actions,
+    chips: chipsFor({ linked, hour, empty: false }),
     context: { linked, empty: false },
   };
 }
+

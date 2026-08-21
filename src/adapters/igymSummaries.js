@@ -44,6 +44,14 @@ export function summarizeNutricion(payload) {
   return {
     ...payload,
     mensaje: `Hoy en iGym vas ${bits.join(', ')}.`,
+    macros: {
+      kcal: kcal ?? null,
+      kcalObj: kcalObj ?? null,
+      prot: prot ?? null,
+      protObj: protObj ?? null,
+      ml: ml ?? null,
+      mlObj: mlObj ?? null,
+    },
   };
 }
 

@@ -10,6 +10,8 @@ import {
   upsertLink,
   verifyUserPassword,
 } from '../identity/store.js';
+import { listConversations, replaceConversations } from '../conversations/store.js';
+import { getMemory, replaceMemory } from '../memory/store.js';
 
 const router = Router();
 
@@ -99,6 +101,32 @@ router.delete('/auth/link/:app', requireGaraSession, (req, res) => {
     ok: true,
     links: listPublicLinks(req.garaUser.id),
   });
+});
+
+router.get('/memory', requireGaraSession, (req, res) => {
+  res.json({ memory: getMemory(req.garaUser.id) });
+});
+
+router.put('/memory', requireGaraSession, (req, res) => {
+  try {
+    const memory = replaceMemory(req.garaUser.id, req.body?.memory || req.body || {});
+    res.json({ memory });
+  } catch (err) {
+    return sendIdentityError(res, err);
+  }
+});
+
+router.get('/conversations', requireGaraSession, (req, res) => {
+  res.json({ conversations: listConversations(req.garaUser.id) });
+});
+
+router.put('/conversations', requireGaraSession, (req, res) => {
+  try {
+    const conversations = replaceConversations(req.garaUser.id, req.body?.conversations);
+    res.json({ conversations });
+  } catch (err) {
+    return sendIdentityError(res, err);
+  }
 });
 
 export default router;

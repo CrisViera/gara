@@ -14,6 +14,8 @@ export const config = {
   groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
   groqReasoningEffort: process.env.GROQ_REASONING_EFFORT || 'low',
   groqTimeoutMs: Number(process.env.GROQ_TIMEOUT_MS || 20000),
+  groqVisionModel: process.env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct',
+  groqWhisperModel: process.env.GROQ_WHISPER_MODEL || 'whisper-large-v3-turbo',
   dryRun: boolEnv('GARA_DRY_RUN', true),
   garaApiKey: process.env.GARA_API_KEY?.trim() || '',
   jwtSecret: process.env.GARA_JWT_SECRET?.trim() || process.env.GARA_API_KEY?.trim() || 'gara-dev-jwt-change-me',

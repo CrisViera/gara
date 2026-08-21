@@ -3,10 +3,14 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   collectOpens,
   fetchChatTitle,
+  fetchConversationsRemote,
   fetchGreeting,
+  fetchMemory,
+  saveConversationsRemote,
+  saveMemory,
   sendChat,
   sendChatStream,
-  tryOpenApps,
+  transcribeAudio,
   undoRemoteAction,
 } from './api/gara.js'
 import AccountPanel from './components/AccountPanel.vue'
@@ -15,7 +19,6 @@ import AuthScreen from './components/AuthScreen.vue'
 import Onboarding from './components/Onboarding.vue'
 import { useAuth } from './composables/useAuth.js'
 import { useConversations } from './composables/useConversations.js'
-import { useTheme } from './composables/useTheme.js'
 import { useVoice, voiceCapabilities } from './composables/useVoice.js'
 
 const auth = useAuth()
@@ -54,28 +57,56 @@ const voiceCaps = voiceCapabilities()
 const voiceMode = ref(false)
 const listening = ref(false)
 const speaking = ref(false)
+const voiceTurn = ref('idle')
 const liveTranscript = ref('')
 const voiceError = ref('')
 const ttsEnabled = ref(true)
-const { isDark, toggle: toggleTheme } = useTheme()
 const showOnboarding = ref(false)
 const undoingKey = ref('')
 const streamPhase = ref('')
+const convQuery = ref('')
+const renamingId = ref(null)
+const renameDraft = ref('')
+const pendingImage = ref(null)
+const photoInputEl = ref(null)
+const cameraInputEl = ref(null)
+const attachOpen = ref(false)
+const msgMenuId = ref(null)
+const memory = ref({
+  usualProducts: [],
+  usualExercises: [],
+  lastSerie: null,
+  typicalBreakfast: '',
+  routineName: '',
+  skipGymDays: [],
+  tone: 'tu',
+  notes: '',
+})
+const greetingChips = ref([])
+let chatAbort = null
+let convSyncTimer = null
 
 const conversations = ref(store.list())
 const active = computed(() => conversations.value.find((c) => c.id === activeId.value) || null)
 const messages = computed(() => active.value?.messages || [])
 const pending = computed(() => active.value?.pending || null)
-const canSend = computed(() => input.value.trim().length > 0 && !sending.value)
+const canSend = computed(() => (input.value.trim().length > 0 || pendingImage.value) && !sending.value)
 
-const suggestions = [
-  'Hoy me encuentro triste',
-  'Quiero ver mis emociones',
-  'Abre QueFalta',
-  'Falta leche y pan',
-  '¿Qué he comido hoy?',
-  'Tareas pendientes en Questly',
-]
+const phaseCopy = computed(() => {
+  const p = streamPhase.value
+  if (!p || p === 'writing') return 'Pensando…'
+  if (p === 'thinking') return 'Pensando…'
+  return p
+})
+
+const visibleConversations = computed(() => {
+  const q = convQuery.value.trim().toLowerCase()
+  if (!q) return conversations.value
+  return conversations.value.filter((c) => {
+    if (String(c.title || '').toLowerCase().includes(q)) return true
+    return (c.messages || []).some((m) => String(m.text || '').toLowerCase().includes(q))
+  })
+})
 
 const apps = computed(() => {
   const catalog = auth.catalog.value || []
@@ -95,15 +126,100 @@ const apps = computed(() => {
   ]
 })
 
+const suggestions = computed(() => {
+  if (greetingChips.value.length) return greetingChips.value
+  const hour = new Date().getHours()
+  const linked = new Set((apps.value || []).filter((a) => a.linked).map((a) => a.key))
+  const chips = []
+  if (!linked.size) return ['Vincular Mindra', 'Vincular iGym', 'Vincular QueFalta']
+  if (hour < 12) {
+    if (linked.has('igym')) chips.push('¿Qué he comido hoy?', 'Anota un vaso de agua')
+    if (linked.has('mindra')) chips.push('Hoy me encuentro triste')
+  } else if (hour < 20) {
+    if (linked.has('igym')) chips.push('¿Qué entrené hoy?')
+    if (linked.has('quefalta')) chips.push('¿Qué falta?')
+  } else if (linked.has('mindra')) {
+    chips.push('Cómo me he sentido hoy')
+  }
+  if (linked.has('quefalta') && memory.value?.usualProducts?.length) {
+    chips.push('Añade lo de siempre a la lista')
+  }
+  if (linked.has('igym') && memory.value?.lastSerie?.ejercicio) {
+    chips.push('Apunta la serie de siempre')
+  }
+  if (linked.has('questly')) chips.push('Tareas pendientes en Questly')
+  return chips.slice(0, 5)
+})
+
+const dockChips = computed(() => suggestions.value.slice(0, 2))
+
+function formatDayLabel(ts) {
+  const d = new Date(ts)
+  const today = new Date()
+  const yday = new Date()
+  yday.setDate(today.getDate() - 1)
+  if (d.toDateString() === today.toDateString()) return 'Hoy'
+  if (d.toDateString() === yday.toDateString()) return 'Ayer'
+  try {
+    return new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'short' }).format(d)
+  } catch {
+    return ''
+  }
+}
+
+function formatMsgClock(ts) {
+  try {
+    return new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' }).format(ts)
+  } catch {
+    return ''
+  }
+}
+
+const threadItems = computed(() => {
+  const items = []
+  let lastDay = ''
+  for (const m of messages.value) {
+    if (m.at) {
+      const key = new Date(m.at).toDateString()
+      if (key !== lastDay) {
+        items.push({ kind: 'day', id: `day-${key}`, label: formatDayLabel(m.at) })
+        lastDay = key
+      }
+    }
+    items.push({ kind: 'msg', id: m.id, msg: m })
+  }
+  return items
+})
+
+function pullSentences(buf) {
+  const out = []
+  let rest = String(buf || '')
+  const re = /[.!?…]+["»”')\]]*(?:\s+|$)/
+  while (rest.length > 18) {
+    const m = rest.match(re)
+    if (!m || m.index == null) break
+    const end = m.index + m[0].length
+    if (end < 8) break
+    const sentence = rest.slice(0, end).trim()
+    if (sentence) out.push(sentence)
+    rest = rest.slice(end)
+  }
+  return { sentences: out, rest }
+}
+
 const voice = useVoice({
   lang: 'es-ES',
+  transcribe: transcribeAudio,
   onPartial: (t) => {
+    if (sending.value && !speaking.value) return
     liveTranscript.value = t
   },
   onFinal: async (t) => {
+    if (sending.value && !speaking.value) return
     liveTranscript.value = t
     input.value = t
     if (voiceMode.value) {
+      voice.stopSpeaking()
       await submit(t, { fromVoice: true })
     }
   },
@@ -113,7 +229,9 @@ const voice = useVoice({
         ? 'Necesito permiso de micrófono'
         : code === 'network'
           ? 'El reconocimiento de voz necesita red'
-          : `Voz: ${code}`
+          : code === 'no-stt'
+            ? 'Este navegador no puede transcribir audio'
+            : `Voz: ${code}`
   },
   onListeningChange: (v) => {
     listening.value = v
@@ -122,15 +240,25 @@ const voice = useVoice({
   onSpeakingChange: (v) => {
     speaking.value = v
   },
+  onStateChange: (s) => {
+    voiceTurn.value = s
+  },
 })
 
 onMounted(async () => {
   await auth.restore()
+  await hydrateRemoteData()
   const list = store.list()
   conversations.value = list
   activeId.value = list[0]?.id
   maybeShowOnboarding()
   hydrateGreeting()
+  const shared = new URLSearchParams(window.location.search)
+  const sharedText = [shared.get('text'), shared.get('title'), shared.get('url')].filter(Boolean).join('\n')
+  if (sharedText) {
+    input.value = sharedText
+    history.replaceState({}, '', window.location.pathname)
+  }
 
   onResize = () => {
     isCompact.value = window.innerWidth < 960
@@ -160,14 +288,24 @@ onMounted(async () => {
 
   await nextTick()
   focusInput()
+  resizeInput()
 })
 
 watch(sending, async (busy) => {
-  if (!busy) {
-    await nextTick()
-    focusInput()
+  if (busy) {
+    liveTranscript.value = ''
+    voice.pauseListening()
+    return
+  }
+  await nextTick()
+  focusInput()
+  resizeInput()
+  if (voiceMode.value && !ttsEnabled.value && !speaking.value) {
+    voice.resumeListening()
   }
 })
+
+watch(input, () => nextTick(resizeInput))
 
 watch(activeId, async () => {
   await nextTick()
@@ -178,17 +316,39 @@ function overlayBlocksComposer() {
   return showOnboarding.value || accountOpen.value
 }
 
+function composerHeld() {
+  if (overlayBlocksComposer()) return true
+  const a = document.activeElement
+  return Boolean(a?.closest?.('.sidebar, .overlay, .onboard, .msg-menu, .attach-wrap, .conv-search'))
+}
+
 function focusInput() {
-  if (overlayBlocksComposer()) return
+  if (composerHeld()) return
   const el = inputEl.value
-  if (!el || el.disabled) return
+  if (!el) return
   el.focus({ preventScroll: true })
+}
+
+function resizeInput() {
+  const el = inputEl.value
+  if (!el) return
+  const maxPx = Math.round(Math.min(window.innerHeight * 0.5, 420))
+  const from = el.getBoundingClientRect().height
+  el.style.transition = 'none'
+  el.style.height = 'auto'
+  const to = Math.max(40, Math.min(el.scrollHeight, maxPx))
+  el.style.height = `${from}px`
+  void el.offsetHeight
+  el.style.transition = prefersReducedMotion()
+    ? 'none'
+    : 'height 0.28s cubic-bezier(0.22, 1, 0.36, 1)'
+  el.style.height = `${to}px`
 }
 
 function onInputBlur(e) {
   if (overlayBlocksComposer()) return
   const next = e.relatedTarget
-  if (next?.closest?.('.sidebar, .confirm, .suggestions, .top-actions, .thread-confirm, .onboard, .overlay')) return
+  if (next?.closest?.('.sidebar, .confirm, .suggestions, .dock-chips, .top-actions, .thread-confirm, .onboard, .overlay, .attach-wrap, .msg-more')) return
   setTimeout(() => {
     if (overlayBlocksComposer()) return
     const active = document.activeElement
@@ -201,6 +361,8 @@ onBeforeUnmount(() => {
   if (onResize) window.removeEventListener('resize', onResize)
   document.removeEventListener('pointerdown', onDocPointerDown)
   window.removeEventListener('keydown', onConvKeydown)
+  chatAbort?.abort()
+  if (convSyncTimer) clearTimeout(convSyncTimer)
   voice.destroy()
 })
 
@@ -265,9 +427,12 @@ async function flyBubbleFromSend(id) {
 
 function onAuthed() {
   refreshList()
-  activeId.value = store.list()[0]?.id
+  hydrateRemoteData().then(() => {
+    refreshList()
+    activeId.value = store.list()[0]?.id
+    hydrateGreeting()
+  })
   maybeShowOnboarding()
-  hydrateGreeting()
   nextTick(() => focusInput())
 }
 
@@ -312,11 +477,13 @@ async function hydrateGreeting() {
         {
           ...first,
           text: g.reply,
-          meta: { greeting: true, actions: g.actions || [] },
+          at: first.at || Date.now(),
+          meta: { greeting: true, actions: g.actions || [], chips: g.chips || [] },
         },
         ...conv.messages.slice(1),
       ],
     })
+    greetingChips.value = g.chips || []
   } catch {
     /* keep welcome estático */
   }
@@ -341,6 +508,39 @@ function persistActive(patch = {}) {
   const saved = store.save({ ...active.value, ...patch })
   refreshList()
   activeId.value = saved.id
+  scheduleConvSync()
+}
+
+function mergeConversationLists(local, remote) {
+  const map = new Map()
+  for (const c of [...(remote || []), ...(local || [])]) {
+    if (!c?.id) continue
+    const prev = map.get(c.id)
+    if (!prev || (c.updatedAt || 0) >= (prev.updatedAt || 0)) map.set(c.id, c)
+  }
+  return [...map.values()].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+}
+
+function scheduleConvSync() {
+  if (convSyncTimer) clearTimeout(convSyncTimer)
+  convSyncTimer = setTimeout(() => {
+    saveConversationsRemote(store.list()).catch(() => {})
+  }, 900)
+}
+
+async function hydrateRemoteData() {
+  try {
+    const [mem, remote] = await Promise.all([
+      fetchMemory().catch(() => null),
+      fetchConversationsRemote().catch(() => null),
+    ])
+    if (mem?.memory) memory.value = mem.memory
+    if (remote?.conversations?.length) {
+      store.replaceAll(mergeConversationLists(store.list(), remote.conversations))
+    }
+  } catch {
+    /* local cache */
+  }
 }
 
 function newChat() {
@@ -381,6 +581,8 @@ function deleteChat(id) {
 
 function closeConvUi() {
   menuOpenId.value = null
+  msgMenuId.value = null
+  attachOpen.value = false
   swipeOpenId.value = null
   swipeDragId.value = null
   swipeX.value = 0
@@ -391,6 +593,21 @@ function closeConvUi() {
 
 function toggleConvMenu(id) {
   menuOpenId.value = menuOpenId.value === id ? null : id
+}
+
+function startRename(c) {
+  renamingId.value = c.id
+  renameDraft.value = c.title || ''
+  menuOpenId.value = null
+  nextTick(() => document.querySelector('.rename-input')?.focus())
+}
+
+function commitRename() {
+  if (!renamingId.value) return
+  store.rename(renamingId.value, renameDraft.value)
+  renamingId.value = null
+  refreshList()
+  scheduleConvSync()
 }
 
 function onConvPick(id) {
@@ -464,8 +681,10 @@ function convFrontStyle(id) {
 
 function onDocPointerDown(e) {
   const t = e.target
-  if (t?.closest?.('.conv-more-wrap')) return
+  if (t?.closest?.('.conv-more-wrap, .msg-more, .attach-wrap')) return
   menuOpenId.value = null
+  msgMenuId.value = null
+  attachOpen.value = false
   if (isCompact.value && swipeOpenId.value && !t?.closest?.('.conv-row')) {
     swipeOpenId.value = null
     swipeX.value = 0
@@ -484,27 +703,38 @@ function onConvKeydown(e) {
 async function submit(text, opts = {}) {
   if (!active.value) return
   const content = String(text ?? input.value).trim()
-  if (!content || sending.value) return
+  if ((!content && !pendingImage.value) || sending.value) return
 
   const msgId = crypto.randomUUID()
   const garaId = crypto.randomUUID()
   const nextMessages = [
     ...active.value.messages,
-    { id: msgId, role: 'user', text: content },
+    {
+      id: msgId,
+      role: 'user',
+      text: content || 'Foto de comida',
+      at: Date.now(),
+      meta: pendingImage.value ? { photo: true } : undefined,
+    },
   ]
   persistActive({
     messages: [
       ...nextMessages,
-      { id: garaId, role: 'gara', text: '', streaming: true, meta: { actions: [] } },
+      { id: garaId, role: 'gara', text: '', streaming: true, at: Date.now(), meta: { actions: [] } },
     ],
     pending: active.value.pending,
   })
   input.value = ''
   liveTranscript.value = ''
-  sending.value = true
-  streamPhase.value = 'thinking'
+  greetingChips.value = []
+  attachOpen.value = false
+  nextTick(resizeInput)
+  const image = pendingImage.value?.dataUrl || null
+  pendingImage.value = null
   voice.stopSpeaking()
   flyBubbleFromSend(msgId)
+  sending.value = true
+  streamPhase.value = image ? 'Mirando la foto…' : 'Pensando…'
 
   const history = nextMessages
     .filter((m) => m.role === 'user' || m.role === 'gara')
@@ -520,17 +750,32 @@ async function submit(text, opts = {}) {
     history,
     pending: active.value.pending,
     lastWrite: findLastWrite(nextMessages),
+    image,
   }
 
+  chatAbort = new AbortController()
+  let speakBuf = ''
+  let streamedSpeech = false
   try {
     let result = null
+    let aborted = false
     try {
       result = await sendChatStream(body, {
+        signal: chatAbort.signal,
         onEvent(ev) {
           if (ev.type === 'phase') streamPhase.value = ev.phase || ''
           if (ev.type === 'token' && ev.delta) {
             streamPhase.value = 'writing'
             patchMessage(garaId, (m) => ({ ...m, text: `${m.text || ''}${ev.delta}` }))
+            if (ttsEnabled.value && (opts.fromVoice || voiceMode.value)) {
+              speakBuf += ev.delta
+              const { sentences, rest } = pullSentences(speakBuf)
+              speakBuf = rest
+              for (const s of sentences) {
+                streamedSpeech = true
+                voice.enqueueSpeak(s)
+              }
+            }
           }
           if (ev.type === 'action' && ev.action) {
             patchMessage(garaId, (m) => ({
@@ -544,10 +789,23 @@ async function submit(text, opts = {}) {
           }
         },
       })
-    } catch {
-      result = await sendChat(body)
-      applyChatResult(garaId, result)
+    } catch (err) {
+      if (chatAbort?.signal.aborted) {
+        aborted = true
+        patchMessage(garaId, (m) => ({
+          ...m,
+          streaming: false,
+          text: m.text || 'He parado.',
+          meta: { ...m.meta, stopped: true },
+        }))
+        persistActive({})
+      } else {
+        result = await sendChat(body)
+        applyChatResult(garaId, result)
+      }
     }
+
+    if (aborted) return
 
     if (!result) {
       const current = active.value?.messages.find((m) => m.id === garaId)
@@ -557,8 +815,21 @@ async function submit(text, opts = {}) {
 
     const reply = result?.reply || active.value?.messages.find((m) => m.id === garaId)?.text || 'Listo.'
     await maybeLockTitle()
+    fetchMemory()
+      .then((m) => {
+        if (m?.memory) memory.value = m.memory
+      })
+      .catch(() => {})
+    sending.value = false
+    streamPhase.value = ''
     if (ttsEnabled.value && (opts.fromVoice || voiceMode.value)) {
-      await voice.speak(reply, { resumeListen: voiceMode.value })
+      if (streamedSpeech || speakBuf.trim()) {
+        await voice.flushSpeak(speakBuf, { resumeListen: voiceMode.value })
+      } else {
+        await voice.speak(reply, { resumeListen: voiceMode.value })
+      }
+    } else if (voiceMode.value) {
+      voice.resumeListening()
     }
   } catch (err) {
     const msg = err.message || 'Error al hablar con Gara'
@@ -566,6 +837,7 @@ async function submit(text, opts = {}) {
       id: garaId,
       role: 'system',
       text: msg,
+      meta: { retryable: true, retryText: content, retryImage: image },
     }))
     persistActive({})
     if (ttsEnabled.value && (opts.fromVoice || voiceMode.value)) {
@@ -576,6 +848,122 @@ async function submit(text, opts = {}) {
   } finally {
     sending.value = false
     streamPhase.value = ''
+    chatAbort = null
+  }
+}
+
+function stopChat() {
+  chatAbort?.abort()
+}
+
+function retryFromMessage(m) {
+  const text = m.meta?.retryText
+  if (m.meta?.retryImage) pendingImage.value = { dataUrl: m.meta.retryImage }
+  const idx = messages.value.findIndex((x) => x.id === m.id)
+  if (idx >= 0) {
+    persistActive({ messages: messages.value.slice(0, idx), pending: null })
+  }
+  nextTick(() => submit(text || ''))
+}
+
+function editUserMessage(m) {
+  if (sending.value) return
+  const idx = messages.value.findIndex((x) => x.id === m.id)
+  if (idx < 0) return
+  input.value = m.text || ''
+  persistActive({ messages: messages.value.slice(0, idx), pending: null })
+  nextTick(() => focusInput())
+}
+
+function isLastUser(m) {
+  const last = [...messages.value].reverse().find((x) => x.role === 'user')
+  return last?.id === m.id && !sending.value
+}
+
+function onChip(s) {
+  const link = /^Vincular (.+)$/.exec(s)
+  if (link) {
+    const app = apps.value.find((a) => a.label === link[1])
+    openAccount(app?.key || '')
+    return
+  }
+  if (s.includes('…')) {
+    input.value = s.replace('…', '')
+    nextTick(() => focusInput())
+    return
+  }
+  submit(s)
+}
+
+function onPickPhoto(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file || !file.type.startsWith('image/')) return
+  const reader = new FileReader()
+  reader.onload = () => {
+    pendingImage.value = { dataUrl: String(reader.result), name: file.name }
+    attachOpen.value = false
+  }
+  reader.readAsDataURL(file)
+}
+
+function clearPhoto() {
+  pendingImage.value = null
+}
+
+function toggleMsgMenu(id) {
+  msgMenuId.value = msgMenuId.value === id ? null : id
+  attachOpen.value = false
+}
+
+function toggleAttach() {
+  attachOpen.value = !attachOpen.value
+  msgMenuId.value = null
+}
+
+function applyBought(products) {
+  const list = (products || []).filter(Boolean)
+  if (!list.length) return
+  submit(list.length === 1 ? `He comprado ${list[0]}` : `He comprado ${list.join(', ')}`)
+}
+
+function onCardOption(opt, msg, action) {
+  const label = String(opt || '')
+  if (label === 'Reintentar') {
+    const idx = messages.value.findIndex((x) => x.id === msg.id)
+    const prev = idx > 0 ? messages.value[idx - 1] : null
+    if (prev?.role === 'user') {
+      retryFromMessage({
+        ...msg,
+        meta: { retryable: true, retryText: prev.text },
+      })
+      return
+    }
+    return
+  }
+  if (label === 'Vincular') {
+    accountFocus.value = action?.card?.appKey || ''
+    accountOpen.value = true
+    return
+  }
+  if (label.startsWith('Abrir ')) {
+    const url = action?.card?.openUrl
+    if (url) window.open(url, '_blank', 'noopener,noreferrer')
+    else {
+      accountFocus.value = action?.card?.appKey || ''
+      accountOpen.value = true
+    }
+    return
+  }
+  submit(label)
+}
+
+async function persistMemoryPatch(patch) {
+  try {
+    const data = await saveMemory(patch)
+    if (data?.memory) memory.value = data.memory
+  } catch {
+    /* ignore */
   }
 }
 
@@ -589,7 +977,6 @@ function patchMessage(id, fn) {
 
 function applyChatResult(garaId, result) {
   const opens = collectOpens(result)
-  tryOpenApps(opens)
   const conv = active.value
   if (!conv) return
   const messages = conv.messages.map((m) =>
@@ -691,29 +1078,36 @@ async function maybeLockTitle() {
 function onKeydown(e) {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault()
-    submit()
+    if (!sending.value) submit()
   }
 }
 
 function onMicClick() {
   if (speaking.value) {
     voice.stopSpeaking()
+    if (voiceMode.value) voice.resumeListening()
     return
   }
   toggleDictation()
 }
 
+function onVoiceStageClick() {
+  if (!speaking.value) return
+  voice.stopSpeaking()
+  liveTranscript.value = ''
+  if (voiceMode.value) voice.resumeListening()
+}
+
 function toggleDictation() {
   voiceError.value = ''
   if (!voiceCaps.stt) {
-    voiceError.value = 'Dictado no disponible en este navegador (prueba Chrome o Edge).'
+    voiceError.value = 'Dictado no disponible aquí. Prueba Chrome, Edge o Safari reciente.'
     return
   }
   if (listening.value) {
     voice.stopListening()
     return
   }
-  // Dictado puntual (no modo conversación continuo)
   if (!voiceMode.value) {
     voice.startListening({ conversation: false })
   } else {
@@ -724,7 +1118,7 @@ function toggleDictation() {
 function toggleVoiceMode() {
   voiceError.value = ''
   if (!voiceCaps.supported) {
-    voiceError.value = 'Conversación por voz no disponible aquí. Prueba Chrome/Edge o Safari reciente.'
+    voiceError.value = 'Conversación por voz no disponible aquí. Prueba Chrome, Edge o Safari reciente.'
     return
   }
   voiceMode.value = !voiceMode.value
@@ -801,9 +1195,16 @@ function formatTime(ts) {
       </div>
 
       <p class="side-label">Conversaciones</p>
+      <label class="conv-search">
+        <span class="sr-only">Buscar conversaciones</span>
+        <input v-model="convQuery" type="search" placeholder="Buscar…" />
+      </label>
+      <p v-if="convQuery.trim() && !visibleConversations.length" class="conv-empty">
+        Nada con «{{ convQuery.trim() }}»
+      </p>
       <ul class="conv-list">
         <li
-          v-for="c in conversations"
+          v-for="c in visibleConversations"
           :key="c.id"
           class="conv-row"
           :data-dragging="swipeDragId === c.id"
@@ -826,7 +1227,16 @@ function formatTime(ts) {
             @pointerup="onSwipeEnd($event, c.id)"
             @pointercancel="onSwipeEnd($event, c.id)"
           >
+            <input
+              v-if="renamingId === c.id"
+              v-model="renameDraft"
+              class="rename-input"
+              @keydown.enter.prevent="commitRename"
+              @keydown.esc.prevent="renamingId = null"
+              @blur="commitRename"
+            />
             <button
+              v-else
               type="button"
               class="conv-item"
               :data-active="c.id === activeId"
@@ -835,7 +1245,7 @@ function formatTime(ts) {
               <span class="conv-title">{{ c.title }}</span>
               <span class="conv-time">{{ formatTime(c.updatedAt) }}</span>
             </button>
-            <div v-if="!isCompact" class="conv-more-wrap">
+            <div class="conv-more-wrap">
               <button
                 type="button"
                 class="conv-more"
@@ -857,7 +1267,10 @@ function formatTime(ts) {
                   class="conv-menu"
                   role="menu"
                 >
-                  <button type="button" role="menuitem" @click.stop="deleteChat(c.id)">
+                  <button type="button" role="menuitem" @click.stop="startRename(c)">
+                    Renombrar
+                  </button>
+                  <button type="button" role="menuitem" class="danger" @click.stop="deleteChat(c.id)">
                     Eliminar
                   </button>
                 </div>
@@ -867,7 +1280,7 @@ function formatTime(ts) {
         </li>
       </ul>
 
-      <div class="side-apps">
+      <div v-if="!isCompact" class="side-apps">
         <button
           v-for="a in apps"
           :key="a.key"
@@ -910,22 +1323,19 @@ function formatTime(ts) {
           <button
             type="button"
             class="ghost-save"
-            :data-on="isDark"
-            :aria-pressed="isDark"
-            :title="isDark ? 'Modo claro' : 'Modo oscuro'"
-            @click="toggleTheme()"
+            :data-on="voiceMode"
+            :aria-pressed="voiceMode"
+            :disabled="!voiceCaps.supported"
+            :title="voiceMode ? 'Salir del modo voz' : 'Modo voz manos libres'"
+            :aria-label="voiceMode ? 'Salir del modo voz' : 'Modo voz manos libres'"
+            @click="toggleVoiceMode()"
           >
-            {{ isDark ? '☾' : '☀' }}
-          </button>
-          <button
-            type="button"
-            class="ghost-save"
-            :data-on="ttsEnabled"
-            :aria-pressed="ttsEnabled"
-            title="Gara habla las respuestas"
-            @click="toggleTts"
-          >
-            {{ ttsEnabled ? '🔊' : '🔇' }}
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M12 3a4 4 0 0 1 4 4v1.5a4 4 0 1 1-8 0V7a4 4 0 0 1 4-4zm7 8.5a1 1 0 1 0-2 0 5 5 0 0 1-10 0 1 1 0 1 0-2 0 7 7 0 0 0 6 6.93V21h2v-2.57A7 7 0 0 0 19 11.5z"
+              />
+            </svg>
           </button>
           <button
             type="button"
@@ -940,39 +1350,47 @@ function formatTime(ts) {
       </header>
 
       <section class="stage">
-        <div ref="threadEl" class="thread" role="log" aria-live="polite">
+        <div ref="threadEl" class="thread" role="log">
           <TransitionGroup name="msg">
+            <div
+              v-for="item in threadItems"
+              :key="item.id"
+              class="thread-block"
+              :data-kind="item.kind"
+            >
+            <p v-if="item.kind === 'day'" class="day-mark">{{ item.label }}</p>
             <article
-              v-for="m in messages"
-              :key="m.id"
+              v-else
               class="bubble"
-              :data-role="m.role"
-              :data-mid="m.id"
-              :class="{ arriving: launchingId === m.id }"
-              v-show="!(m.streaming && !m.text && !(m.meta?.actions || []).length)"
+              :data-role="item.msg.role"
+              :data-mid="item.msg.id"
+              :class="{ arriving: launchingId === item.msg.id }"
+              v-show="!(item.msg.streaming && !item.msg.text && !(item.msg.meta?.actions || []).length)"
             >
               <p
-                v-if="m.text"
+                v-if="item.msg.text"
                 class="bubble-text"
-                :data-stream="Boolean(m.streaming)"
-              >{{ m.text }}</p>
-              <p v-else-if="m.streaming" class="bubble-text is-streaming">…</p>
-              <div v-if="m.meta?.actions?.length" class="cards">
+                :data-stream="Boolean(item.msg.streaming)"
+              >{{ item.msg.text }}</p>
+              <p v-else-if="item.msg.streaming" class="bubble-text is-streaming">…</p>
+              <time v-if="item.msg.at && !item.msg.streaming" class="msg-time">{{ formatMsgClock(item.msg.at) }}</time>
+              <div v-if="item.msg.meta?.actions?.length" class="cards">
                 <ActionCard
-                  v-for="(action, ai) in m.meta.actions"
-                  :key="`${m.id}-${ai}`"
+                  v-for="(action, ai) in item.msg.meta.actions"
+                  :key="`${item.msg.id}-${ai}`"
                   :style="{ '--in-delay': `${ai * 70}ms` }"
                   :card="action.card"
                   :undo="action.undo"
                   :undone="Boolean(action.undone)"
-                  :undoing="undoingKey === `${m.id}:${ai}`"
-                  @undo="undoFromCard(m.id, ai)"
-                  @option="submit($event)"
+                  :undoing="undoingKey === `${item.msg.id}:${ai}`"
+                  @undo="undoFromCard(item.msg.id, ai)"
+                  @option="onCardOption($event, item.msg, action)"
                   @confirm="submit($event)"
+                  @apply-checks="applyBought"
                 />
               </div>
               <Transition name="pop">
-                <div v-if="isPendingHost(m)" class="thread-confirm">
+                <div v-if="isPendingHost(item.msg)" class="thread-confirm">
                   <p>{{ confirmLabel() }}</p>
                   <div class="confirm-actions">
                     <button type="button" class="btn primary" :disabled="sending" @click="submit('sí')">
@@ -985,54 +1403,81 @@ function formatTime(ts) {
                 </div>
               </Transition>
               <a
-                v-if="m.meta?.opens?.[0] && !(m.meta?.actions || []).some((a) => a.card?.openUrl)"
+                v-if="item.msg.meta?.opens?.[0] && !(item.msg.meta?.actions || []).some((a) => a.card?.openUrl)"
                 class="open-app"
-                :href="m.meta.opens[0].url"
+                :href="item.msg.meta.opens[0].url"
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Abrir {{ m.meta.opens[0].label }}
+                Abrir {{ item.msg.meta.opens[0].label }}
               </a>
-              <button
-                type="button"
-                class="copy-btn"
-                :data-copied="copiedId === m.id"
-                :aria-label="copiedId === m.id ? 'Copiado' : 'Copiar mensaje'"
-                title="Copiar"
-                @mousedown.prevent
-                @click="copyMessage(m)"
-              >
-                <svg v-if="copiedId !== m.id" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <path
-                    fill="currentColor"
-                    d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"
-                  />
-                </svg>
-                <svg v-else viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <path
-                    fill="currentColor"
-                    d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z"
-                  />
-                </svg>
-              </button>
+              <div class="msg-more">
+                <button
+                  type="button"
+                  class="msg-more-btn"
+                  :data-open="msgMenuId === item.msg.id"
+                  :aria-label="copiedId === item.msg.id ? 'Copiado' : 'Opciones del mensaje'"
+                  title="Opciones"
+                  @mousedown.prevent
+                  @click="toggleMsgMenu(item.msg.id)"
+                >
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                    <circle cx="5" cy="12" r="1.7" fill="currentColor" />
+                    <circle cx="12" cy="12" r="1.7" fill="currentColor" />
+                    <circle cx="19" cy="12" r="1.7" fill="currentColor" />
+                  </svg>
+                </button>
+                <Transition name="pop">
+                  <div v-if="msgMenuId === item.msg.id" class="msg-menu" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      @click="copyMessage(item.msg); msgMenuId = null"
+                    >
+                      {{ copiedId === item.msg.id ? 'Copiado' : 'Copiar' }}
+                    </button>
+                    <button
+                      v-if="isLastUser(item.msg)"
+                      type="button"
+                      role="menuitem"
+                      @click="editUserMessage(item.msg); msgMenuId = null"
+                    >
+                      Editar
+                    </button>
+                    <button
+                      v-if="item.msg.meta?.retryable"
+                      type="button"
+                      role="menuitem"
+                      @click="retryFromMessage(item.msg); msgMenuId = null"
+                    >
+                      Reintentar
+                    </button>
+                  </div>
+                </Transition>
+              </div>
             </article>
+            </div>
           </TransitionGroup>
 
           <Transition name="fade">
-            <div v-if="sending && streamPhase !== 'writing'" class="typing" aria-hidden="true">
-              <span /><span /><span />
+            <div v-if="sending && streamPhase !== 'writing'" class="typing-wrap" aria-live="polite">
+              <div class="typing" aria-hidden="true">
+                <span /><span /><span />
+              </div>
+              <p class="phase-copy">{{ phaseCopy }}</p>
+              <button type="button" class="stop-link" @click="stopChat">Parar</button>
             </div>
           </Transition>
 
           <Transition name="fade">
-            <div v-if="messages.length <= 2 && !voiceMode" class="suggestions">
+            <div v-if="messages.length <= 2 && !voiceMode && suggestions.length" class="suggestions">
               <button
                 v-for="s in suggestions"
                 :key="s"
                 type="button"
                 class="chip"
                 :disabled="sending"
-                @click="submit(s)"
+                @click="onChip(s)"
               >
                 {{ s }}
               </button>
@@ -1042,19 +1487,66 @@ function formatTime(ts) {
 
         <div class="composer-dock">
           <Transition name="fade">
-            <div v-if="voiceMode" class="voice-stage" :data-listening="listening" :data-speaking="speaking">
+            <div
+              v-if="voiceMode"
+              class="voice-stage"
+              :data-listening="listening"
+              :data-speaking="speaking"
+              :data-turn="voiceTurn"
+              role="button"
+              tabindex="0"
+              @click="onVoiceStageClick"
+              @keydown.enter.prevent="onVoiceStageClick"
+            >
               <div class="voice-bars" aria-hidden="true">
                 <i /><i /><i /><i /><i />
               </div>
               <p class="voice-copy">
-                {{ speaking ? 'Gara habla… tócala para callar' : listening ? 'Te escucho' : 'Modo voz' }}
+                {{
+                  voiceTurn === 'speaking'
+                    ? 'Habla para cortarla, o tócala'
+                    : voiceTurn === 'thinking'
+                      ? 'Entendiendo…'
+                      : voiceTurn === 'listening'
+                        ? 'Te escucho · espera un segundo al terminar'
+                        : 'Modo voz'
+                }}
               </p>
               <p v-if="liveTranscript" class="live-transcript">{{ liveTranscript }}</p>
-              <button type="button" class="voice-exit" @click="toggleVoiceMode">Salir de voz</button>
+              <div class="voice-actions">
+                <button
+                  v-if="voiceTurn === 'listening'"
+                  type="button"
+                  class="voice-ready"
+                  @click.stop="voice.commitNow()"
+                >
+                  Listo
+                </button>
+                <button type="button" class="voice-exit" @click.stop="toggleVoiceMode">Salir de voz</button>
+              </div>
             </div>
           </Transition>
 
           <p v-if="voiceError" class="voice-error">{{ voiceError }}</p>
+          <div v-if="pendingImage" class="photo-preview">
+            <img :src="pendingImage.dataUrl" alt="Foto para iGym" />
+            <div class="photo-meta">
+              <p>Foto para iGym</p>
+              <button type="button" class="photo-clear" @click="clearPhoto">Quitar</button>
+            </div>
+          </div>
+          <div v-if="!voiceMode && messages.length > 2 && dockChips.length" class="dock-chips">
+            <button
+              v-for="s in dockChips"
+              :key="s"
+              type="button"
+              class="chip"
+              :disabled="sending"
+              @click="onChip(s)"
+            >
+              {{ s }}
+            </button>
+          </div>
 
           <form class="composer" :data-speaking="speaking" @submit.prevent="submit()">
             <label class="sr-only" for="gara-input">Mensaje</label>
@@ -1063,29 +1555,82 @@ function formatTime(ts) {
               ref="inputEl"
               v-model="input"
               rows="1"
-              :placeholder="listening ? 'Te escucho…' : voiceMode ? 'Habla o escribe…' : 'Escríbeme o dicta…'"
-              :disabled="sending"
+              :placeholder="listening ? 'Te escucho…' : voiceMode ? 'Habla o escribe…' : pendingImage ? 'Añade un detalle o envía la foto…' : 'Escríbeme o dicta…'"
               @keydown="onKeydown"
               @blur="onInputBlur"
+              @input="resizeInput"
             />
             <div class="composer-actions">
-              <button
-                type="button"
-                class="action-btn voice-mode"
-                :data-on="voiceMode"
-                :disabled="!voiceCaps.supported || sending"
-                :aria-label="voiceMode ? 'Salir del modo voz' : 'Modo voz manos libres'"
-                title="Modo voz"
-                @mousedown.prevent
-                @click="toggleVoiceMode(); focusInput()"
-              >
-                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                  <path
-                    fill="currentColor"
-                    d="M12 3a4 4 0 0 1 4 4v1.5a4 4 0 1 1-8 0V7a4 4 0 0 1 4-4zm7 8.5a1 1 0 1 0-2 0 5 5 0 0 1-10 0 1 1 0 1 0-2 0 7 7 0 0 0 6 6.93V21h2v-2.57A7 7 0 0 0 19 11.5z"
-                  />
-                </svg>
-              </button>
+              <input
+                ref="photoInputEl"
+                class="sr-only"
+                type="file"
+                accept="image/*"
+                @change="onPickPhoto"
+              />
+              <input
+                ref="cameraInputEl"
+                class="sr-only"
+                type="file"
+                accept="image/*"
+                capture="environment"
+                @change="onPickPhoto"
+              />
+              <div class="attach-wrap">
+                <Transition name="fan">
+                  <div v-if="attachOpen" class="attach-fan" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      class="action-btn attach-opt"
+                      style="--i: 1"
+                      aria-label="Cámara"
+                      title="Cámara"
+                      @mousedown.prevent
+                      @click="cameraInputEl?.click(); attachOpen = false"
+                    >
+                      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                        <path
+                          fill="currentColor"
+                          d="M9 3 7.17 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9zm3 15a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-2a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"
+                        />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      class="action-btn attach-opt gallery"
+                      style="--i: 0"
+                      aria-label="Galería"
+                      title="Galería"
+                      @mousedown.prevent
+                      @click="photoInputEl?.click(); attachOpen = false"
+                    >
+                      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                        <path
+                          fill="currentColor"
+                          d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm1 16 4.2-5.4 2.6 3.2 3.5-4.6L19 19H6zm2.5-9.5A1.75 1.75 0 1 0 8.5 6a1.75 1.75 0 0 0 0 3.5z"
+                        />
+                      </svg>
+                    </button>
+                  </div>
+                </Transition>
+                <button
+                  type="button"
+                  class="action-btn attach"
+                  :disabled="sending"
+                  aria-label="Añadir foto de comida"
+                  title="Foto de comida"
+                  :data-on="attachOpen"
+                  :aria-expanded="attachOpen"
+                  @mousedown.prevent
+                  @click="toggleAttach"
+                >
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path fill="currentColor" d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2z" />
+                  </svg>
+                </button>
+              </div>
               <button
                 type="button"
                 class="action-btn mic"
@@ -1120,7 +1665,16 @@ function formatTime(ts) {
         </div>
       </section>
     </div>
-    <AccountPanel :open="accountOpen" :focus-app="accountFocus" @close="accountOpen = false" />
+    <AccountPanel
+      :open="accountOpen"
+      :focus-app="accountFocus"
+      :status="status"
+      :tts-enabled="ttsEnabled"
+      :memory="memory"
+      @close="accountOpen = false"
+      @toggle-tts="toggleTts"
+      @save-memory="persistMemoryPatch"
+    />
   </div>
 </template>
 
@@ -1128,9 +1682,9 @@ function formatTime(ts) {
 .app {
   --pad: clamp(0.75rem, 2.2vw, 1.35rem);
   position: relative;
-  height: 100dvh;
-  max-height: 100dvh;
-  min-height: 100dvh;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr);
   overflow: hidden;
@@ -1161,14 +1715,14 @@ function formatTime(ts) {
   height: 48vmax;
   left: -18%;
   top: -10%;
-  background: rgba(107, 176, 214, 0.32);
+  background: color-mix(in srgb, var(--sea) 32%, transparent);
 }
 .wash-b {
   width: 36vmax;
   height: 36vmax;
   right: -12%;
   top: 18%;
-  background: rgba(150, 200, 230, 0.36);
+  background: color-mix(in srgb, var(--sea) 28%, transparent);
   animation-delay: -7s;
 }
 .wash-c {
@@ -1176,7 +1730,7 @@ function formatTime(ts) {
   height: 28vmax;
   left: 35%;
   bottom: -12%;
-  background: rgba(190, 220, 240, 0.45);
+  background: color-mix(in srgb, var(--sea-soft) 55%, transparent);
   animation-delay: -3s;
 }
 
@@ -1282,6 +1836,10 @@ function formatTime(ts) {
   background: var(--sea-soft);
   opacity: 1;
 }
+.ghost-save:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
 .account-btn {
   font-weight: 700;
   font-size: 0.85rem;
@@ -1329,6 +1887,37 @@ function formatTime(ts) {
   text-transform: uppercase;
   color: var(--mist);
 }
+.conv-search input {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 0.75rem;
+  padding: 0.5rem 0.7rem;
+  font-size: 0.85rem;
+}
+.conv-search input:focus {
+  outline: none;
+  border-color: var(--sea);
+}
+.conv-empty {
+  margin: 0.15rem 0 0;
+  font-size: 0.82rem;
+  color: var(--mist);
+}
+.rename-input {
+  width: 100%;
+  min-width: 0;
+  align-self: center;
+  margin: 0.35rem 0.4rem;
+  border: 1px solid var(--sea);
+  border-radius: 0.5rem;
+  padding: 0.35rem 0.45rem;
+  font: inherit;
+  font-size: 0.9rem;
+  background: var(--surface);
+  color: var(--ink);
+}
 
 .conv-list {
   list-style: none;
@@ -1350,22 +1939,27 @@ function formatTime(ts) {
 
 .conv-row {
   position: relative;
-  overflow: hidden;
   border-radius: 0.95rem;
+}
+.conv-row:has(.conv-swipe-del) {
+  overflow: hidden;
 }
 
 .conv-swipe-del {
   position: absolute;
-  inset: 0 0 0 auto;
-  width: 92px;
+  inset: 0;
   border: 0;
-  border-radius: 0 0.95rem 0.95rem 0;
+  border-radius: 0.95rem;
   background: #c4554a;
   color: #fff;
   font-weight: 700;
   font-size: 0.78rem;
   cursor: pointer;
   z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 0.75rem;
 }
 
 .conv-front {
@@ -1376,8 +1970,14 @@ function formatTime(ts) {
   align-items: stretch;
   background: color-mix(in srgb, var(--surface) 88%, var(--foam));
   border-radius: 0.95rem;
-  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.2s ease;
   touch-action: pan-y;
+}
+.conv-row[data-revealed='true'] .conv-front,
+.conv-row[data-dragging='true'] .conv-front,
+.conv-row[data-revealed='true'] .conv-item,
+.conv-row[data-dragging='true'] .conv-item {
+  border-radius: 0.95rem 0 0 0.95rem;
 }
 .conv-row[data-dragging='true'] .conv-front {
   transition: none;
@@ -1464,7 +2064,7 @@ function formatTime(ts) {
   text-align: left;
   border: 0;
   background: none;
-  color: #c4554a;
+  color: var(--ink);
   font-weight: 700;
   font-size: 0.86rem;
   padding: 0.55rem 0.7rem;
@@ -1472,7 +2072,13 @@ function formatTime(ts) {
   cursor: pointer;
   transition: background 0.18s ease;
 }
+.conv-menu button.danger {
+  color: #c4554a;
+}
 .conv-menu button:active {
+  background: var(--sea-soft);
+}
+.conv-menu button.danger:active {
   background: color-mix(in srgb, #c4554a 12%, transparent);
 }
 
@@ -1488,7 +2094,7 @@ function formatTime(ts) {
   border-radius: 999px;
   border: 1px solid var(--line);
   color: var(--ink-soft);
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--surface);
   cursor: pointer;
   touch-action: manipulation;
   transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
@@ -1523,7 +2129,7 @@ function formatTime(ts) {
   padding:
     calc(var(--pad) + env(safe-area-inset-top, 0px))
     var(--pad)
-    0;
+    calc(1.15rem + env(safe-area-inset-bottom, 0px));
 }
 
 .brand-block {
@@ -1536,7 +2142,7 @@ function formatTime(ts) {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: clamp(2.1rem, 7vw, 3.6rem);
+  font-size: clamp(1.45rem, 3vw, 1.85rem);
   line-height: 1;
   letter-spacing: -0.03em;
   color: var(--sea-deep);
@@ -1556,7 +2162,7 @@ function formatTime(ts) {
   gap: 0;
   flex: 1 1 auto;
   min-height: 0;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .thread {
@@ -1567,11 +2173,25 @@ function formatTime(ts) {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-  padding: 0.15rem 0.05rem 0.75rem;
+  padding: 1.05rem 0.05rem 1.25rem;
   scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   -ms-overflow-style: none;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 1.2rem,
+    #000 calc(100% - 1.45rem),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 1.2rem,
+    #000 calc(100% - 1.45rem),
+    transparent 100%
+  );
 }
 .thread::-webkit-scrollbar {
   display: none;
@@ -1584,7 +2204,8 @@ function formatTime(ts) {
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
-  padding: 0.45rem 0 max(0.4rem, env(safe-area-inset-bottom, 0px));
+  padding: 0.55rem 0 0.35rem;
+  overflow: visible;
   background: transparent;
   z-index: 3;
 }
@@ -1609,8 +2230,8 @@ function formatTime(ts) {
   margin: 0;
   white-space: pre-wrap;
   line-height: 1.55;
-  padding: 0.85rem 2.35rem 0.85rem 1rem;
-  border-radius: 1.15rem;
+  padding: 0.85rem 2.15rem 0.85rem 1rem;
+  border-radius: 1.35rem;
   font-size: 0.98rem;
 }
 
@@ -1642,51 +2263,82 @@ function formatTime(ts) {
   gap: 0.15rem;
 }
 .bubble[data-role='system'] .bubble-text {
-  background: #fff6ef;
-  border: 1px solid rgba(196, 140, 100, 0.35);
-  color: #8a5a3a;
+  background: color-mix(in srgb, #c4554a 14%, var(--surface));
+  border: 1px solid color-mix(in srgb, #c4554a 32%, var(--line));
+  color: color-mix(in srgb, #c4554a 55%, var(--ink));
   font-size: 0.92rem;
 }
 
-.copy-btn {
+.thread-block {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.35rem;
+}
+.thread-block[data-kind='msg'] .bubble {
+  width: 100%;
+}
+.day-mark {
+  margin: 0.35rem 0 0.1rem;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mist);
+}
+.msg-time {
+  font-size: 0.68rem;
+  color: var(--mist);
+  padding: 0 0.15rem;
+}
+.bubble[data-role='user'] .msg-time {
+  align-self: flex-end;
+}
+
+.msg-more {
   position: absolute;
-  top: 0.4rem;
-  right: 0.4rem;
+  top: 0.3rem;
+  right: 0.3rem;
+}
+.msg-more-btn {
   width: 1.7rem;
   height: 1.7rem;
   border: 0;
-  border-radius: 0.45rem;
+  border-radius: 999px;
   display: grid;
   place-items: center;
   cursor: pointer;
-  background: transparent;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
   color: var(--mist);
-  opacity: 0;
-  transition: opacity 0.15s, background 0.15s, color 0.15s, transform 0.18s ease;
 }
-.bubble:hover .copy-btn,
-.copy-btn:focus-visible,
-.copy-btn[data-copied='true'],
-.copy-btn:active {
-  opacity: 1;
+.bubble[data-role='user'] .msg-more-btn {
+  background: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.85);
 }
-.bubble[data-role='user'] .copy-btn {
-  color: rgba(255, 255, 255, 0.75);
+.msg-menu {
+  position: absolute;
+  top: calc(100% + 0.15rem);
+  right: 0;
+  z-index: 8;
+  min-width: 8.4rem;
+  padding: 0.28rem;
+  border-radius: 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
 }
-.copy-btn:hover {
-  background: rgba(47, 63, 69, 0.06);
+.msg-menu button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: none;
   color: var(--ink);
-}
-.bubble[data-role='user'] .copy-btn:hover {
-  background: rgba(255, 255, 255, 0.18);
-  color: #fff;
-}
-.copy-btn:active {
-  transform: scale(0.9);
-  opacity: 1;
-}
-.copy-btn[data-copied='true'] {
-  color: var(--sea-deep);
+  font-weight: 700;
+  font-size: 0.82rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
 }
 
 .open-app {
@@ -1712,6 +2364,27 @@ function formatTime(ts) {
   background: var(--sea-soft);
 }
 
+.typing-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.2rem 0.15rem;
+}
+.stop-link {
+  border: 0;
+  background: none;
+  color: #c4554a;
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+  padding: 0.15rem 0.2rem;
+}
+.phase-copy {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
 .typing {
   display: flex;
   gap: 0.35rem;
@@ -1737,6 +2410,12 @@ function formatTime(ts) {
   justify-content: center;
   gap: 0.45rem;
   padding-top: 0.35rem;
+}
+.dock-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0 0.15rem 0.15rem;
 }
 .chip {
   border: 1px solid var(--line);
@@ -1813,6 +2492,7 @@ function formatTime(ts) {
   border-radius: 1.1rem;
   background: color-mix(in srgb, var(--sea-soft) 75%, var(--surface));
   border: 1px solid var(--line);
+  cursor: pointer;
 }
 .voice-bars {
   display: flex;
@@ -1825,6 +2505,7 @@ function formatTime(ts) {
   border-radius: 99px;
   background: var(--sea-deep);
   animation: voice-eq 0.9s ease-in-out infinite;
+  animation-play-state: paused;
 }
 .voice-bars i:nth-child(2) { animation-delay: 0.1s; height: 60%; }
 .voice-bars i:nth-child(3) { animation-delay: 0.2s; height: 100%; }
@@ -1834,6 +2515,25 @@ function formatTime(ts) {
 .voice-stage[data-listening='true'] .voice-bars i,
 .voice-stage[data-speaking='true'] .voice-bars i {
   animation-play-state: running;
+}
+.voice-stage[data-turn='thinking'] .voice-bars i {
+  animation-play-state: paused;
+  opacity: 0.45;
+}
+.voice-actions {
+  display: flex;
+  gap: 0.85rem;
+  align-items: center;
+}
+.voice-ready {
+  border: 0;
+  background: var(--sea-deep);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.78rem;
+  cursor: pointer;
+  padding: 0.28rem 0.7rem;
+  border-radius: 99px;
 }
 .voice-copy {
   margin: 0;
@@ -1863,27 +2563,59 @@ function formatTime(ts) {
 
 .voice-error {
   margin: 0 0 0.35rem;
-  color: #8a5a3a;
+  color: color-mix(in srgb, #c4554a 70%, var(--ink));
   font-size: 0.82rem;
   text-align: center;
+}
+.photo-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0 0.15rem 0.4rem;
+}
+.photo-preview img {
+  width: 5.2rem;
+  height: 5.2rem;
+  object-fit: cover;
+  border-radius: 0.85rem;
+  border: 1px solid var(--line);
+}
+.photo-meta p {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.photo-clear {
+  border: 0;
+  background: none;
+  color: var(--mist);
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.2rem 0;
 }
 
 /* Composer: textarea + actions en una sola fila; mic y enviar en línea */
 .composer {
   display: flex;
   flex-direction: row;
-  align-items: center;
+  align-items: flex-end;
   gap: 0.55rem;
+  margin: 0 1px;
   padding: 0.45rem 0.5rem 0.45rem 0.85rem;
   border-radius: 1.35rem;
   border: 1px solid var(--line);
   background: var(--surface);
-  box-shadow: var(--shadow);
-  transition: border-color 0.2s, box-shadow 0.2s;
+  box-shadow:
+    0 2px 4px color-mix(in srgb, var(--sea-deep) 6%, transparent),
+    0 8px 20px color-mix(in srgb, var(--sea-deep) 12%, transparent);
+  transition: border-color 0.35s ease, box-shadow 0.35s ease;
 }
 .composer:focus-within {
-  border-color: rgba(107, 176, 214, 0.55);
-  box-shadow: var(--shadow), 0 0 0 3px rgba(107, 176, 214, 0.14);
+  border-color: var(--sea);
+  box-shadow:
+    0 3px 8px color-mix(in srgb, var(--sea) 12%, transparent),
+    0 8px 22px color-mix(in srgb, var(--sea) 16%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--sea) 14%, transparent);
 }
 .composer textarea {
   flex: 1 1 auto;
@@ -1895,8 +2627,17 @@ function formatTime(ts) {
   color: var(--ink);
   padding: 0.55rem 0.15rem;
   line-height: 1.4;
-  max-height: 7.5rem;
+  min-height: 2.5rem;
+  height: 2.5rem;
+  overflow: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   font-size: 1rem;
+}
+.composer textarea::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 .composer textarea::placeholder {
   color: rgba(122, 145, 152, 0.85);
@@ -1933,16 +2674,96 @@ function formatTime(ts) {
   cursor: not-allowed;
 }
 
+.action-btn.attach {
+  color: var(--sea-deep);
+  background: color-mix(in srgb, var(--sea-soft) 70%, var(--surface));
+}
+.action-btn.attach svg {
+  transition: transform 0.45s cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+.action-btn.attach[data-on='true'] {
+  background: var(--sea-deep);
+  color: #fff;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--sea-deep) 35%, transparent);
+}
+.action-btn.attach[data-on='true'] svg {
+  transform: rotate(45deg);
+}
+.attach-wrap {
+  position: relative;
+  z-index: 4;
+}
+.attach-fan {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.45rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  z-index: 9;
+  transform: translateX(-50%);
+}
+.action-btn.attach-opt {
+  color: #fff;
+  background: var(--sea-deep);
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--sea-deep) 32%, transparent);
+}
+.action-btn.attach-opt.gallery {
+  background: var(--sea);
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--sea) 32%, transparent);
+}
+
+.fan-enter-active,
+.fan-leave-active {
+  pointer-events: none;
+  animation: fan-hold 0.56s linear;
+}
+@keyframes fan-hold {
+  0%,
+  100% {
+    opacity: 1;
+  }
+}
+.fan-enter-active .attach-opt,
+.fan-leave-active .attach-opt {
+  animation-duration: 0.48s;
+  animation-timing-function: cubic-bezier(0.22, 1.28, 0.36, 1);
+  animation-fill-mode: both;
+}
+.fan-enter-active .attach-opt {
+  animation-name: fan-in;
+  animation-delay: calc(var(--i, 0) * 75ms);
+}
+.fan-leave-active .attach-opt {
+  animation-name: fan-out;
+  animation-delay: calc((1 - var(--i, 0)) * 55ms);
+}
+@keyframes fan-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.32);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes fan-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(12px) scale(0.32);
+  }
+}
+
 .action-btn.mic {
   color: #fff;
   background: var(--sea);
   box-shadow: 0 6px 16px rgba(107, 176, 214, 0.3);
 }
-.action-btn.voice-mode {
-  color: var(--sea-deep);
-  background: color-mix(in srgb, var(--sea-soft) 70%, var(--surface));
-}
-.action-btn.voice-mode[data-on='true'],
 .action-btn.mic[data-on='true'] {
   background: #5a9ec8;
   color: #fff;
@@ -1953,7 +2774,7 @@ function formatTime(ts) {
   background: var(--sea-deep);
 }
 .action-btn.send:disabled {
-  background: #b5c9d6;
+  background: color-mix(in srgb, var(--mist) 45%, var(--surface));
   opacity: 1;
   color: #fff;
 }
@@ -2004,7 +2825,7 @@ function formatTime(ts) {
 .bubble.arriving {
   opacity: 0;
 }
-.bubble-fly .copy-btn,
+.bubble-fly .msg-more,
 .bubble-fly .open-app {
   display: none;
 }
@@ -2108,6 +2929,23 @@ function formatTime(ts) {
     filter: brightness(1.1);
   }
 }
+@keyframes composer-border {
+  0%,
+  100% {
+    border-color: color-mix(in srgb, var(--sea) 72%, var(--line));
+    box-shadow:
+      0 3px 8px color-mix(in srgb, var(--sea) 12%, transparent),
+      0 8px 22px color-mix(in srgb, var(--sea) 16%, transparent),
+      0 0 0 3px color-mix(in srgb, var(--sea) 14%, transparent);
+  }
+  50% {
+    border-color: var(--sea);
+    box-shadow:
+      0 4px 10px color-mix(in srgb, var(--sea) 16%, transparent),
+      0 10px 24px color-mix(in srgb, var(--sea) 20%, transparent),
+      0 0 0 5px color-mix(in srgb, var(--sea) 22%, transparent);
+  }
+}
 @keyframes bounce {
   0%,
   80%,
@@ -2163,7 +3001,7 @@ function formatTime(ts) {
   }
 
   .wordmark {
-    font-size: clamp(1.55rem, 4.5vw, 2.2rem);
+    font-size: 1.5rem;
   }
 
   .tagline {
@@ -2217,6 +3055,9 @@ function formatTime(ts) {
     color: var(--ink);
   }
   .conv-menu button:hover {
+    background: var(--sea-soft);
+  }
+  .conv-menu button.danger:hover {
     background: color-mix(in srgb, #c4554a 12%, transparent);
   }
   .app-pill:hover {
@@ -2244,9 +3085,12 @@ function formatTime(ts) {
   .voice-exit:hover {
     color: var(--ink);
   }
-  .copy-btn:hover {
-    background: rgba(47, 63, 69, 0.06);
-    color: var(--ink);
+  .msg-more-btn:hover,
+  .msg-menu button:hover {
+    background: var(--sea-soft);
+  }
+  .action-btn.attach-opt:hover:not(:disabled) {
+    transform: scale(1.08);
   }
 }
 
@@ -2277,7 +3121,7 @@ function formatTime(ts) {
   }
 
   .wordmark {
-    font-size: 1.35rem;
+    font-size: 1.4rem;
   }
 
   .brand-block {
@@ -2318,24 +3162,20 @@ function formatTime(ts) {
 
   .bubble-text {
     font-size: 0.95rem;
-    padding: 0.75rem 2.1rem 0.75rem 0.9rem;
+    padding: 0.75rem 2rem 0.75rem 0.9rem;
   }
 
   .composer {
     border-radius: 1.15rem;
     padding: 0.4rem 0.4rem 0.4rem 0.75rem;
     gap: 0.4rem;
-    align-items: center;
+    align-items: flex-end;
   }
 
   .action-btn {
     width: 2.55rem;
     height: 2.55rem;
     flex-basis: 2.55rem;
-  }
-
-  .copy-btn {
-    opacity: 0.65;
   }
 }
 
@@ -2373,8 +3213,18 @@ function formatTime(ts) {
   .thread-confirm,
   .bubble-text[data-stream='true']::after,
   .voice-bars i,
-  .action-btn.send.is-launching {
+  .action-btn.send.is-launching,
+  .composer:focus-within {
     animation: none;
+  }
+  .composer textarea {
+    transition: none !important;
+  }
+  .composer:focus-within {
+    box-shadow:
+      0 4px 10px color-mix(in srgb, var(--sea) 14%, transparent),
+      0 8px 22px color-mix(in srgb, var(--sea) 16%, transparent),
+      0 0 0 3px color-mix(in srgb, var(--sea) 18%, transparent);
   }
   .conv-front {
     transition: none;
@@ -2388,6 +3238,13 @@ function formatTime(ts) {
   .fade-enter-active,
   .fade-leave-active {
     transition: opacity 0.15s ease;
+  }
+  .fan-enter-active .attach-opt,
+  .fan-leave-active .attach-opt {
+    animation: none;
+  }
+  .action-btn.attach svg {
+    transition: none;
   }
   .onboard-enter-from :deep(.sheet),
   .onboard-leave-to :deep(.sheet),

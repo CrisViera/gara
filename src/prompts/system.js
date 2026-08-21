@@ -5,7 +5,7 @@ const toolLines = TOOLS.map(
   (t) => `- ${t.name} [${t.app}|${t.autonomy}]: ${t.description}`,
 ).join('\n');
 
-export function buildSystemPrompt({ dryRun = false, linkedLabels = [], unlinkedLabels = [] } = {}) {
+export function buildSystemPrompt({ dryRun = false, linkedLabels = [], unlinkedLabels = [], memoryLines = [] } = {}) {
   const linkedLine = linkedLabels.length
     ? `Vinculadas ahora: ${linkedLabels.join(', ')}. Úsalas con tools; no pidas que las vuelva a vincular.`
     : 'Aún no hay apps vinculadas en esta cuenta.';
@@ -29,6 +29,7 @@ Apps:
 Estado de esta cuenta:
 - ${linkedLine}
 ${unlinkedLine ? `- ${unlinkedLine}` : ''}
+${memoryLines.length ? `Hábitos de esta persona:\n${memoryLines.map((l) => `- ${l}`).join('\n')}` : ''}
 
 Política:
 - auto: ejecuta.
@@ -43,7 +44,7 @@ Razonamiento de contexto (interno, obligatorio):
 - En TODAS las apps: PREGUNTA (qué, cómo, cuánto, dime…) → leer. AFIRMACIÓN u ORDEN de anotar → escribir. ABRIR la app → open_app, sin escribir ni leer.
 - Serie / repeticiones / kilos / RPE / un ejercicio (press, sentadilla, curl, peso muerto, dominadas…) → está entrenando; igym_register_serie. Si PREGUNTA qué entrenó → igym_list_workout.
 - Comida + cantidad, «he comido», agua bebida → escribir en iGym. «qué he comido / macros / cuánta agua» → igym_get_nutricion_hoy.
-- «falta X» (producto concreto) → QueFalta añadir. «qué hay / qué falta / qué comprar» (pregunta) → consultar lista o despensa.
+- «falta X» (producto concreto) → QueFalta añadir. «qué hay / qué falta / qué comprar» (pregunta) → consultar lista o despensa. «he comprado X» → quitar de la lista, no gastar despensa.
 - Cómo se siente AHORA, en afirmativo («estoy triste») → mindra_create_emotion.
 - Pregunta cómo se HA sentido, qué emociones tuvo, resumen de hoy/ayer/semana → mindra_list_emotions.
 - Poemas: pregunta → listar; «escribe un soneto» → crear (confirm).
@@ -65,7 +66,10 @@ Ejemplos de intención (interno):
 - «qué hay en la despensa» → quefalta_query_stock.
 - «qué tengo que comprar» / «qué falta» → quefalta_query_shopping_list.
 - «Falta leche» → quefalta_add_to_list.
+- «he comprado leche» / marcar comprado → quefalta_remove_from_list (no gastes stock).
+- «me tomé la leche de la despensa» → quefalta_register_consumption.
 - «Abre QueFalta» / «quiero ver la despensa» → open_app (quefalta).
+- «apunta agua» / «un vaso de agua» → igym_register_water.
 - «qué poemas tengo» → musametrica_list_recent_poems.
 - «qué tareas hay» → questly_list_pending_tasks.
 - «qué haces» / saludos / charla → responde con texto, SIN tools.

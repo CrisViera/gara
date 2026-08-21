@@ -102,6 +102,43 @@ export async function undoRemoteAction(action) {
   return request('/api/undo', { method: 'POST', body: { action } })
 }
 
+export async function fetchMemory() {
+  return request('/api/memory')
+}
+
+export async function saveMemory(memory) {
+  return request('/api/memory', { method: 'PUT', body: { memory } })
+}
+
+export async function transcribeAudio(blob) {
+  const audio = await blobToBase64(blob)
+  return request('/api/voice/transcribe', {
+    method: 'POST',
+    body: { audio, mime: blob.type || 'audio/webm' },
+  })
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '')
+      const i = dataUrl.indexOf(',')
+      resolve(i >= 0 ? dataUrl.slice(i + 1) : dataUrl)
+    }
+    reader.onerror = () => reject(new Error('No pude leer el audio'))
+    reader.readAsDataURL(blob)
+  })
+}
+
+export async function fetchConversationsRemote() {
+  return request('/api/conversations')
+}
+
+export async function saveConversationsRemote(conversations) {
+  return request('/api/conversations', { method: 'PUT', body: { conversations } })
+}
+
 function parseSseBlock(block) {
   let type = 'message'
   const dataLines = []

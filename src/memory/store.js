@@ -1,0 +1,223 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { config } from '../config.js';
+
+function fileFor(userId) {
+  return join(dirname(config.identityFile), 'memory', `${userId}.json`);
+}
+
+function blank() {
+  return {
+    usualProducts: [],
+    usualExercises: [],
+    lastSerie: null,
+    typicalBreakfast: '',
+    routineName: '',
+    skipGymDays: [],
+    tone: 'tu',
+    notes: '',
+    updatedAt: Date.now(),
+  };
+}
+
+function load(userId) {
+  if (!userId) return blank();
+  try {
+    const raw = readFileSync(fileFor(userId), 'utf8');
+    const parsed = JSON.parse(raw);
+    return sanitizeMemory({ ...blank(), ...parsed });
+  } catch (err) {
+    if (err.code === 'ENOENT') return blank();
+    throw err;
+  }
+}
+
+function save(userId, data) {
+  if (!userId) return data;
+  const file = fileFor(userId);
+  mkdirSync(dirname(file), { recursive: true });
+  const next = sanitizeMemory({ ...data, updatedAt: Date.now() });
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(next, null, 2));
+  renameSync(tmp, file);
+  return next;
+}
+
+function asList(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+export function sanitizeMemory(parsed = {}) {
+  const days = asList(parsed.skipGymDays)
+    .map((d) => String(d).toLowerCase())
+    .filter((d) => ['lunes', 'martes', 'miercoles', 'miércoles', 'jueves', 'viernes', 'sabado', 'sábado', 'domingo'].includes(d))
+    .slice(0, 7);
+  return {
+    ...blank(),
+    ...parsed,
+    usualProducts: asList(parsed.usualProducts).slice(0, 12),
+    usualExercises: asList(parsed.usualExercises).slice(0, 8),
+    lastSerie: parsed.lastSerie && typeof parsed.lastSerie === 'object' ? parsed.lastSerie : null,
+    typicalBreakfast: String(parsed.typicalBreakfast || '').slice(0, 80),
+    routineName: String(parsed.routineName || '').slice(0, 80),
+    skipGymDays: days,
+    tone: ['tu', 'usted', 'cercano', 'directo'].includes(parsed.tone) ? parsed.tone : 'tu',
+    notes: String(parsed.notes || '').slice(0, 400),
+  };
+}
+
+function bumpProduct(list, item) {
+  const name = String(item?.producto || '').trim().toLowerCase();
+  if (!name) return list;
+  const qty = Number(item.cantidad) > 0 ? Number(item.cantidad) : 1;
+  const rest = (list || []).filter((p) => String(p.producto || '').toLowerCase() !== name);
+  return [{ producto: String(item.producto).trim(), cantidad: qty }, ...rest].slice(0, 12);
+}
+
+function bumpExercise(list, item) {
+  const name = String(item?.ejercicio || '').trim();
+  if (!name || name === 'ejercicio') return list;
+  const rest = (list || []).filter((e) => String(e.ejercicio || '').toLowerCase() !== name.toLowerCase());
+  return [
+    {
+      ejercicio: name,
+      repeticiones: item.repeticiones ?? null,
+      peso_kg: item.peso_kg ?? null,
+    },
+    ...rest,
+  ].slice(0, 8);
+}
+
+export function getMemory(userId) {
+  return load(userId);
+}
+
+export function replaceMemory(userId, patch = {}) {
+  const mem = load(userId);
+  if (patch.wipe === true) return save(userId, blank());
+  return save(userId, { ...mem, ...patch });
+}
+
+export function rememberFromAction(userId, tool, result, args = {}) {
+  if (!userId || !tool) return getMemory(userId);
+  const mem = load(userId);
+  const gara = result?._gara || {};
+
+  if (tool === 'quefalta_add_to_list') {
+    const items = gara.items || args.items || [];
+    let products = mem.usualProducts;
+    for (const item of items) products = bumpProduct(products, item);
+    return save(userId, { ...mem, usualProducts: products });
+  }
+
+  if (tool === 'igym_register_serie') {
+    const serie = {
+      ejercicio: gara.ejercicio || args.ejercicio,
+      repeticiones: gara.repeticiones ?? args.repeticiones,
+      peso_kg: gara.peso_kg ?? args.peso_kg,
+    };
+    return save(userId, {
+      ...mem,
+      lastSerie: serie,
+      usualExercises: bumpExercise(mem.usualExercises, serie),
+    });
+  }
+
+  if (tool === 'igym_register_consumo' && (args.tipo_comida === 'desayuno' || gara.tipo_comida === 'desayuno')) {
+    const food = gara.alimento || args.alimento;
+    if (food) return save(userId, { ...mem, typicalBreakfast: String(food).slice(0, 80) });
+  }
+
+  return mem;
+}
+
+export function memoryPromptLines(mem) {
+  if (!mem) return [];
+  const lines = [];
+  if (mem.tone && mem.tone !== 'tu') {
+    lines.push(`Trato preferido: ${mem.tone}.`);
+  }
+  if (mem.typicalBreakfast) {
+    lines.push(`Desayuno habitual: ${mem.typicalBreakfast}. Si dice «el desayuno de siempre», registra eso.`);
+  }
+  if (mem.routineName) {
+    lines.push(`Rutina de gym que usa: ${mem.routineName}.`);
+  }
+  if (mem.skipGymDays?.length) {
+    lines.push(`Suele saltarse el gym: ${mem.skipGymDays.join(', ')}. No insistas esos días.`);
+  }
+  if (mem.notes) {
+    lines.push(`Notas suyas: ${mem.notes}`);
+  }
+  if (mem.usualProducts?.length) {
+    lines.push(
+      `Compra habitual: ${mem.usualProducts
+        .slice(0, 6)
+        .map((p) => `${p.producto}${p.cantidad ? ` ×${p.cantidad}` : ''}`)
+        .join(', ')}. Si dice «lo de siempre» / «lo de siempre a la lista», añade esos productos.`,
+    );
+  }
+  if (mem.usualExercises?.length || mem.lastSerie) {
+    const last = mem.lastSerie;
+    const usual = (mem.usualExercises || [])
+      .slice(0, 4)
+      .map((e) => `${e.ejercicio}${e.repeticiones ? ` ${e.repeticiones} reps` : ''}${e.peso_kg != null ? ` ${e.peso_kg} kg` : ''}`)
+      .join('; ');
+    lines.push(
+      `Entrenamiento habitual: ${usual || '—'}.${
+        last?.ejercicio
+          ? ` Última serie: ${last.ejercicio}${last.repeticiones ? ` ${last.repeticiones} reps` : ''}${last.peso_kg != null ? ` ${last.peso_kg} kg` : ''}.`
+          : ''
+      } Si dice «la de siempre» o «apunta lo de ayer», usa esa serie.`,
+    );
+  }
+  return lines;
+}
+
+export function inferUsualIntent(text, mem) {
+  const t = String(text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (!mem) return null;
+
+  if (
+    mem.usualProducts?.length &&
+    /lo de siempre|lo de siempre a la (lista|compra)|anade lo (de siempre|habitual)/.test(t) &&
+    /lista|compra|falta|quefalta|anad/.test(t)
+  ) {
+    return { tool: 'quefalta_add_to_list', args: { items: mem.usualProducts.slice(0, 8) } };
+  }
+
+  if (
+    (mem.lastSerie?.ejercicio || mem.usualExercises?.[0]) &&
+    /(serie|press|ejercicio|reps?).*(siempre|ayer|habitual)|apunta lo de (siempre|ayer)|la de siempre/.test(
+      t,
+    )
+  ) {
+    const s = mem.lastSerie?.ejercicio ? mem.lastSerie : mem.usualExercises[0];
+    if (s?.ejercicio && s.repeticiones) {
+      return {
+        tool: 'igym_register_serie',
+        args: {
+          ejercicio: s.ejercicio,
+          repeticiones: s.repeticiones,
+          peso_kg: s.peso_kg,
+        },
+      };
+    }
+  }
+
+  if (mem.typicalBreakfast && /desayuno (de siempre|habitual)|el de siempre/.test(t)) {
+    return {
+      tool: 'igym_register_consumo',
+      args: {
+        alimento: mem.typicalBreakfast,
+        cantidad: 1,
+        unidad: 'porcion',
+        tipo_comida: 'desayuno',
+      },
+    };
+  }
+  return null;
+}
