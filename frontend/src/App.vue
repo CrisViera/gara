@@ -19,6 +19,7 @@ import {
 import AccountPanel from './components/AccountPanel.vue'
 import ActionCard from './components/ActionCard.vue'
 import AuthScreen from './components/AuthScreen.vue'
+import BootSplash from './components/BootSplash.vue'
 import CookieBanner from './components/CookieBanner.vue'
 import LegalSheet from './components/LegalSheet.vue'
 import Onboarding from './components/Onboarding.vue'
@@ -1591,10 +1592,7 @@ function formatTime(ts) {
 
 <template>
   <AuthScreen v-if="ready && !user" @done="onAuthed" @open-legal="legalKind = $event" />
-  <div v-else-if="!ready" class="boot">
-    <p class="boot-brand">Gara</p>
-    <p class="boot-lead">Un momento…</p>
-  </div>
+  <BootSplash v-else-if="!ready" />
   <div v-else class="app" :data-sidebar="sidebarOpen ? 'open' : 'closed'" :data-voice="voiceMode">
     <Transition name="onboard">
       <Onboarding v-if="showOnboarding" @done="finishOnboarding" />
@@ -2590,30 +2588,6 @@ function formatTime(ts) {
   border-color: rgba(47, 125, 87, 0.35);
   color: #2f7d57;
   background: rgba(47, 125, 87, 0.08);
-}
-
-.boot {
-  min-height: 100%;
-  display: grid;
-  place-content: center;
-  gap: 0.35rem;
-  text-align: center;
-  color: var(--ink-soft);
-  font-weight: 700;
-  background: var(--app-wash);
-}
-.boot-brand {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 2.4rem;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  color: var(--sea-deep);
-}
-.boot-lead {
-  margin: 0;
-  font-size: 0.95rem;
-  font-weight: 650;
 }
 
 .main {
