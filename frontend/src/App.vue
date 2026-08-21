@@ -174,16 +174,27 @@ watch(activeId, async () => {
   focusInput()
 })
 
+function overlayBlocksComposer() {
+  return showOnboarding.value || accountOpen.value
+}
+
 function focusInput() {
+  if (overlayBlocksComposer()) return
   const el = inputEl.value
   if (!el || el.disabled) return
   el.focus({ preventScroll: true })
 }
 
 function onInputBlur(e) {
+  if (overlayBlocksComposer()) return
   const next = e.relatedTarget
-  if (next?.closest?.('.sidebar, .confirm, .suggestions, .top-actions, .thread-confirm')) return
-  setTimeout(() => focusInput(), 0)
+  if (next?.closest?.('.sidebar, .confirm, .suggestions, .top-actions, .thread-confirm, .onboard, .overlay')) return
+  setTimeout(() => {
+    if (overlayBlocksComposer()) return
+    const active = document.activeElement
+    if (active && active !== document.body && active !== inputEl.value) return
+    focusInput()
+  }, 0)
 }
 
 onBeforeUnmount(() => {

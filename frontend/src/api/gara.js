@@ -105,9 +105,10 @@ export async function undoRemoteAction(action) {
 function parseSseBlock(block) {
   let type = 'message'
   const dataLines = []
-  for (const line of block.split('\n')) {
+  for (const line of block.split(/\r?\n/)) {
+    if (line.startsWith(':')) continue
     if (line.startsWith('event:')) type = line.slice(6).trim()
-    else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim())
+    else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart())
   }
   if (!dataLines.length) return null
   try {
@@ -117,48 +118,72 @@ function parseSseBlock(block) {
   }
 }
 
+function consumeSse(buf, onEvent) {
+  const parts = buf.split(/\r?\n\r?\n/)
+  const rest = parts.pop() || ''
+  let donePayload = null
+  for (const block of parts) {
+    const event = parseSseBlock(block.trim())
+    if (!event) continue
+    onEvent?.(event)
+    if (event.type === 'done') donePayload = event.result || event
+    if (event.type === 'error') {
+      throw new Error(event.message || 'Error en el stream')
+    }
+  }
+  return { rest, donePayload }
+}
+
 /**
  * POST /api/chat/stream — callbacks: phase, token, action, done, error
  */
 export async function sendChatStream(body, { onEvent, signal } = {}) {
-  const res = await fetch('/api/chat/stream', {
-    method: 'POST',
-    headers: { ...headers(), Accept: 'text/event-stream' },
-    body: JSON.stringify(body),
-    signal,
-  })
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}))
-    const err = new Error(data.error || `Error ${res.status}`)
-    err.status = res.status
-    throw err
-  }
-  if (!res.body) {
-    throw new Error('Este navegador no puede leer la respuesta en streaming')
-  }
+  const timeoutMs = 70000
+  const ctrl = new AbortController()
+  const onAbort = () => ctrl.abort()
+  signal?.addEventListener?.('abort', onAbort, { once: true })
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs)
 
-  const reader = res.body.getReader()
-  const decoder = new TextDecoder()
-  let buf = ''
-  let donePayload = null
-
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buf += decoder.decode(value, { stream: true })
-    const parts = buf.split('\n\n')
-    buf = parts.pop() || ''
-    for (const block of parts) {
-      const event = parseSseBlock(block.trim())
-      if (!event) continue
-      onEvent?.(event)
-      if (event.type === 'done') donePayload = event.result || event
-      if (event.type === 'error') {
-        throw new Error(event.message || 'Error en el stream')
-      }
+  try {
+    const res = await fetch('/api/chat/stream', {
+      method: 'POST',
+      headers: { ...headers(), Accept: 'text/event-stream' },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      const err = new Error(data.error || `Error ${res.status}`)
+      err.status = res.status
+      throw err
     }
+    if (!res.body) {
+      throw new Error('Este navegador no puede leer la respuesta en streaming')
+    }
+
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buf = ''
+    let donePayload = null
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buf += decoder.decode(value, { stream: true })
+      const consumed = consumeSse(buf, onEvent)
+      buf = consumed.rest
+      if (consumed.donePayload) donePayload = consumed.donePayload
+    }
+    buf += decoder.decode()
+    if (buf.trim()) {
+      const consumed = consumeSse(`${buf}\n\n`, onEvent)
+      if (consumed.donePayload) donePayload = consumed.donePayload
+    }
+    return donePayload
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener?.('abort', onAbort)
   }
-  return donePayload
 }
 
 export function collectOpens(payload) {

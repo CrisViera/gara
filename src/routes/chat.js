@@ -33,8 +33,10 @@ function turnInput(body) {
 }
 
 function writeSse(res, event, data) {
+  if (res.writableEnded || res.destroyed) return;
   res.write(`event: ${event}\n`);
   res.write(`data: ${JSON.stringify(data)}\n\n`);
+  if (typeof res.flush === 'function') res.flush();
 }
 
 router.get('/tools', (_req, res) => {
@@ -103,18 +105,19 @@ router.post('/chat/stream', async (req, res) => {
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
   if (typeof res.flushHeaders === 'function') res.flushHeaders();
-
-  let closed = false;
-  req.on('close', () => {
-    closed = true;
-  });
+  req.socket?.setNoDelay?.(true);
 
   const emit = (event) => {
-    if (closed) return;
     const type = event.type || 'message';
     const { type: _t, ...rest } = event;
     writeSse(res, type, rest);
   };
+
+  const heartbeat = setInterval(() => {
+    if (res.writableEnded || res.destroyed) return;
+    res.write(':\n\n');
+    if (typeof res.flush === 'function') res.flush();
+  }, 12000);
 
   try {
     await runWithIdentity(identityStore(req), () =>
@@ -125,11 +128,10 @@ router.post('/chat/stream', async (req, res) => {
     );
   } catch (err) {
     console.error(err);
-    if (!closed) {
-      writeSse(res, 'error', { message: err.message || 'Error interno' });
-    }
+    writeSse(res, 'error', { message: err.message || 'Error interno' });
   } finally {
-    if (!closed) res.end();
+    clearInterval(heartbeat);
+    if (!res.writableEnded) res.end();
   }
 });
 
