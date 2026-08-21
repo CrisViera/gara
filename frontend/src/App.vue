@@ -77,10 +77,10 @@ const copiedId = ref(null)
 
 const voiceCaps = voiceCapabilities()
 const voiceMode = ref(false)
-const voiceBusy = ref(false)
 const listening = ref(false)
 const speaking = ref(false)
 const voiceTurn = ref('idle')
+const voiceHold = ref(false)
 const liveTranscript = ref('')
 const voiceError = ref('')
 const ttsEnabled = computed({
@@ -126,14 +126,15 @@ const displayName = computed(() => {
   if (first.length < 2) return ''
   return first.charAt(0).toUpperCase() + first.slice(1)
 })
-const voiceHudOpen = computed(
-  () =>
+const voiceHudOpen = computed(() => {
+  return (
     voiceMode.value ||
     listening.value ||
     speaking.value ||
     voiceTurn.value === 'thinking' ||
-    voiceBusy.value,
-)
+    voiceHold.value
+  )
+})
 
 const phaseCopy = computed(() => {
   const p = streamPhase.value
@@ -292,7 +293,7 @@ const voice = useVoice({
   },
   onSpeakingChange: (v) => {
     speaking.value = v
-    if (v) voiceBusy.value = false
+    if (v) voiceHold.value = false
   },
   onStateChange: (s) => {
     voiceTurn.value = s
@@ -902,7 +903,7 @@ function onConvKeydown(e) {
 
 function stopVoiceHud() {
   voiceError.value = ''
-  voiceBusy.value = false
+  voiceHold.value = false
   voiceMode.value = false
   voice.stopListening()
   voice.stopSpeaking()
@@ -966,7 +967,7 @@ async function submit(text, opts = {}) {
   if ((!content && !pendingImage.value) || sending.value) return
   const fromVoiceUi = Boolean(opts.fromVoice || voiceMode.value || voiceHudOpen.value)
   if (fromVoiceUi) {
-    voiceBusy.value = true
+    voiceHold.value = true
     voiceTurn.value = 'thinking'
   }
   if (!keepKeyboardAfterSend) {
@@ -1139,7 +1140,7 @@ async function submit(text, opts = {}) {
     streamPhase.value = ''
     chatAbort = null
     if (!speaking.value && voiceTurn.value !== 'speaking') {
-      voiceBusy.value = false
+      voiceHold.value = false
     }
   }
 }
