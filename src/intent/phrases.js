@@ -36,7 +36,7 @@ export function domainFlags(text) {
     );
   return {
     food:
-      /(?:me )?he comido|desayun|almorz|cen[eé]|bocadillo|sandwich|tostada|\bal desayuno\b|\ba la cena\b|\bal almuerzo\b|\bplato de\b|\bvaso de\b/.test(
+      /(?:me )?he comido|desayun|almorz|cen[eé]|bocadillo|sandwich|tostada|\bal desayuno\b|\ba la cena\b|\bal almuerzo\b|\bplato de\b|\bvaso de (?!agua)\b/.test(
         t,
       ) ||
       (/anota|anade|apunta|registra/.test(t) &&

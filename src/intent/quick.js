@@ -38,10 +38,14 @@ function inferFoodLog(text) {
   const t = foldText(text);
   if (isQuestion(t) || !isPureDomain(text, 'food')) return null;
   if (
-    !/(?:me )?he comido|desayun|almorz|cen[eé]|anota|anade|apunta|registra|plato de|vaso de|bocadillo|sandwich|tostada/.test(
+    !/(?:me )?he comido|desayun|almorz|cen[eé]|anota|anade|apunta|registra|plato de|vaso de (?!agua)|bocadillo|sandwich|tostada/.test(
       t,
     )
   ) {
+    return null;
+  }
+  // Agua sola va por igym_register_water
+  if (/\bagua\b/.test(t) && !/(?:me )?he comido|desayun|almorz|cen[eé]|plato|fanta|refresco|cafe|leche/.test(t)) {
     return null;
   }
   const enriched = enrichConsumoFromUserText({ alimento: text }, text);
