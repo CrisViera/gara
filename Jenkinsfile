@@ -65,9 +65,9 @@ pipeline {
                           echo "ERROR: falta ${DEPLOY_DIR}/.env en el servidor"
                           exit 1
                         fi
-                        # No hacer source del .env: los tokens Sanctum llevan "|" y Jenkins
-                        # lo interpretaría como tubería (y además imprimiría secretos).
-                        docker compose --project-directory . --env-file .env \
+                        # Compose ya inyecta secretos con env_file. No hacer source
+                        # (los tokens Sanctum llevan "|" y Jenkins los imprimiría).
+                        docker compose --env-file "$(pwd)/.env" \
                           -f deploy/docker-compose.prod.yml up -d --build
                         docker image prune -f
                     '''
