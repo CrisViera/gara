@@ -306,7 +306,7 @@ html[data-ui='material'] #app .onboard {
 html[data-ui='material'] #app .voice-hud {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  background: linear-gradient(180deg, #12181d 0%, #1a2329 55%, #0e1418 100%);
+  background: transparent;
 }
 
 html[data-ui='material'] #app .scrim {
