@@ -8,7 +8,7 @@ const props = defineProps({
   undone: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['undo', 'confirm', 'option', 'apply-checks'])
+const emit = defineEmits(['undo', 'confirm', 'option', 'apply-checks', 'location'])
 
 const checked = ref(new Set())
 
@@ -103,6 +103,14 @@ function applyChecks() {
     >
       Abrir {{ card.openLabel || card.app }}
     </a>
+    <button
+      v-if="card.askLocation"
+      type="button"
+      class="open"
+      @click="emit('location')"
+    >
+      Permitir ubicación
+    </button>
     <div v-if="card.options?.length" class="options">
       <button
         v-for="opt in card.options"
@@ -135,7 +143,7 @@ function applyChecks() {
   background: color-mix(in srgb, var(--sea-soft) 80%, var(--surface));
   border: 1px solid var(--line);
   text-align: left;
-  animation: card-in 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: card-in 0.52s var(--ease-spring, cubic-bezier(0.22, 1.35, 0.36, 1)) both;
   animation-delay: var(--in-delay, 0ms);
   transition:
     opacity 0.4s ease,
@@ -270,6 +278,14 @@ header {
   text-decoration: none;
   transition: transform 0.18s ease, color 0.18s ease;
 }
+button.open {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 0.45rem 0;
+  font: inherit;
+  touch-action: manipulation;
+}
 .options {
   display: flex;
   flex-wrap: wrap;
@@ -309,7 +325,7 @@ header {
 @keyframes card-in {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.97);
+    transform: translateY(14px) scale(0.94);
   }
   to {
     opacity: 1;
@@ -318,7 +334,7 @@ header {
 }
 @media (hover: hover) and (pointer: fine) {
   .chip:hover {
-    transform: translateY(-1px);
+    transform: translateY(-2px);
     border-color: var(--sea);
   }
   .open:hover {

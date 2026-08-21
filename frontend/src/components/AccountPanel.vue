@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { useAuth } from '../composables/useAuth.js'
+import { useLocation } from '../composables/useLocation.js'
 import { useTheme } from '../composables/useTheme.js'
 
 const props = defineProps({
@@ -11,10 +12,22 @@ const props = defineProps({
   memory: { type: Object, default: () => ({}) },
 })
 
-const emit = defineEmits(['close', 'toggle-tts', 'save-memory'])
+const emit = defineEmits([
+  'close',
+  'toggle-tts',
+  'save-memory',
+  'wipe-chats',
+  'open-legal',
+  'reset-consent',
+  'request-notify',
+  'export-data',
+  'delete-account',
+])
 const auth = useAuth()
 const { user, links, catalog } = auth
 const { isDark, toggle: toggleTheme } = useTheme()
+const geo = useLocation()
+const secure = typeof window !== 'undefined' && window.isSecureContext
 
 const selected = ref('')
 const identifier = ref('')
@@ -75,6 +88,10 @@ async function submitUnlink(key) {
 const breakfast = ref('')
 const routineName = ref('')
 const notes = ref('')
+const briefingHour = ref(8)
+const confirmWipe = ref(false)
+const confirmWipeChats = ref(false)
+const confirmDelete = ref(false)
 
 watch(
   () => props.memory,
@@ -82,6 +99,7 @@ watch(
     breakfast.value = mem?.typicalBreakfast || ''
     routineName.value = mem?.routineName || ''
     notes.value = mem?.notes || ''
+    briefingHour.value = mem?.briefingHour ?? 8
   },
   { immediate: true },
 )
@@ -94,7 +112,8 @@ const hasMemory = computed(() => {
       m.lastSerie?.ejercicio ||
       m.typicalBreakfast ||
       m.routineName ||
-      m.notes,
+      m.notes ||
+      m.customs?.length,
   )
 })
 
@@ -116,21 +135,72 @@ function clearLastSerie() {
   emit('save-memory', { lastSerie: null })
 }
 
+function removeCustom(fact) {
+  emit('save-memory', {
+    customs: (props.memory?.customs || []).filter((c) => c !== fact),
+  })
+}
+
 function savePrefs() {
+  confirmWipe.value = false
+  confirmWipeChats.value = false
+  confirmDelete.value = false
   emit('save-memory', {
     typicalBreakfast: breakfast.value.trim(),
     routineName: routineName.value.trim(),
     notes: notes.value.trim(),
+    briefingHour: Number(briefingHour.value) || 8,
   })
 }
 
 function wipeMemory() {
+  confirmWipeChats.value = false
+  if (!confirmWipe.value) {
+    confirmWipe.value = true
+    return
+  }
   emit('save-memory', { wipe: true })
+  confirmWipe.value = false
+}
+
+function wipeChats() {
+  confirmWipe.value = false
+  confirmDelete.value = false
+  if (!confirmWipeChats.value) {
+    confirmWipeChats.value = true
+    return
+  }
+  emit('wipe-chats')
+  confirmWipeChats.value = false
+}
+
+function deleteAccount() {
+  confirmWipe.value = false
+  confirmWipeChats.value = false
+  if (!confirmDelete.value) {
+    confirmDelete.value = true
+    return
+  }
+  emit('delete-account')
+  confirmDelete.value = false
 }
 
 async function logout() {
   await auth.logout()
   emit('close')
+}
+
+async function toggleLocation() {
+  error.value = ''
+  if (geo.status.value === 'granted') {
+    geo.clear()
+    return
+  }
+  try {
+    await geo.request()
+  } catch (err) {
+    error.value = err.message || 'No pude usar la ubicación'
+  }
 }
 </script>
 
@@ -150,14 +220,44 @@ async function logout() {
       </header>
 
       <div class="prefs">
-        <button type="button" class="pref" :data-on="isDark" @click="toggleTheme()">
-          <span>{{ isDark ? 'Tema oscuro' : 'Tema claro' }}</span>
-          <span class="pref-state">{{ isDark ? 'Oscuro' : 'Claro' }}</span>
-        </button>
-        <button type="button" class="pref" :data-on="ttsEnabled" @click="$emit('toggle-tts')">
+        <label class="check-row" :data-on="isDark">
+          <span>Tema oscuro</span>
+          <input type="checkbox" :checked="isDark" @change="toggleTheme()" />
+          <span class="tick" aria-hidden="true" />
+        </label>
+        <label class="check-row" :data-on="ttsEnabled">
           <span>Gara lee las respuestas</span>
-          <span class="pref-state">{{ ttsEnabled ? 'On' : 'Off' }}</span>
-        </button>
+          <input type="checkbox" :checked="ttsEnabled" @change="$emit('toggle-tts')" />
+          <span class="tick" aria-hidden="true" />
+        </label>
+        <label class="check-row" :data-on="geo.status.value === 'granted'">
+          <span>Ubicación</span>
+          <input
+            type="checkbox"
+            :checked="geo.status.value === 'granted'"
+            :disabled="geo.status.value === 'asking'"
+            @change="toggleLocation"
+          />
+          <span class="tick" aria-hidden="true" />
+        </label>
+        <label class="check-row" :data-on="memory?.notifyOn !== false">
+          <span>Avisos del teléfono</span>
+          <input
+            type="checkbox"
+            :checked="memory?.notifyOn !== false"
+            @change="$emit('request-notify', $event.target.checked)"
+          />
+          <span class="tick" aria-hidden="true" />
+        </label>
+        <label class="check-row" :data-on="memory?.briefingOn !== false">
+          <span>Resumen por la mañana</span>
+          <input
+            type="checkbox"
+            :checked="memory?.briefingOn !== false"
+            @change="$emit('save-memory', { briefingOn: $event.target.checked })"
+          />
+          <span class="tick" aria-hidden="true" />
+        </label>
       </div>
 
       <section class="memory">
@@ -197,6 +297,21 @@ async function logout() {
           Última serie: {{ memory.lastSerie.ejercicio }}
           <button type="button" class="linkish" @click="clearLastSerie">olvidar</button>
         </p>
+        <div v-if="memory?.customs?.length" class="mem-block">
+          <p class="mem-label">Costumbres</p>
+          <div class="mem-chips">
+            <button
+              v-for="c in memory.customs"
+              :key="c"
+              type="button"
+              class="mem-chip"
+              :title="`Olvidar ${c}`"
+              @click="removeCustom(c)"
+            >
+              {{ c }} ×
+            </button>
+          </div>
+        </div>
         <label>
           Desayuno habitual
           <input v-model="breakfast" type="text" placeholder="p. ej. avena con yogur" />
@@ -209,9 +324,64 @@ async function logout() {
           Notas para Gara
           <input v-model="notes" type="text" placeholder="tono, días sin gym…" />
         </label>
+        <label>
+          Hora del resumen
+          <input v-model.number="briefingHour" type="number" min="0" max="23" step="1" />
+        </label>
         <div class="actions">
           <button type="button" class="primary" @click="savePrefs">Guardar recuerdos</button>
-          <button v-if="hasMemory" type="button" class="ghost" @click="wipeMemory">Borrar memoria</button>
+          <button type="button" class="ghost" @click="wipeMemory">
+            {{ confirmWipe ? 'Sí, vaciar memoria' : 'Vaciar memoria' }}
+          </button>
+          <button type="button" class="ghost" @click="wipeChats">
+            {{ confirmWipeChats ? 'Sí, vaciar chats' : 'Vaciar chats' }}
+          </button>
+          <button
+            v-if="confirmWipe || confirmWipeChats || confirmDelete"
+            type="button"
+            class="ghost"
+            @click="confirmWipe = false; confirmWipeChats = false; confirmDelete = false"
+          >
+            Cancelar
+          </button>
+        </div>
+        <p v-if="confirmWipe" class="hint">
+          Se borran hábitos y costumbres que Gara ha aprendido. Los chats y las apps vinculadas se
+          quedan.
+        </p>
+        <p v-else-if="confirmWipeChats" class="hint">
+          Se borran todas las conversaciones. Los hábitos, la cuenta y las apps vinculadas se quedan.
+        </p>
+        <p v-else-if="confirmDelete" class="hint">
+          Se borra la cuenta de Gara, chats, memoria, avisos y vínculos. Las otras apps no se tocan.
+        </p>
+      </section>
+
+      <section class="legal">
+        <p class="kicker">Privacidad</p>
+        <p class="hint">
+          Gara te habla de tú, por tu nombre, y aprende costumbres con tu consentimiento. Cumplimos
+          LOPD y RGPD.
+        </p>
+        <p class="hint">
+          Conexión: {{ secure ? 'HTTPS (micrófono y ubicación pueden funcionar)' : 'HTTP (en iPhone el micrófono y la ubicación suelen fallar)' }}.
+        </p>
+        <div class="legal-links">
+          <button type="button" class="linkish" @click="$emit('open-legal', 'privacy')">
+            Política de privacidad
+          </button>
+          <button type="button" class="linkish" @click="$emit('open-legal', 'cookies')">
+            Política de cookies
+          </button>
+          <button type="button" class="linkish" @click="$emit('reset-consent')">
+            Cambiar cookies
+          </button>
+          <button type="button" class="linkish" @click="$emit('export-data')">
+            Descargar mis datos
+          </button>
+          <button type="button" class="linkish" @click="deleteAccount">
+            {{ confirmDelete ? 'Sí, borrar cuenta' : 'Borrar cuenta' }}
+          </button>
         </div>
       </section>
 
@@ -303,8 +473,20 @@ async function logout() {
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
-  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.48s var(--ease-spring);
 }
+.panel > * {
+  animation: rise-in 0.55s var(--ease-spring) both;
+}
+.panel > *:nth-child(1) { animation-delay: 0.04s; }
+.panel > *:nth-child(2) { animation-delay: 0.09s; }
+.panel > *:nth-child(3) { animation-delay: 0.14s; }
+.panel > *:nth-child(4) { animation-delay: 0.19s; }
+.panel > *:nth-child(5) { animation-delay: 0.24s; }
+.panel > *:nth-child(6) { animation-delay: 0.29s; }
+.panel > *:nth-child(7) { animation-delay: 0.34s; }
+.panel > *:nth-child(8) { animation-delay: 0.39s; }
+.panel > *:nth-child(9) { animation-delay: 0.44s; }
 .panel::-webkit-scrollbar {
   display: none;
   width: 0;
@@ -344,33 +526,87 @@ h2 {
 .prefs {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.4rem;
 }
-.pref {
+.check-row {
   width: 100%;
   display: flex;
+  flex-direction: row;
   justify-content: space-between;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.75rem;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
-  border-radius: 0.9rem;
-  padding: 0.7rem 0.8rem;
+  border-radius: 0.95rem;
+  padding: 0.78rem 0.85rem;
   cursor: pointer;
+  position: relative;
+  font-size: 0.95rem;
   font-weight: 700;
   text-align: left;
+  transition: background 0.22s var(--ease-out), border-color 0.22s var(--ease-out),
+    box-shadow 0.22s var(--ease-out), transform 0.18s var(--ease-spring);
 }
-.pref[data-on='true'] {
-  border-color: var(--sea);
+.check-row:active {
+  transform: scale(0.985);
+}
+.check-row[data-on='true'] {
+  border-color: color-mix(in srgb, var(--sea) 70%, var(--line));
   background: var(--sea-soft);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sea) 16%, transparent);
 }
-.pref-state {
-  font-size: 0.72rem;
-  color: var(--mist);
+.check-row input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  appearance: none;
+  box-shadow: none;
+  pointer-events: none;
 }
-.pref[data-on='true'] .pref-state {
-  color: var(--sea-deep);
+.tick {
+  position: relative;
+  flex: none;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 0.42rem;
+  border: 2px solid color-mix(in srgb, var(--sea) 55%, var(--line));
+  background: var(--surface);
+  transition: background 0.22s var(--ease-spring), border-color 0.22s var(--ease-out),
+    transform 0.22s var(--ease-spring);
+}
+.check-row[data-on='true'] .tick {
+  animation: tick-pop 0.42s var(--ease-spring);
+}
+.tick::after {
+  content: '';
+  position: absolute;
+  left: 0.32rem;
+  top: 0.08rem;
+  width: 0.38rem;
+  height: 0.7rem;
+  border: solid var(--surface);
+  border-width: 0 2.4px 2.4px 0;
+  transform: rotate(45deg) scale(0);
+  transition: transform 0.22s var(--ease-spring);
+}
+.check-row[data-on='true'] .tick {
+  background: var(--sea-deep);
+  border-color: var(--sea-deep);
+}
+.check-row[data-on='true'] .tick::after {
+  transform: rotate(45deg) scale(1);
+}
+.check-row:has(input:focus-visible) {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--sea) 28%, transparent);
+}
+.check-row:has(input:disabled) {
+  opacity: 0.6;
+  cursor: wait;
 }
 .memory {
   display: flex;
@@ -405,6 +641,16 @@ h2 {
   font-size: 0.78rem;
   font-weight: 700;
   cursor: pointer;
+  animation: pop-in 0.4s var(--ease-spring) both;
+  transition: transform 0.18s var(--ease-spring), background 0.18s ease;
+}
+.mem-chip:nth-child(1) { animation-delay: 0.02s; }
+.mem-chip:nth-child(2) { animation-delay: 0.06s; }
+.mem-chip:nth-child(3) { animation-delay: 0.1s; }
+.mem-chip:nth-child(4) { animation-delay: 0.14s; }
+.mem-chip:nth-child(5) { animation-delay: 0.18s; }
+.mem-chip:active {
+  transform: scale(0.94);
 }
 .linkish {
   border: 0;
@@ -517,7 +763,23 @@ input:focus {
 }
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.45rem;
+}
+.actions .primary {
+  flex: 1 1 100%;
+}
+.actions .ghost {
+  flex: 1 1 calc(50% - 0.3rem);
+}
+.legal {
+  display: grid;
+  gap: 0.45rem;
+}
+.legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
 }
 .primary,
 .ghost,
@@ -561,11 +823,11 @@ input:focus {
 
 .account-enter-active,
 .account-leave-active {
-  transition: opacity 0.32s ease;
+  transition: opacity 0.38s var(--ease-out);
 }
 .account-enter-active .panel,
 .account-leave-active .panel {
-  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.48s var(--ease-spring);
 }
 .account-enter-from,
 .account-leave-to {
@@ -578,23 +840,65 @@ input:focus {
 
 .copy-enter-active,
 .copy-leave-active {
-  transition: opacity 0.28s ease, transform 0.28s ease;
+  transition: opacity 0.32s var(--ease-out), transform 0.38s var(--ease-spring);
 }
 .copy-enter-from,
 .copy-leave-to {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateY(10px);
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes tick-pop {
+  0% {
+    transform: scale(0.72);
+  }
+  58% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
   .icon:hover {
     background: var(--sea-soft);
+    transform: scale(1.05);
   }
   .app-row:hover {
-    background: #f2f8fc;
+    background: var(--sea-soft);
+    transform: translateX(3px);
   }
   .primary:hover:not(:disabled) {
-    background: #6bb0d6;
+    background: var(--sea);
+    transform: translateY(-1px);
+  }
+  .check-row:hover {
+    border-color: color-mix(in srgb, var(--sea) 50%, var(--line));
+    transform: translateY(-1px);
+  }
+  .ghost:hover:not(:disabled) {
+    background: var(--sea-soft);
   }
 }
 
@@ -635,8 +939,16 @@ input:focus {
   .app-row,
   .primary,
   .ghost,
-  .logout {
+  .logout,
+  .check-row,
+  .tick,
+  .tick::after,
+  .mem-chip {
     transition: opacity 0.15s ease;
+    animation: none;
+  }
+  .panel > * {
+    animation: none;
   }
   .account-enter-from .panel,
   .account-leave-to .panel,

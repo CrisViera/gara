@@ -1,4 +1,5 @@
 import { inferUsualIntent } from '../memory/store.js';
+import { inferReminderIntent } from '../reminders/parse.js';
 import {
   domainFlags,
   extractBoughtProducts,
@@ -184,7 +185,7 @@ function inferEmotion(text) {
  * @param {object} [mem]
  * @returns {{ tool: string, args: object } | null}
  */
-export function inferQuickAction(text, mem) {
+export function inferQuickAction(text, mem, opts = {}) {
   const t = foldText(text);
   if (!t) return null;
 
@@ -192,6 +193,9 @@ export function inferQuickAction(text, mem) {
     const launch = inferOpenTarget(t);
     if (launch) return { tool: 'open_app', args: launch };
   }
+
+  const reminder = inferReminderIntent(text);
+  if (reminder) return reminder;
 
   const water = inferWater(text);
   if (water) return water;
@@ -226,5 +230,18 @@ export function inferQuickAction(text, mem) {
   const tasks = inferQuestlyComplete(text);
   if (tasks) return tasks;
 
+  if (!opts.hasLocation && inferLocationNeed(t)) {
+    return { tool: 'request_location', args: {} };
+  }
+
   return inferUsualIntent(text, mem);
+}
+
+export function inferLocationNeed(text) {
+  const t = typeof text === 'string' && text === foldText(text) ? text : foldText(text);
+  return (
+    /donde estoy|donde ando|mi ubicacion|activa(r)? (la )?ubicacion|comparte (mi |tu )?ubicacion/.test(t) ||
+    /que tiempo hace|el tiempo (hace|hoy)|que clima|el clima (hoy|hace)|tiempo hace/.test(t) ||
+    /sitios cerca|cerca de (aqui|mi|mio)|farmacia cerca|restaurantes cerca/.test(t)
+  );
 }

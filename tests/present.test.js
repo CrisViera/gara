@@ -72,6 +72,22 @@ test('userFacingReply sigue funcionando tras el wrap de handleTurn', () => {
   assert.match(reply, /Press banca inclinado/);
 });
 
+test('userFacingReply llama a la persona por su nombre', async () => {
+  const { runWithIdentity } = await import('../src/identity/context.js');
+  const reply = runWithIdentity({ user: { name: 'Cristhian Viera' } }, () =>
+    userFacingReply({
+      actions: [
+        {
+          status: 'executed',
+          tool: 'igym_register_serie',
+          result: { mensaje: 'Serie 1 de Press en iGym.' },
+        },
+      ],
+    }),
+  );
+  assert.match(reply, /Cristhian/);
+});
+
 test('undo en dry-run no llama APIs', async () => {
   const result = await undoAction({
     tool: 'mindra_create_emotion',

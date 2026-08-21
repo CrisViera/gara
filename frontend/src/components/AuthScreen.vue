@@ -3,7 +3,7 @@ import { computed, nextTick, ref } from 'vue'
 import { useAuth } from '../composables/useAuth.js'
 import { useTheme } from '../composables/useTheme.js'
 
-const emit = defineEmits(['done'])
+const emit = defineEmits(['done', 'open-legal'])
 const auth = useAuth()
 const { isDark, toggle: toggleTheme } = useTheme()
 const mode = ref('login')
@@ -16,6 +16,7 @@ const form = ref({
   email: '',
   password: '',
 })
+const acceptedPrivacy = ref(false)
 
 const lead = computed(() =>
   mode.value === 'register'
@@ -25,6 +26,13 @@ const lead = computed(() =>
 
 async function submit() {
   error.value = ''
+  if (mode.value === 'register' && !acceptedPrivacy.value) {
+    error.value = 'Para crear la cuenta, acepta la política de privacidad.'
+    shake.value = false
+    await nextTick()
+    shake.value = true
+    return
+  }
   busy.value = true
   try {
     if (mode.value === 'register') {
@@ -54,6 +62,7 @@ function switchMode(next) {
   if (busy.value || next === mode.value) return
   mode.value = next
   error.value = ''
+  acceptedPrivacy.value = false
   shake.value = false
   pulse.value = false
   requestAnimationFrame(() => {
@@ -124,6 +133,11 @@ function onStageAnimEnd(e) {
         </label>
       </div>
 
+      <label v-if="mode === 'register'" class="legal-check">
+        <input v-model="acceptedPrivacy" type="checkbox" />
+        <span>He leído y acepto la política de privacidad y de cookies (LOPD / RGPD).</span>
+      </label>
+
       <Transition name="copy">
         <p v-if="error" class="error">{{ error }}</p>
       </Transition>
@@ -150,6 +164,11 @@ function onStageAnimEnd(e) {
             </template>
           </span>
         </Transition>
+      </p>
+      <p class="legal-foot">
+        <button type="button" class="linkish" @click="$emit('open-legal', 'privacy')">Privacidad</button>
+        ·
+        <button type="button" class="linkish" @click="$emit('open-legal', 'cookies')">Cookies</button>
       </p>
     </form>
     </div>
@@ -380,6 +399,36 @@ input:focus {
 }
 .switch button:disabled {
   opacity: 0.5;
+}
+.legal-check {
+  display: flex;
+  gap: 0.55rem;
+  align-items: flex-start;
+  margin: 0.85rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.legal-check input {
+  margin-top: 0.2rem;
+  width: auto;
+  flex: none;
+}
+.legal-foot {
+  margin: 0.85rem 0 0;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+.linkish {
+  border: 0;
+  background: none;
+  color: var(--sea-deep);
+  font: inherit;
+  font-weight: 700;
+  padding: 0;
+  cursor: pointer;
 }
 
 @media (hover: hover) and (pointer: fine) {

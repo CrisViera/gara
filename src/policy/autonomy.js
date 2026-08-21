@@ -36,4 +36,5 @@ export const ROUTING_ORDER = [
   'Si PREGUNTA por datos ya guardados → tool de lectura de esa app. Nunca registres.',
   'Si AFIRMA u ORDENA anotar → tool de escritura. No uses las de consulta.',
   'Si ambiguo entre apps → ask_clarification',
+  'Si pregunta dónde está, el tiempo o sitios cerca y no hay ubicación → request_location',
 ];

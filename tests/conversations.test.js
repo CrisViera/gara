@@ -40,6 +40,16 @@ test('replaceConversations guarda cifrado en disco', () => {
   assert.match(listed[0].messages[0].text, /leche/);
 });
 
+test('replaceConversations con lista vacía borra los chats', () => {
+  const userId = 'user-wipe-chats';
+  replaceConversations(userId, [
+    { id: 'gone', title: 'Para borrar', messages: [{ id: 'm', role: 'user', text: 'adiós' }] },
+  ]);
+  assert.equal(listConversations(userId).length, 1);
+  replaceConversations(userId, []);
+  assert.equal(listConversations(userId).length, 0);
+});
+
 test('migra conversaciones antiguas en claro', () => {
   const userId = 'user-legacy';
   const file = join(dir, 'conversations', `${userId}.json`);

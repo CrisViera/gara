@@ -42,8 +42,12 @@ export const TOOL_LABELS = {
   questly_create_task: 'crear una tarea',
   questly_list_reviews: 'ver revisiones pendientes',
   questly_review_item: 'aprobar o rechazar una revisión',
-  open_app: 'abrir una app',
   ask_clarification: 'pedir aclaración',
+  request_location: 'pedir tu ubicación',
+  gara_set_reminder: 'crear un aviso',
+  gara_list_reminders: 'ver tus avisos',
+  gara_cancel_reminder: 'cancelar un aviso',
+  open_app: 'abrir una app',
 };
 
 export const WRITE_TOOLS = new Set([
@@ -71,6 +75,8 @@ export const WRITE_TOOLS = new Set([
   'questly_redeem_reward',
   'questly_create_task',
   'questly_review_item',
+  'gara_set_reminder',
+  'gara_cancel_reminder',
 ]);
 
 export function humanToolLabel(name) {
@@ -78,7 +84,7 @@ export function humanToolLabel(name) {
 }
 
 export function toolApp(name) {
-  if (name === 'open_app') return 'Gara';
+  if (name === 'open_app' || name === 'request_location' || name === 'ask_clarification') return 'Gara';
   if (String(name || '').startsWith('mindra_')) return 'Mindra';
   if (String(name || '').startsWith('igym_')) return 'iGym';
   if (String(name || '').startsWith('quefalta_')) return 'QueFalta';
@@ -100,6 +106,7 @@ export function phaseLabel(toolName) {
   if (!toolName) return 'Pensando…';
   if (toolName === 'open_app') return 'Preparando el enlace…';
   if (toolName === 'ask_clarification') return 'Pensando…';
+  if (toolName === 'request_location') return 'Pidiendo ubicación…';
   const app = toolApp(toolName);
   if (WRITE_TOOLS.has(toolName)) return `Anotando en ${app}…`;
   return `Consultando ${app}…`;

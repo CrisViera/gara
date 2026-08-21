@@ -1,5 +1,6 @@
 import { config } from '../config.js';
 import { assertAppConfigured, getAppAuthHeaders } from '../auth/index.js';
+import { getIdentity } from '../identity/context.js';
 import { resolveLaunch } from '../identity/launch.js';
 import { toGramos, resolveAlimentoAndRegister } from './igymConsumo.js';
 import { findActiveEntrenamiento, resolveSerieAndRegister } from './igymSerie.js';
@@ -32,7 +33,12 @@ import {
 } from './igymCardio.js';
 import { generateCreativeText } from '../orchestrator/llm.js';
 import { summarizeMindraEmotions } from './mindraEmotions.js';
-import { summarizeNutricion, summarizeWorkouts, todayStamp } from './igymSummaries.js';
+import {
+  addReminder,
+  cancelReminder,
+  formatReminder,
+  listReminders,
+} from '../reminders/store.js';
 
 export async function apiFetch(appKey, path, { method = 'GET', body, requireToken = true } = {}) {
   assertAppConfigured(appKey, { requireToken });
@@ -124,6 +130,60 @@ export const adapters = {
 
   async open_app(args) {
     return resolveLaunch(args.app, args.screen);
+  },
+
+  async request_location() {
+    const loc = getIdentity()?.location;
+    if (loc?.summary || loc?.label) {
+      return {
+        type: 'location',
+        mensaje: `Ya te ubico cerca de ${loc.label || loc.summary}.`,
+        label: loc.label || loc.summary,
+      };
+    }
+    return {
+      type: 'location_request',
+      mensaje: 'Para eso necesito tu ubicación. Pulsa Permitir cuando te lo pida el teléfono.',
+    };
+  },
+
+  async gara_set_reminder(args) {
+    const userId = getIdentity()?.user?.id;
+    const text = String(args?.text || '').trim();
+    if (!text) return { mensaje: 'Dime qué quieres que te recuerde.' };
+    const patch = { text, once: Boolean(args?.once) };
+    if (Number(args?.in_minutes) > 0) {
+      patch.at = Date.now() + Number(args.in_minutes) * 60 * 1000;
+      patch.once = true;
+    }
+    if (args?.hour != null && args.hour !== '') {
+      patch.hour = Number(args.hour);
+      patch.minute = Number(args.minute) || 0;
+    }
+    const item = addReminder(userId, patch);
+    return {
+      type: 'reminder',
+      mensaje: item ? `Te recuerdo: ${formatReminder(item)}.` : 'No pude guardar el aviso.',
+      reminder: item,
+    };
+  },
+
+  async gara_list_reminders() {
+    const list = listReminders(getIdentity()?.user?.id);
+    if (!list.length) return { type: 'reminder', mensaje: 'No tienes avisos pendientes.' };
+    return {
+      type: 'reminder',
+      mensaje: `Tienes ${list.length === 1 ? 'este aviso' : 'estos avisos'}: ${list.map(formatReminder).join('; ')}.`,
+      reminders: list,
+    };
+  },
+
+  async gara_cancel_reminder(args) {
+    const hit = cancelReminder(getIdentity()?.user?.id, args?.query);
+    return {
+      type: 'reminder',
+      mensaje: hit ? `He quitado el aviso de ${hit.text}.` : 'No encontré ese aviso.',
+    };
   },
 
   async mindra_create_emotion(args) {

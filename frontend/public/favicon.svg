@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <defs>
     <linearGradient id="sea" x1="8" y1="5" x2="26" y2="26" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#7dc0e0"/>
-      <stop offset="1" stop-color="#4a96c0"/>
+      <stop stop-color="#7ee0ff"/>
+      <stop offset="1" stop-color="#1aade6"/>
     </linearGradient>
   </defs>
   <!-- Pebble / burbuja principal -->
@@ -11,8 +11,8 @@
     d="M10.4 5.8c5.2-2.4 13.2-1.6 16.6 3.4 3.2 4.6 2.1 11.4-2.4 14.8-3.1 2.4-7.6 3-11.6 1.7C8.8 24.4 5.6 20.8 5.4 16.2 5.2 11.4 7.2 7.4 10.4 5.8Z"
   />
   <!-- Eco de conversación -->
-  <circle cx="25.2" cy="25.4" r="4.35" fill="#4a96c0"/>
-  <circle cx="29.15" cy="29.05" r="1.85" fill="#6bb0d6"/>
+  <circle cx="25.2" cy="25.4" r="4.35" fill="#1aade6"/>
+  <circle cx="29.15" cy="29.05" r="1.85" fill="#4ecaf5"/>
   <!-- G -->
   <path
     fill="none"

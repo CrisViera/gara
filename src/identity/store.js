@@ -177,3 +177,13 @@ export function removeLink(userId, appKey) {
   save(data);
   return data.links.length < before;
 }
+
+export function deleteUserAccount(userId) {
+  if (!userId) return false;
+  const data = load();
+  const before = data.users.length;
+  data.users = data.users.filter((u) => u.id !== userId);
+  data.links = data.links.filter((l) => l.userId !== userId);
+  save(data);
+  return data.users.length < before;
+}

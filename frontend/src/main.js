@@ -9,7 +9,7 @@ try {
   const dark = mode === 'dark' || (mode !== 'light' && prefersDark)
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.setAttribute('content', dark ? '#12202a' : '#e8f3fa')
+  if (meta) meta.setAttribute('content', dark ? '#0c1820' : '#d9f4ff')
 } catch {
   /* ignore */
 }

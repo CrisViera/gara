@@ -136,3 +136,10 @@ test('el prompt incluye las apps vinculadas', () => {
   assert.match(prompt, /Sin vincular: Mindra/);
   assert.doesNotMatch(prompt, /Si una app no está vinculada, dilo con claridad/);
 });
+
+test('el prompt usa el nombre de la persona', () => {
+  const prompt = buildSystemPrompt({ userName: 'Cris' });
+  assert.match(prompt, /se llama Cris/);
+  assert.match(prompt, /Tú eres Gara/);
+  assert.match(prompt, /Cris, lo he apuntado/);
+});

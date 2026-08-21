@@ -1,6 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inferUsualIntent, memoryPromptLines } from '../src/memory/store.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { config } from '../src/config.js';
+import {
+  inferUsualIntent,
+  learnFromUtterance,
+  memoryPromptLines,
+  replaceMemory,
+} from '../src/memory/store.js';
+
+const dir = mkdtempSync(join(tmpdir(), 'gara-mem-'));
+const prevFile = config.identityFile;
+config.identityFile = join(dir, 'identity.json');
+
+test.after(() => {
+  config.identityFile = prevFile;
+  rmSync(dir, { recursive: true, force: true });
+});
 
 test('inferUsualIntent añade la compra habitual', () => {
   const mem = {
@@ -30,8 +48,27 @@ test('memoryPromptLines describe hábitos y desayuno', () => {
     lastSerie: { ejercicio: 'Curl', repeticiones: 10, peso_kg: 12 },
     usualExercises: [{ ejercicio: 'Curl', repeticiones: 10, peso_kg: 12 }],
     typicalBreakfast: 'avena',
+    customs: ['me gusta el café corto'],
   });
   assert.ok(lines.some((l) => /leche/.test(l)));
   assert.ok(lines.some((l) => /Curl/.test(l)));
   assert.ok(lines.some((l) => /avena/.test(l)));
+  assert.ok(lines.some((l) => /café corto/.test(l)));
+});
+
+test('learnFromUtterance guarda desayuno y costumbres', () => {
+  const mem = learnFromUtterance('u-learn', 'Siempre desayuno avena con yogur');
+  assert.match(mem.typicalBreakfast, /avena/);
+  const again = learnFromUtterance('u-learn', 'Prefiero que me tutees y seas breve');
+  assert.ok(again.customs.some((c) => /tutees/.test(c)));
+  const lines = memoryPromptLines(again);
+  assert.ok(lines.some((l) => /Costumbres/.test(l)));
+});
+
+test('wipe vacía la memoria', () => {
+  replaceMemory('u-wipe', { typicalBreakfast: 'tostadas', notes: 'hola' });
+  const empty = replaceMemory('u-wipe', { wipe: true });
+  assert.equal(empty.typicalBreakfast, '');
+  assert.equal(empty.notes, '');
+  assert.deepEqual(empty.customs, []);
 });

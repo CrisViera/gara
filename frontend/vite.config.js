@@ -1,36 +1,51 @@
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import basicSsl from '@vitejs/plugin-basic-ssl'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const apiTarget = env.VITE_GARA_API_URL || 'http://127.0.0.1:4050'
+  const useHttps = env.VITE_HTTPS !== '0' && env.VITE_HTTPS !== 'false'
 
   return {
     plugins: [
       vue(),
+      ...(useHttps ? [basicSsl()] : []),
       VitePWA({
+        strategies: 'injectManifest',
+        srcDir: 'src',
+        filename: 'sw.js',
         registerType: 'autoUpdate',
         includeAssets: ['icons/icon-192.png', 'icons/icon-512.png', 'apple-touch-icon.png'],
+        injectManifest: {
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        },
         manifest: {
           name: 'Gara',
           short_name: 'Gara',
           description: 'Habla con Gara: tu capa de intención sobre Mindra, iGym, QueFalta y más.',
-          theme_color: '#e8f3fa',
-          background_color: '#f0f7fb',
+          theme_color: '#d9f4ff',
+          background_color: '#f3fbff',
           display: 'standalone',
           orientation: 'portrait-primary',
           lang: 'es',
           start_url: '/',
           scope: '/',
           share_target: {
-            action: '/',
-            method: 'GET',
-            enctype: 'application/x-www-form-urlencoded',
+            action: '/share',
+            method: 'POST',
+            enctype: 'multipart/form-data',
             params: {
               title: 'title',
               text: 'text',
               url: 'url',
+              files: [
+                {
+                  name: 'media',
+                  accept: ['image/*'],
+                },
+              ],
             },
           },
           categories: ['productivity', 'lifestyle'],
@@ -53,23 +68,6 @@ export default defineConfig(({ mode }) => {
             },
           ],
         },
-        workbox: {
-          navigateFallback: '/index.html',
-          runtimeCaching: [
-            {
-              urlPattern: ({ url }) => url.pathname === '/health',
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'gara-health',
-                networkTimeoutSeconds: 3,
-              },
-            },
-            {
-              urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
-              handler: 'NetworkOnly',
-            },
-          ],
-        },
         devOptions: {
           enabled: true,
           type: 'module',
@@ -77,8 +75,9 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     server: {
+      host: true,
       port: 4173,
-      // HTTPS ayuda a micrófono en algunos entornos; en local HTTP + localhost suele bastar
+      https: useHttps,
       proxy: {
         '/api': { target: apiTarget, changeOrigin: true },
         '/health': { target: apiTarget, changeOrigin: true },

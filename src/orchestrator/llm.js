@@ -3,8 +3,9 @@ import { config } from '../config.js';
 import { toLlmTools } from '../contracts/tools.js';
 import { describeLinkStatus } from '../identity/catalog.js';
 import { getIdentity } from '../identity/context.js';
+import { firstName } from '../identity/name.js';
 import { getMemory, memoryPromptLines } from '../memory/store.js';
-import { buildSystemPrompt, buildSynthPrompt } from '../prompts/system.js';
+import { buildSystemPrompt, buildSynthPrompt, identityInstructions } from '../prompts/system.js';
 
 let client;
 
@@ -43,9 +44,13 @@ function completionParams(extra = {}) {
  * @param {{ role: string, content: string }[]} messages
  */
 export async function planWithLlm(messages) {
-  const { linkedLabels, unlinkedLabels } = describeLinkStatus(getIdentity()?.links || {});
-  const memoryLines = memoryPromptLines(getMemory(getIdentity()?.user?.id));
-  const system = buildSystemPrompt({ dryRun: config.dryRun, linkedLabels, unlinkedLabels, memoryLines });
+  const identity = getIdentity();
+  const { linkedLabels, unlinkedLabels } = describeLinkStatus(identity?.links || {});
+  const memoryLines = memoryPromptLines(getMemory(identity?.user?.id));
+  const userName = firstName(identity?.user);
+  const loc = identity?.location;
+  const placeSummary = loc?.summary || loc?.label || '';
+  const system = buildSystemPrompt({ dryRun: config.dryRun, linkedLabels, unlinkedLabels, memoryLines, userName, placeSummary });
   try {
     const completion = await getClient().chat.completions.create(
       completionParams({
@@ -146,7 +151,7 @@ export async function synthesizeReply(input) {
       temperature: 0.55,
       max_tokens: 280,
       messages: [
-        { role: 'system', content: buildSynthPrompt() },
+        { role: 'system', content: buildSynthPrompt({ userName: firstName(getIdentity()?.user) }) },
         ...history.slice(-4),
         { role: 'user', content: userBlock },
       ],
@@ -162,6 +167,8 @@ export async function synthesizeReply(input) {
  */
 export async function chatAsPerson(messages, extra = {}) {
   if (!config.groqApiKey) return null;
+  const userName = firstName(getIdentity()?.user);
+  const who = identityInstructions(userName);
   try {
     return await collectText({
       temperature: 0.6,
@@ -169,8 +176,7 @@ export async function chatAsPerson(messages, extra = {}) {
       messages: [
         {
           role: 'system',
-          content:
-            'Eres Gara, una persona cercana. Español natural, breve, sin tools ni tecnicismos. Si preguntan qué haces, explica con calidez que le ayudas con sus apps del día a día.',
+          content: `Eres Gara, una asistente cercana. Español natural, breve, sin tools ni tecnicismos. ${who} Si preguntan qué haces, explica con calidez que le ayudas con sus apps del día a día.`,
         },
         ...messages.slice(-10),
       ],

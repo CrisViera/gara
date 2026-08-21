@@ -24,13 +24,14 @@ function identityStore(req) {
 }
 
 function turnInput(body) {
-  const { message, text, history, pending, lastWrite, image } = body || {};
+  const { message, text, history, pending, lastWrite, image, location } = body || {};
   return {
     text: message ?? text ?? '',
     history: Array.isArray(history) ? history : [],
     pending: pending ?? null,
     lastWrite: lastWrite ?? null,
     image: image || null,
+    location: location || null,
   };
 }
 

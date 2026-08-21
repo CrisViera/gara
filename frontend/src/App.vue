@@ -12,17 +12,35 @@ import {
   sendChatStream,
   transcribeAudio,
   undoRemoteAction,
+  exportAccount,
+  deleteAccount,
 } from './api/gara.js'
 import AccountPanel from './components/AccountPanel.vue'
 import ActionCard from './components/ActionCard.vue'
 import AuthScreen from './components/AuthScreen.vue'
+import CookieBanner from './components/CookieBanner.vue'
+import LegalSheet from './components/LegalSheet.vue'
 import Onboarding from './components/Onboarding.vue'
+import VoiceListenOverlay from './components/VoiceListenOverlay.vue'
 import { useAuth } from './composables/useAuth.js'
+import { useConsent } from './composables/useConsent.js'
 import { useConversations } from './composables/useConversations.js'
+import { useLocation } from './composables/useLocation.js'
+import { isNetworkError, useOfflineQueue } from './composables/useOfflineQueue.js'
+import { useSchedule } from './composables/useSchedule.js'
+import { consumeShareTarget } from './composables/useShareTarget.js'
 import { useVoice, voiceCapabilities } from './composables/useVoice.js'
+import { cookiesText, privacyText } from './legal/texts.js'
 
 const auth = useAuth()
 const { user, ready } = auth
+const geo = useLocation()
+const cookies = useConsent()
+const schedule = useSchedule()
+const outbox = useOfflineQueue()
+const queued = ref(0)
+const legalKind = ref('')
+const legalDoc = computed(() => (legalKind.value === 'cookies' ? cookiesText : privacyText))
 const accountOpen = ref(false)
 const accountFocus = ref('')
 const store = useConversations()
@@ -81,6 +99,9 @@ const memory = ref({
   skipGymDays: [],
   tone: 'tu',
   notes: '',
+  briefingHour: 8,
+  briefingOn: true,
+  notifyOn: true,
 })
 const greetingChips = ref([])
 let chatAbort = null
@@ -91,6 +112,15 @@ const active = computed(() => conversations.value.find((c) => c.id === activeId.
 const messages = computed(() => active.value?.messages || [])
 const pending = computed(() => active.value?.pending || null)
 const canSend = computed(() => (input.value.trim().length > 0 || pendingImage.value) && !sending.value)
+const displayName = computed(() => {
+  const raw = String(user.value?.name || '').trim()
+  const first = raw.split(/\s+/)[0] || ''
+  if (first.length < 2) return ''
+  return first.charAt(0).toUpperCase() + first.slice(1)
+})
+const voiceHudOpen = computed(
+  () => voiceMode.value || listening.value || speaking.value || voiceTurn.value === 'thinking',
+)
 
 const phaseCopy = computed(() => {
   const p = streamPhase.value
@@ -253,12 +283,14 @@ onMounted(async () => {
   activeId.value = list[0]?.id
   maybeShowOnboarding()
   hydrateGreeting()
-  const shared = new URLSearchParams(window.location.search)
-  const sharedText = [shared.get('text'), shared.get('title'), shared.get('url')].filter(Boolean).join('\n')
-  if (sharedText) {
-    input.value = sharedText
-    history.replaceState({}, '', window.location.pathname)
+  queued.value = outbox.list().length
+  const shared = await consumeShareTarget()
+  if (shared?.text) input.value = shared.text
+  if (shared?.image) pendingImage.value = { dataUrl: shared.image, name: 'compartida' }
+  if (user.value) {
+    schedule.start(() => ({ memory: memory.value, name: displayName.value }))
   }
+  window.addEventListener('online', flushOutbox)
 
   onResize = () => {
     isCompact.value = window.innerWidth < 960
@@ -301,9 +333,14 @@ watch(sending, async (busy) => {
   focusInput({ force: keepKeyboardAfterSend })
   keepKeyboardAfterSend = false
   resizeInput()
-  if (voiceMode.value && !ttsEnabled.value && !speaking.value) {
+  if (!voiceMode.value) return
+  if (!ttsEnabled.value) {
     voice.resumeListening()
+    return
   }
+  window.setTimeout(() => {
+    if (voiceMode.value && voice.state === 'thinking') voice.resumeListening()
+  }, 1200)
 })
 
 watch(input, () => nextTick(resizeInput))
@@ -335,7 +372,7 @@ function composerHeld() {
 function isInteractiveTarget(el) {
   return Boolean(
     el?.closest?.(
-      'button, a, input, select, label, [role="button"], [role="menuitem"], [role="menu"], .sidebar, .overlay, .onboard, .msg-more, .attach-wrap, .topbar, .scrim, .suggestions, .dock-chips, .thread-confirm, .confirm, .voice-stage, .voice-actions, .chip, .account-panel',
+      'button, a, input, select, label, [role="button"], [role="menuitem"], [role="menu"], .sidebar, .overlay, .onboard, .msg-more, .attach-wrap, .topbar, .scrim, .suggestions, .dock-chips, .thread-confirm, .confirm, .voice-hud, .chip, .account-panel',
     ),
   )
 }
@@ -393,6 +430,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onConvKeydown)
   chatAbort?.abort()
   if (convSyncTimer) clearTimeout(convSyncTimer)
+  window.removeEventListener('online', flushOutbox)
+  schedule.stop()
   voice.destroy()
 })
 
@@ -524,9 +563,11 @@ function openAccount(appKey = '') {
   accountOpen.value = true
 }
 
-watch(user, () => {
+watch(user, (u) => {
   refreshList()
   activeId.value = store.list()[0]?.id
+  if (u) schedule.start(() => ({ memory: memory.value, name: displayName.value }))
+  else schedule.stop()
 })
 
 function refreshList() {
@@ -724,7 +765,47 @@ function onDocPointerDown(e) {
 
 function onConvKeydown(e) {
   if (e.key !== 'Escape') return
+  if (voiceHudOpen.value) {
+    stopVoiceHud()
+    return
+  }
   closeConvUi()
+}
+
+function stopVoiceHud() {
+  voiceError.value = ''
+  voiceMode.value = false
+  voice.stopListening()
+  voice.stopSpeaking()
+  liveTranscript.value = ''
+}
+
+function onVoiceHudReady() {
+  if (voiceTurn.value === 'thinking') {
+    voice.resumeListening()
+    return
+  }
+  voice.commitNow()
+}
+
+function onVoiceHudBarge() {
+  if (voiceTurn.value === 'thinking') {
+    voice.resumeListening()
+    return
+  }
+  if (!speaking.value) return
+  voice.stopSpeaking()
+  liveTranscript.value = ''
+  if (voiceMode.value) voice.resumeListening()
+}
+
+async function onAllowLocation() {
+  try {
+    await geo.request()
+    await submit('Ya tienes acceso a mi ubicación')
+  } catch (err) {
+    voiceError.value = err.message || 'No pude usar la ubicación'
+  }
 }
 
 /**
@@ -787,6 +868,7 @@ async function submit(text, opts = {}) {
     pending: active.value.pending,
     lastWrite: findLastWrite(nextMessages),
     image,
+    location: geo.payload(),
   }
 
   chatAbort = new AbortController()
@@ -858,28 +940,43 @@ async function submit(text, opts = {}) {
       .catch(() => {})
     sending.value = false
     streamPhase.value = ''
+    if (outbox.list().length) nextTick(() => flushOutbox())
     if (ttsEnabled.value && (opts.fromVoice || voiceMode.value)) {
       if (streamedSpeech || speakBuf.trim()) {
-        await voice.flushSpeak(speakBuf, { resumeListen: voiceMode.value })
+        voice.flushSpeak(speakBuf, { resumeListen: Boolean(voiceMode.value) })
       } else {
-        await voice.speak(reply, { resumeListen: voiceMode.value })
+        voice.speak(reply, { resumeListen: Boolean(voiceMode.value) })
       }
     } else if (voiceMode.value) {
       voice.resumeListening()
     }
   } catch (err) {
-    const msg = err.message || 'Error al hablar con Gara'
-    patchMessage(garaId, () => ({
-      id: garaId,
-      role: 'system',
-      text: msg,
-      meta: { retryable: true, retryText: content, retryImage: image },
-    }))
-    persistActive({})
+    if (isNetworkError(err)) {
+      outbox.enqueue({ text: content, image })
+      queued.value = outbox.list().length
+      patchMessage(garaId, () => ({
+        id: garaId,
+        role: 'system',
+        text: 'Sin red. Lo envío cuando vuelva la conexión.',
+        meta: { queued: true },
+      }))
+      persistActive({})
+    } else {
+      const msg = err.message || 'Error al hablar con Gara'
+      patchMessage(garaId, () => ({
+        id: garaId,
+        role: 'system',
+        text: msg,
+        meta: { retryable: true, retryText: content, retryImage: image },
+      }))
+      persistActive({})
+    }
     if (ttsEnabled.value && (opts.fromVoice || voiceMode.value)) {
-      await voice.speak('Perdona, algo ha fallado. ¿Lo intentamos otra vez?', {
-        resumeListen: voiceMode.value,
+      voice.speak('Perdona, algo ha fallado. ¿Lo intentamos otra vez?', {
+        resumeListen: Boolean(voiceMode.value),
       })
+    } else if (voiceMode.value) {
+      voice.resumeListening()
     }
   } finally {
     sending.value = false
@@ -998,6 +1095,76 @@ async function persistMemoryPatch(patch) {
   try {
     const data = await saveMemory(patch)
     if (data?.memory) memory.value = data.memory
+  } catch {
+    /* ignore */
+  }
+}
+
+async function flushOutbox() {
+  if (sending.value) return
+  const job = outbox.shift()
+  queued.value = outbox.list().length
+  if (!job) return
+  if (job.image) pendingImage.value = { dataUrl: job.image, name: 'cola' }
+  await submit(job.text || '')
+  queued.value = outbox.list().length
+}
+
+async function requestNotify(on) {
+  if (!on) {
+    persistMemoryPatch({ notifyOn: false })
+    return
+  }
+  try {
+    await schedule.request()
+    persistMemoryPatch({ notifyOn: true })
+  } catch (err) {
+    persistMemoryPatch({ notifyOn: false })
+    status.value = { ...status.value, label: err.message || 'Sin avisos' }
+  }
+}
+
+async function downloadMyData() {
+  try {
+    const data = await exportAccount()
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'gara-datos.json'
+    a.click()
+    URL.revokeObjectURL(url)
+  } catch {
+    /* ignore */
+  }
+}
+
+async function deleteMyAccount() {
+  try {
+    await deleteAccount()
+    outbox.clear()
+    queued.value = 0
+    try {
+      localStorage.clear()
+    } catch {
+      /* ignore */
+    }
+    await auth.logout()
+  } catch {
+    /* ignore */
+  }
+}
+
+async function wipeChats() {
+  try {
+    if (convSyncTimer) {
+      clearTimeout(convSyncTimer)
+      convSyncTimer = null
+    }
+    const next = store.replaceAll([])
+    conversations.value = next
+    activeId.value = next[0]?.id || null
+    await saveConversationsRemote([]).catch(() => {})
   } catch {
     /* ignore */
   }
@@ -1128,13 +1295,6 @@ function onMicClick() {
   toggleDictation()
 }
 
-function onVoiceStageClick() {
-  if (!speaking.value) return
-  voice.stopSpeaking()
-  liveTranscript.value = ''
-  if (voiceMode.value) voice.resumeListening()
-}
-
 function toggleDictation() {
   voiceError.value = ''
   if (!voiceCaps.stt) {
@@ -1202,7 +1362,7 @@ function formatTime(ts) {
 </script>
 
 <template>
-  <AuthScreen v-if="ready && !user" @done="onAuthed" />
+  <AuthScreen v-if="ready && !user" @done="onAuthed" @open-legal="legalKind = $event" />
   <div v-else-if="!ready" class="boot">Cargando Gara…</div>
   <div v-else class="app" :data-sidebar="sidebarOpen ? 'open' : 'closed'" :data-voice="voiceMode">
     <Transition name="onboard">
@@ -1423,6 +1583,7 @@ function formatTime(ts) {
                   @undo="undoFromCard(item.msg.id, ai)"
                   @option="onCardOption($event, item.msg, action)"
                   @confirm="submit($event)"
+                  @location="onAllowLocation"
                   @apply-checks="applyBought"
                 />
               </div>
@@ -1523,48 +1684,11 @@ function formatTime(ts) {
         </div>
 
         <div class="composer-dock">
-          <Transition name="fade">
-            <div
-              v-if="voiceMode"
-              class="voice-stage"
-              :data-listening="listening"
-              :data-speaking="speaking"
-              :data-turn="voiceTurn"
-              role="button"
-              tabindex="0"
-              @click="onVoiceStageClick"
-              @keydown.enter.prevent="onVoiceStageClick"
-            >
-              <div class="voice-bars" aria-hidden="true">
-                <i /><i /><i /><i /><i />
-              </div>
-              <p class="voice-copy">
-                {{
-                  voiceTurn === 'speaking'
-                    ? 'Habla para cortarla, o tócala'
-                    : voiceTurn === 'thinking'
-                      ? 'Entendiendo…'
-                      : voiceTurn === 'listening'
-                        ? 'Te escucho · espera un segundo al terminar'
-                        : 'Modo voz'
-                }}
-              </p>
-              <p v-if="liveTranscript" class="live-transcript">{{ liveTranscript }}</p>
-              <div class="voice-actions">
-                <button
-                  v-if="voiceTurn === 'listening'"
-                  type="button"
-                  class="voice-ready"
-                  @click.stop="voice.commitNow()"
-                >
-                  Listo
-                </button>
-                <button type="button" class="voice-exit" @click.stop="toggleVoiceMode">Salir de voz</button>
-              </div>
-            </div>
-          </Transition>
-
-          <p v-if="voiceError" class="voice-error">{{ voiceError }}</p>
+          <p v-if="queued" class="queue-banner">
+            {{ queued === 1 ? 'Hay 1 mensaje en espera de red.' : `Hay ${queued} mensajes en espera de red.` }}
+            <button type="button" class="stop-link" @click="flushOutbox">Reintentar</button>
+          </p>
+          <p v-if="voiceError && !voiceHudOpen" class="voice-error">{{ voiceError }}</p>
           <div v-if="pendingImage" class="photo-preview">
             <img :src="pendingImage.dataUrl" alt="Foto para iGym" />
             <div class="photo-meta">
@@ -1702,6 +1826,18 @@ function formatTime(ts) {
         </div>
       </section>
     </div>
+    <Transition name="hud">
+      <VoiceListenOverlay
+        v-if="voiceHudOpen"
+        :turn="voiceTurn"
+        :transcript="liveTranscript"
+        :error="voiceError"
+        :name="displayName"
+        @stop="stopVoiceHud"
+        @ready="onVoiceHudReady"
+        @barge="onVoiceHudBarge"
+      />
+    </Transition>
     <AccountPanel
       :open="accountOpen"
       :focus-app="accountFocus"
@@ -1711,8 +1847,31 @@ function formatTime(ts) {
       @close="accountOpen = false"
       @toggle-tts="toggleTts"
       @save-memory="persistMemoryPatch"
+      @wipe-chats="wipeChats"
+      @open-legal="legalKind = $event"
+      @reset-consent="cookies.reset()"
+      @request-notify="requestNotify"
+      @export-data="downloadMyData"
+      @delete-account="deleteMyAccount"
     />
   </div>
+  <Transition name="lift">
+    <CookieBanner
+      v-if="cookies.needed()"
+      @accept="cookies.acceptAll()"
+      @essentials="cookies.essentialsOnly()"
+      @open="legalKind = $event"
+    />
+  </Transition>
+  <Transition name="sheet">
+    <LegalSheet
+      v-if="legalKind"
+      :kind="legalKind"
+      :doc="legalDoc"
+      @close="legalKind = ''"
+      @switch="legalKind = $event"
+    />
+  </Transition>
 </template>
 
 <style scoped>
@@ -1806,12 +1965,12 @@ function formatTime(ts) {
   cursor: pointer;
   color: #fff;
   background: var(--sea-deep);
-  box-shadow: 0 8px 18px rgba(74, 150, 192, 0.24);
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--sea-deep) 28%, transparent);
   touch-action: manipulation;
-  transition: transform 0.18s ease, background 0.18s ease;
+  transition: transform 0.22s var(--ease-spring), background 0.18s ease, box-shadow 0.22s ease;
 }
 .new-btn:active {
-  transform: scale(0.97);
+  transform: scale(0.96);
   background: var(--sea);
 }
 
@@ -2042,7 +2201,7 @@ function formatTime(ts) {
   background: var(--sea-soft);
 }
 .conv-item[data-active='true'] {
-  border-color: rgba(107, 176, 214, 0.4);
+  border-color: color-mix(in srgb, var(--sea) 45%, var(--line));
   background: var(--sea-soft);
 }
 .conv-title {
@@ -2245,6 +2404,20 @@ function formatTime(ts) {
   overflow: visible;
   background: transparent;
   z-index: 3;
+}
+.queue-banner {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--sea-soft);
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  padding: 0.55rem 0.75rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .bubble {
@@ -2463,13 +2636,24 @@ function formatTime(ts) {
   font-size: 0.88rem;
   font-weight: 500;
   cursor: pointer;
-  transition: transform 0.18s ease, border-color 0.15s, background 0.15s, color 0.15s;
-  box-shadow: 0 4px 14px rgba(74, 150, 192, 0.06);
+  transition: transform 0.22s var(--ease-spring), border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--sea) 10%, transparent);
+  animation: pop-in 0.42s var(--ease-spring) both;
   touch-action: manipulation;
 }
+.dock-chips .chip:nth-child(1),
+.suggestions .chip:nth-child(1) { animation-delay: 0.02s; }
+.dock-chips .chip:nth-child(2),
+.suggestions .chip:nth-child(2) { animation-delay: 0.07s; }
+.dock-chips .chip:nth-child(3),
+.suggestions .chip:nth-child(3) { animation-delay: 0.12s; }
+.dock-chips .chip:nth-child(4),
+.suggestions .chip:nth-child(4) { animation-delay: 0.17s; }
+.dock-chips .chip:nth-child(5),
+.suggestions .chip:nth-child(5) { animation-delay: 0.22s; }
 .chip:active:not(:disabled) {
-  transform: scale(0.96);
-  border-color: rgba(107, 176, 214, 0.5);
+  transform: scale(0.95);
+  border-color: color-mix(in srgb, var(--sea) 55%, var(--line));
   background: var(--sea-soft);
   color: var(--ink);
 }
@@ -2518,84 +2702,6 @@ function formatTime(ts) {
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line);
-}
-
-.voice-stage {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.65rem 0.8rem 0.45rem;
-  border-radius: 1.1rem;
-  background: color-mix(in srgb, var(--sea-soft) 75%, var(--surface));
-  border: 1px solid var(--line);
-  cursor: pointer;
-}
-.voice-bars {
-  display: flex;
-  gap: 0.28rem;
-  height: 1.4rem;
-  align-items: flex-end;
-}
-.voice-bars i {
-  width: 0.28rem;
-  border-radius: 99px;
-  background: var(--sea-deep);
-  animation: voice-eq 0.9s ease-in-out infinite;
-  animation-play-state: paused;
-}
-.voice-bars i:nth-child(2) { animation-delay: 0.1s; height: 60%; }
-.voice-bars i:nth-child(3) { animation-delay: 0.2s; height: 100%; }
-.voice-bars i:nth-child(4) { animation-delay: 0.15s; height: 70%; }
-.voice-bars i:nth-child(1),
-.voice-bars i:nth-child(5) { height: 40%; }
-.voice-stage[data-listening='true'] .voice-bars i,
-.voice-stage[data-speaking='true'] .voice-bars i {
-  animation-play-state: running;
-}
-.voice-stage[data-turn='thinking'] .voice-bars i {
-  animation-play-state: paused;
-  opacity: 0.45;
-}
-.voice-actions {
-  display: flex;
-  gap: 0.85rem;
-  align-items: center;
-}
-.voice-ready {
-  border: 0;
-  background: var(--sea-deep);
-  color: #fff;
-  font-weight: 700;
-  font-size: 0.78rem;
-  cursor: pointer;
-  padding: 0.28rem 0.7rem;
-  border-radius: 99px;
-}
-.voice-copy {
-  margin: 0;
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--sea-deep);
-}
-.live-transcript {
-  margin: 0;
-  font-size: 0.88rem;
-  color: var(--ink);
-  text-align: center;
-}
-.voice-exit {
-  border: 0;
-  background: none;
-  color: var(--mist);
-  font-weight: 700;
-  font-size: 0.78rem;
-  cursor: pointer;
-  padding: 0.2rem;
-}
-@keyframes voice-eq {
-  0%, 100% { transform: scaleY(0.45); }
-  50% { transform: scaleY(1); }
 }
 
 .voice-error {
@@ -2649,10 +2755,7 @@ function formatTime(ts) {
 }
 .composer:focus-within {
   border-color: var(--sea);
-  box-shadow:
-    0 3px 8px color-mix(in srgb, var(--sea) 12%, transparent),
-    0 8px 22px color-mix(in srgb, var(--sea) 16%, transparent),
-    0 0 0 3px color-mix(in srgb, var(--sea) 14%, transparent);
+  animation: composer-border 2.4s ease-in-out infinite;
 }
 .composer textarea {
   position: relative;
@@ -2806,12 +2909,12 @@ function formatTime(ts) {
 .action-btn.mic {
   color: #fff;
   background: var(--sea);
-  box-shadow: 0 6px 16px rgba(107, 176, 214, 0.3);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--sea) 35%, transparent);
 }
 .action-btn.mic[data-on='true'] {
-  background: #5a9ec8;
+  background: var(--sea-deep);
   color: #fff;
-  box-shadow: 0 6px 16px rgba(90, 158, 200, 0.35);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--sea-deep) 38%, transparent);
 }
 .action-btn.send {
   color: #fff;
@@ -2850,15 +2953,15 @@ function formatTime(ts) {
 
 .msg-enter-active,
 .msg-leave-active {
-  transition: all 0.28s ease;
+  transition: all 0.42s var(--ease-spring);
 }
 .msg-enter-from {
   opacity: 0;
-  transform: translateY(10px) scale(0.98);
+  transform: translateY(16px) scale(0.96);
 }
 .msg-leave-to {
   opacity: 0;
-  transform: translateY(-6px);
+  transform: translateY(-8px) scale(0.98);
 }
 .bubble.arriving.msg-enter-from,
 .bubble.arriving.msg-enter-active,
@@ -2898,6 +3001,15 @@ function formatTime(ts) {
   transform: translateY(6px);
 }
 
+.hud-enter-active,
+.hud-leave-active {
+  transition: opacity 0.35s ease;
+}
+.hud-enter-from,
+.hud-leave-to {
+  opacity: 0;
+}
+
 .pop-enter-active,
 .pop-leave-active {
   transition: opacity 0.32s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
@@ -2906,6 +3018,32 @@ function formatTime(ts) {
 .pop-leave-to {
   opacity: 0;
   transform: translateY(8px) scale(0.96);
+}
+
+.lift-enter-active,
+.lift-leave-active {
+  transition: opacity 0.38s var(--ease-out), transform 0.45s var(--ease-spring);
+}
+.lift-enter-from,
+.lift-leave-to {
+  opacity: 0;
+  transform: translateY(28px) scale(0.96);
+}
+.sheet-enter-active,
+.sheet-leave-active {
+  transition: opacity 0.35s var(--ease-out);
+}
+.sheet-enter-active :deep(.sheet),
+.sheet-leave-active :deep(.sheet) {
+  transition: transform 0.48s var(--ease-spring);
+}
+.sheet-enter-from,
+.sheet-leave-to {
+  opacity: 0;
+}
+.sheet-enter-from :deep(.sheet),
+.sheet-leave-to :deep(.sheet) {
+  transform: translateY(100%);
 }
 
 .onboard-enter-active,
@@ -3030,8 +3168,8 @@ function formatTime(ts) {
     visibility: visible;
     pointer-events: auto;
     transition:
-      transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
-      visibility 0.4s;
+      transform 0.45s var(--ease-spring),
+      visibility 0.45s;
   }
 
   .app[data-sidebar='closed'] .sidebar {
@@ -3087,6 +3225,12 @@ function formatTime(ts) {
     transform: translateY(-1px);
     background: var(--sea);
   }
+  .chip:hover:not(:disabled) {
+    transform: translateY(-2px);
+    border-color: var(--sea);
+    color: var(--ink);
+    background: var(--sea-soft);
+  }
   .menu-btn:hover,
   .icon-btn:hover,
   .ghost-save:hover {
@@ -3126,9 +3270,6 @@ function formatTime(ts) {
   }
   .btn.ghost:hover:not(:disabled) {
     background: var(--sea-soft);
-  }
-  .voice-exit:hover {
-    color: var(--ink);
   }
   .msg-more-btn:hover,
   .msg-menu button:hover {
@@ -3257,9 +3398,9 @@ function formatTime(ts) {
 @media (prefers-reduced-motion: reduce) {
   .thread-confirm,
   .bubble-text[data-stream='true']::after,
-  .voice-bars i,
   .action-btn.send.is-launching,
-  .composer:focus-within {
+  .composer:focus-within,
+  .chip {
     animation: none;
   }
   .composer textarea {
@@ -3281,7 +3422,15 @@ function formatTime(ts) {
   .pop-enter-active,
   .pop-leave-active,
   .fade-enter-active,
-  .fade-leave-active {
+  .fade-leave-active,
+  .lift-enter-active,
+  .lift-leave-active,
+  .sheet-enter-active,
+  .sheet-leave-active,
+  .sheet-enter-active :deep(.sheet),
+  .sheet-leave-active :deep(.sheet),
+  .msg-enter-active,
+  .msg-leave-active {
     transition: opacity 0.15s ease;
   }
   .fan-enter-active .attach-opt,
@@ -3294,7 +3443,11 @@ function formatTime(ts) {
   .onboard-enter-from :deep(.sheet),
   .onboard-leave-to :deep(.sheet),
   .pop-enter-from,
-  .pop-leave-to {
+  .pop-leave-to,
+  .lift-enter-from,
+  .lift-leave-to,
+  .sheet-enter-from :deep(.sheet),
+  .sheet-leave-to :deep(.sheet) {
     transform: none;
   }
 }

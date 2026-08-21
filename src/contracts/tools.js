@@ -38,6 +38,23 @@ export const TOOLS = [
     },
   },
   {
+    name: 'request_location',
+    app: 'gara',
+    autonomy: 'auto',
+    description:
+      'Pide permiso de ubicación del dispositivo. Úsalo si pregunta dónde está, el tiempo, sitios cerca, o si la zona ayudaría Y en el contexto AÚN NO hay ubicación. Si ya aparece una zona o el tiempo en el sistema, no lo uses.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        reason: {
+          type: ['string', 'null'],
+          description: 'Por qué la pides, en una frase (tiempo, sitios cerca, dónde está).',
+        },
+      },
+    },
+  },
+  {
     name: 'open_app',
     app: 'gara',
     autonomy: 'auto',
@@ -956,6 +973,44 @@ export const TOOLS = [
         confirmed: { type: 'boolean' },
       },
       required: ['query', 'decision', 'confirmed'],
+    },
+  },
+  {
+    name: 'gara_set_reminder',
+    app: 'gara',
+    autonomy: 'auto',
+    description:
+      'Crea un aviso o recordatorio en Gara (no en las otras apps). «recuérdame creatina a las 10», «avísame en 20 minutos». No lo uses para hábitos (desayuno habitual); eso es memoria.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        text: { type: 'string', description: 'Qué hay que recordar, breve' },
+        hour: { type: ['number', 'null'], description: 'Hora 0-23 si es a una hora' },
+        minute: { type: ['number', 'null'], description: 'Minutos 0-59' },
+        in_minutes: { type: ['number', 'null'], description: 'Dentro de N minutos (aviso único)' },
+        once: { type: 'boolean', description: 'true si solo una vez' },
+      },
+      required: ['text'],
+    },
+  },
+  {
+    name: 'gara_list_reminders',
+    app: 'gara',
+    autonomy: 'auto',
+    description: 'Lista los avisos pendientes. «qué recordatorios tengo».',
+    parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
+  },
+  {
+    name: 'gara_cancel_reminder',
+    app: 'gara',
+    autonomy: 'auto',
+    description: 'Cancela un aviso por texto. «cancela el recordatorio de creatina».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: { query: { type: 'string' } },
+      required: ['query'],
     },
   },
 ];

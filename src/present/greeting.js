@@ -1,11 +1,7 @@
 import { decorateAction } from './cards.js';
 import { getIdentity } from '../identity/context.js';
+import { firstName } from '../identity/name.js';
 import { executeTool } from '../adapters/index.js';
-
-function firstName(user) {
-  const raw = String(user?.name || '').trim();
-  return raw.split(/\s+/)[0] || '';
-}
 
 function helloByHour(date = new Date()) {
   const h = date.getHours();
@@ -57,7 +53,7 @@ export async function buildGreeting() {
   const links = identity?.links || {};
   const name = firstName(user);
   const hello = helloByHour();
-  const greet = name ? `${hello}, ${name}.` : `${hello}.`;
+  const greet = name ? `${hello}, ${name}` : hello;
   const hour = new Date().getHours();
 
   const linked = Object.entries(links)
@@ -66,7 +62,7 @@ export async function buildGreeting() {
 
   if (!linked.length) {
     return {
-      reply: `${greet} Vincula una app desde cuenta y empiezo a echarte un cable de verdad. ¿Por dónde empezamos?`,
+      reply: `${greet}. Soy Gara. Vincula una app desde cuenta y empiezo a echarte un cable de verdad. ¿Por dónde empezamos?`,
       actions: [],
       chips: chipsFor({ linked, hour, empty: true }),
       context: { linked: [], empty: true },
@@ -86,8 +82,8 @@ export async function buildGreeting() {
   const bits = actions.map(snippet).filter(Boolean).slice(0, 3);
 
   const reply = bits.length
-    ? `${greet} ${bits.join(' ')} ¿En qué te ayudo?`
-    : `${greet} Estoy al tanto de ${linked.length === 1 ? 'tu app' : 'tus apps'}. ¿En qué te ayudo?`;
+    ? `${greet}. ${bits.join(' ')} ¿En qué te ayudo?`
+    : `${greet}. Soy Gara. Estoy al tanto de ${linked.length === 1 ? 'tu app' : 'tus apps'}. ¿En qué te ayudo?`;
 
   return {
     reply,

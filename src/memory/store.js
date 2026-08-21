@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { config } from '../config.js';
+import { foldText, splitNamedList } from '../intent/phrases.js';
 
 function fileFor(userId) {
   return join(dirname(config.identityFile), 'memory', `${userId}.json`);
@@ -16,6 +17,10 @@ function blank() {
     skipGymDays: [],
     tone: 'tu',
     notes: '',
+    customs: [],
+    briefingHour: 8,
+    briefingOn: true,
+    notifyOn: true,
     updatedAt: Date.now(),
   };
 }
@@ -63,6 +68,13 @@ export function sanitizeMemory(parsed = {}) {
     skipGymDays: days,
     tone: ['tu', 'usted', 'cercano', 'directo'].includes(parsed.tone) ? parsed.tone : 'tu',
     notes: String(parsed.notes || '').slice(0, 400),
+    customs: asList(parsed.customs)
+      .map((c) => String(c || '').replace(/\s+/g, ' ').trim())
+      .filter((c) => c.length >= 6)
+      .slice(0, 12),
+    briefingHour: Math.min(23, Math.max(0, Number(parsed.briefingHour ?? 8) || 8)),
+    briefingOn: parsed.briefingOn !== false,
+    notifyOn: parsed.notifyOn !== false,
   };
 }
 
@@ -88,6 +100,80 @@ function bumpExercise(list, item) {
   ].slice(0, 8);
 }
 
+function pushCustom(list, fact) {
+  const f = String(fact || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[.,;:]+$/, '')
+    .slice(0, 120);
+  if (f.length < 8) return list;
+  if (/^(hola )?soy |me llamo |mi nombre es /.test(f.toLowerCase())) return list;
+  const rest = (list || []).filter((x) => String(x).toLowerCase() !== f.toLowerCase());
+  return [f, ...rest].slice(0, 12);
+}
+
+const WEEKDAYS = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
+
+/** Aprende costumbres dichas en conversación. */
+export function learnFromUtterance(userId, text) {
+  if (!userId) return getMemory(userId);
+  const raw = String(text || '').trim();
+  const t = foldText(raw);
+  if (t.length < 12) return getMemory(userId);
+  if (/ya tienes (acceso a )?mi ubicacion/.test(t)) return getMemory(userId);
+
+  const mem = load(userId);
+  const next = { ...mem };
+  let changed = false;
+
+  const breakfast = t.match(
+    /(?:siempre )?desayuno(?: siempre| habitual)?(?: es| como)? (?!hoy|ayer)(.{4,70})$/,
+  );
+  if (breakfast?.[1] && !/que |hoy |ayer /.test(breakfast[1])) {
+    next.typicalBreakfast = breakfast[1].trim().slice(0, 80);
+    changed = true;
+  }
+
+  const skipped = WEEKDAYS.filter(
+    (d) =>
+      new RegExp(`no (voy|entreno).{0,24}(gym|gimnasio).{0,12}${d}`).test(t) ||
+      new RegExp(`${d}.{0,16}no (voy|entreno)`).test(t),
+  );
+  if (skipped.length) {
+    next.skipGymDays = [...new Set([...(mem.skipGymDays || []), ...skipped])].slice(0, 7);
+    changed = true;
+  }
+
+  const buy = t.match(/siempre compro (.+)/);
+  if (buy?.[1]) {
+    let products = mem.usualProducts;
+    for (const name of splitNamedList(buy[1]).slice(0, 6)) {
+      products = bumpProduct(products, { producto: name, cantidad: 1 });
+    }
+    next.usualProducts = products;
+    changed = true;
+  }
+
+  const routine = t.match(/rutina(?: de gym| de gimnasio)?(?: se llama| es| se nombra)? (.+)/);
+  if (routine?.[1] && routine[1].length < 60) {
+    next.routineName = routine[1].trim().slice(0, 80);
+    changed = true;
+  }
+
+  const pref =
+    t.match(/prefiero (?:que )?(.{8,80})/) ||
+    t.match(/me gusta(?:ria)? que (.{8,80})/) ||
+    t.match(/acostumbro (?:a )?(.{8,80})/) ||
+    t.match(/siempre (?:hago|tomo|bebo) (.{6,70})/);
+  if (pref?.[1] && !/hoy |ayer |por favor/.test(pref[1])) {
+    next.customs = pushCustom(mem.customs, pref[1]);
+    changed = true;
+  }
+
+  if (!changed) return mem;
+  return save(userId, next);
+}
+
 export function getMemory(userId) {
   return load(userId);
 }
@@ -104,6 +190,13 @@ export function rememberFromAction(userId, tool, result, args = {}) {
   const gara = result?._gara || {};
 
   if (tool === 'quefalta_add_to_list') {
+    const items = gara.items || args.items || [];
+    let products = mem.usualProducts;
+    for (const item of items) products = bumpProduct(products, item);
+    return save(userId, { ...mem, usualProducts: products });
+  }
+
+  if (tool === 'quefalta_register_purchase' || tool === 'quefalta_add_to_pantry') {
     const items = gara.items || args.items || [];
     let products = mem.usualProducts;
     for (const item of items) products = bumpProduct(products, item);
@@ -151,6 +244,9 @@ export function memoryPromptLines(mem) {
   }
   if (mem.notes) {
     lines.push(`Notas suyas: ${mem.notes}`);
+  }
+  if (mem.customs?.length) {
+    lines.push(`Costumbres que ha contado: ${mem.customs.slice(0, 8).join('; ')}.`);
   }
   if (mem.usualProducts?.length) {
     lines.push(

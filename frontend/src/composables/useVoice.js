@@ -39,7 +39,13 @@ function foldVoice(s) {
 
 function sanitizeSpeak(text) {
   return String(text || '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '')
     .replace(/[`*_#]/g, '')
+    .replace(/[•●○■□▪▸►·‣]/g, ' ')
+    .replace(/(\d)\.(\d)/g, '$1 coma $2')
+    .replace(/[.]{2,}|…/g, ' ')
+    .replace(/\s*\/\s*/g, ' de ')
+    .replace(/[.:;]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
 }
@@ -48,6 +54,13 @@ const SILENCE_MS = 1300
 const RMS_SPEECH = 0.042
 const RMS_BARGE = 0.14
 const BARGE_FRAMES = 12
+const RECORDER_STOP_MS = 1600
+const TTS_WATCHDOG_MS = 2000
+const THINKING_MAX_MS = 25000
+
+function waitMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
 
 export function useVoice({
   lang = 'es-ES',
@@ -82,12 +95,21 @@ export function useVoice({
   let idleWaiters = []
   let spokenText = ''
   let committing = false
+  let thinkingTimer = 0
 
   function setState(next) {
     if (state === next) return
     state = next
     listening = next === 'listening'
     speaking = next === 'speaking'
+    clearTimeout(thinkingTimer)
+    if (next === 'thinking') {
+      thinkingTimer = setTimeout(() => {
+        if (state !== 'thinking') return
+        if (wantListen) resumeListening()
+        else setState('idle')
+      }, THINKING_MAX_MS)
+    }
     onListeningChange?.(listening)
     onSpeakingChange?.(speaking)
     onStateChange?.(next)
@@ -170,25 +192,42 @@ export function useVoice({
     recorder.start(200)
   }
 
+  async function stopRecorderBlob() {
+    const rec = recorder
+    recorder = null
+    if (!rec || rec.state === 'inactive') {
+      return new Blob(chunks, { type: rec?.mimeType || 'audio/webm' })
+    }
+    return Promise.race([
+      new Promise((resolve) => {
+        rec.onstop = () => {
+          resolve(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }))
+        }
+        try {
+          rec.stop()
+        } catch {
+          resolve(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }))
+        }
+      }),
+      waitMs(RECORDER_STOP_MS).then(() => {
+        try {
+          if (rec.state !== 'inactive') rec.stop()
+        } catch {
+          /* ignore */
+        }
+        return new Blob(chunks, { type: rec.mimeType || 'audio/webm' })
+      }),
+    ])
+  }
+
   async function commitUtterance() {
-    if (committing || paused || speaking || !voiced) return
+    if (committing || paused || speaking) return
+    if (!voiced && !chunks.length) return
     voiced = false
     clearTimeout(silenceTimer)
-    const rec = recorder
-    if (!rec || rec.state === 'inactive') return
     committing = true
     setState('thinking')
-    const blob = await new Promise((resolve) => {
-      rec.onstop = () => {
-        resolve(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }))
-      }
-      try {
-        rec.stop()
-      } catch {
-        resolve(new Blob())
-      }
-    })
-    recorder = null
+    const blob = await stopRecorderBlob()
     committing = false
     if (!wantListen) {
       setState('idle')
@@ -231,6 +270,8 @@ export function useVoice({
           setState('listening')
           startRecorder()
         }
+      } else {
+        setState(wantListen ? 'listening' : 'idle')
       }
     }
   }
@@ -402,13 +443,14 @@ export function useVoice({
   function resumeListening() {
     paused = false
     if (!wantListen) return
-    if (speaking) return
+    if (speaking) stopSpeaking()
     if (!useWebSpeech && mediaStream) {
       setState('listening')
       startRecorder()
       return
     }
     if (!useWebSpeech && hasMediaStt() && typeof transcribe === 'function') {
+      setState('listening')
       startMediaListen().catch(() => {
         useWebSpeech = true
         tryStartWeb()
@@ -455,6 +497,13 @@ export function useVoice({
     }
     if (typeof window === 'undefined' || !window.speechSynthesis) {
       ttsQueue = []
+      ttsBusy = false
+      if (resumeAfterTts && wantListen) {
+        resumeAfterTts = false
+        resumeListening()
+      } else if (speaking) {
+        setState(wantListen && !paused ? 'listening' : 'idle')
+      }
       notifyIdle()
       return
     }
@@ -462,32 +511,44 @@ export function useVoice({
     spokenText = next
     haltRecognition()
     stopRecorder()
+    paused = false
+    setState('speaking')
     const utter = new SpeechSynthesisUtterance(next)
     utter.lang = lang
-    utter.rate = 1.04
+    utter.rate = 1.18
     utter.pitch = 1.04
     const voice = pickVoice()
     if (voice) utter.voice = voice
+    let finished = false
+    const finish = () => {
+      if (finished) return
+      finished = true
+      clearTimeout(watchdog)
+      ttsBusy = false
+      pumpTts()
+    }
+    const watchdog = setTimeout(
+      finish,
+      Math.min(20000, Math.max(2800, next.length * 80)),
+    )
     utter.onstart = () => {
       paused = false
       setState('speaking')
     }
-    const done = () => {
-      ttsBusy = false
-      pumpTts()
-    }
-    utter.onend = done
-    utter.onerror = done
-    const voices = window.speechSynthesis.getVoices()
-    if (!voices.length) {
-      window.speechSynthesis.onvoiceschanged = () => {
-        const v = pickVoice()
-        if (v) utter.voice = v
-        window.speechSynthesis.speak(utter)
-      }
-    } else {
+    utter.onend = finish
+    utter.onerror = finish
+    try {
       window.speechSynthesis.speak(utter)
+    } catch {
+      finish()
+      return
     }
+    setTimeout(() => {
+      if (finished) return
+      if (!window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
+        finish()
+      }
+    }, TTS_WATCHDOG_MS)
   }
 
   function enqueueSpeak(text) {
@@ -535,6 +596,7 @@ export function useVoice({
   }
 
   function destroy() {
+    clearTimeout(thinkingTimer)
     stopListening()
     stopSpeaking()
   }

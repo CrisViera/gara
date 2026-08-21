@@ -4,6 +4,7 @@ import { publicCatalog, getAppCatalogEntry } from '../identity/catalog.js';
 import { LinkError, linkAppAccount } from '../identity/linkers.js';
 import { issueSession, requireGaraSession } from '../identity/session.js';
 import {
+  deleteUserAccount,
   listPublicLinks,
   registerUser,
   removeLink,
@@ -12,6 +13,10 @@ import {
 } from '../identity/store.js';
 import { listConversations, replaceConversations } from '../conversations/store.js';
 import { getMemory, replaceMemory } from '../memory/store.js';
+import { listReminders, markFired, wipeReminders } from '../reminders/store.js';
+import { rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { config } from '../config.js';
 
 const router = Router();
 
@@ -124,6 +129,49 @@ router.put('/conversations', requireGaraSession, (req, res) => {
   try {
     const conversations = replaceConversations(req.garaUser.id, req.body?.conversations);
     res.json({ conversations });
+  } catch (err) {
+    return sendIdentityError(res, err);
+  }
+});
+
+router.get('/reminders', requireGaraSession, (req, res) => {
+  res.json({ reminders: listReminders(req.garaUser.id) });
+});
+
+router.post('/reminders/:id/fired', requireGaraSession, (req, res) => {
+  const day = new Date().toISOString().slice(0, 10);
+  markFired(req.garaUser.id, req.params.id, day);
+  res.json({ reminders: listReminders(req.garaUser.id) });
+});
+
+router.get('/me/export', requireGaraSession, (req, res) => {
+  const id = req.garaUser.id;
+  res.json({
+    exportedAt: new Date().toISOString(),
+    user: req.garaUser,
+    links: listPublicLinks(id),
+    memory: getMemory(id),
+    conversations: listConversations(id),
+    reminders: listReminders(id),
+  });
+});
+
+router.delete('/auth/account', requireGaraSession, (req, res) => {
+  try {
+    const id = req.garaUser.id;
+    replaceMemory(id, { wipe: true });
+    replaceConversations(id, []);
+    wipeReminders(id);
+    const dir = dirname(config.identityFile);
+    for (const folder of ['memory', 'conversations', 'reminders']) {
+      try {
+        rmSync(join(dir, folder, `${id}.json`), { force: true });
+      } catch {
+        /* ignore */
+      }
+    }
+    deleteUserAccount(id);
+    res.json({ ok: true });
   } catch (err) {
     return sendIdentityError(res, err);
   }

@@ -2,6 +2,7 @@ import { config } from '../config.js';
 import { executeTool } from '../adapters/index.js';
 import { undoAction } from '../adapters/undo.js';
 import { refreshIdentityLinks, getIdentity } from '../identity/context.js';
+import { firstName } from '../identity/name.js';
 import { parseSetsFromText } from '../adapters/igymSerie.js';
 import { enrichConsumoFromUserText } from '../adapters/igymConsumo.js';
 import {
@@ -16,11 +17,12 @@ import {
 import { extractTaskQueries } from '../adapters/questlyTasks.js';
 import { inferConsult } from '../intent/consult.js';
 import { inferQuickAction } from '../intent/quick.js';
+import { enrichLocation, sanitizeCoords } from '../location/place.js';
 import { inferUndo } from '../intent/undo.js';
 import { POLICY_MESSAGES } from '../policy/autonomy.js';
 import { decorateAction, emitReplyChunks, enrichPending } from '../present/cards.js';
 import { humanToolLabel, phaseLabel, toolApp } from '../present/labels.js';
-import { getMemory, rememberFromAction } from '../memory/store.js';
+import { getMemory, learnFromUtterance, rememberFromAction } from '../memory/store.js';
 import { describeFoodImage } from './vision.js';
 import { chatAsPerson, planWithLlm, synthesizeReply } from './llm.js';
 import { detectCrisisSignal, evaluateToolCall } from './policyGate.js';
@@ -66,9 +68,14 @@ async function deliverTurn(result, onEvent, streamState) {
   return out;
 }
 
-async function runTurn({ text, history = [], pending = null, lastWrite = null, onToken, onEvent, image = null }) {
+async function runTurn({ text, history = [], pending = null, lastWrite = null, onToken, onEvent, image = null, location = null }) {
   refreshIdentityLinks();
-  const userId = getIdentity()?.user?.id || null;
+  const identity = getIdentity();
+  const userId = identity?.user?.id || null;
+  const coords = sanitizeCoords(location);
+  if (identity && coords) {
+    identity.location = (await enrichLocation(coords)) || coords;
+  }
   let userText = String(text || '').trim();
 
   if (image) {
@@ -113,6 +120,8 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
     }
     userText = `${userText} (adjuntó una foto de comida)`;
   }
+
+  if (userId && userText) learnFromUtterance(userId, userText);
 
   if (!userText) {
     return {
@@ -193,7 +202,9 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
         reply: userFacingReply(local) || local.reply,
       };
     }
-    const quick = inferQuickAction(userText, getMemory(userId));
+    const quick = inferQuickAction(userText, getMemory(userId), {
+      hasLocation: Boolean(getIdentity()?.location?.lat),
+    });
     if (quick) {
       const local = await handleLocalAuto(quick.tool, quick.args, onEvent);
       return {
@@ -288,6 +299,17 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
       actions.push({ status: 'executed', tool: call.name, result });
       facts.push(
         `Pediste aclaración (sin tocar apps): «${result.question}». Opciones: ${(result.options || []).join(', ')}.`,
+      );
+      continue;
+    }
+
+    if (call.name === 'request_location') {
+      const result = await executeTool(call.name, call.arguments);
+      actions.push({ status: 'executed', tool: call.name, result });
+      facts.push(
+        result.type === 'location_request'
+          ? 'Pediste permiso de ubicación del teléfono. No inventes una ciudad. Dile que pulse Permitir.'
+          : `Ya hay ubicación: ${result.label}. Úsala; no vuelvas a pedir permiso.`,
       );
       continue;
     }
@@ -542,6 +564,11 @@ function factFromResult(toolName, result) {
   if (toolName === 'ask_clarification') {
     return 'No se tocó ninguna app; solo pediste aclaración.';
   }
+  if (toolName === 'request_location') {
+    return result?.type === 'location_request'
+      ? 'Pediste permiso de ubicación. El usuario debe pulsar Permitir en el teléfono.'
+      : `Ya hay ubicación: ${result?.label || 'zona conocida'}.`;
+  }
   if (toolName === 'open_app' && result?.label) {
     return `App tocada: ${result.label}. Acción: la estás abriendo ahora. Debes decirle que abres ${result.label}. No registres datos.`;
   }
@@ -639,17 +666,24 @@ function stripMarkdown(text) {
 }
 
 function formatOptions(options) {
-  return (options || []).filter(Boolean).map((o) => `• ${o}`).join('\n');
+  const list = (options || []).filter(Boolean);
+  if (!list.length) return '';
+  if (list.length === 1) return list[0];
+  if (list.length === 2) return `${list[0]}, o ${list[1]}`;
+  return `${list.slice(0, -1).join(', ')}, o ${list[list.length - 1]}`;
 }
 
 /** Respuesta lista para el usuario sin una segunda llamada al modelo. */
 export function userFacingReply({ actions = [], facts = [], pending = null } = {}) {
   const list = Array.isArray(actions) ? actions : [];
   const factText = (facts || []).join('\n');
+  const name = firstName(getIdentity()?.user);
 
   if (factText.includes('no está vinculada')) {
     const app = /(?:La app |app )([^.\n]+) no está vinculada/.exec(factText)?.[1]?.trim() || 'esa app';
-    return `${app} no está vinculada a tu cuenta de Gara. Ábrela en el icono de cuenta (arriba a la derecha) con el usuario y la contraseña de esa app.`;
+    return name
+      ? `${app} no está vinculada a tu cuenta de Gara, ${name}. Ábrela en cuenta con el usuario y la contraseña de esa app.`
+      : `${app} no está vinculada a tu cuenta de Gara. Ábrela en el icono de cuenta (arriba a la derecha) con el usuario y la contraseña de esa app.`;
   }
 
   const clarify = list.find(
@@ -657,38 +691,59 @@ export function userFacingReply({ actions = [], facts = [], pending = null } = {
   );
   if (clarify?.result?.question) {
     const opts = formatOptions(clarify.result.options);
-    return opts ? `${clarify.result.question}\n${opts}` : clarify.result.question;
+    const q = name && !clarify.result.question.includes(name)
+      ? `${name}, ${clarify.result.question.charAt(0).toLowerCase()}${clarify.result.question.slice(1)}`
+      : clarify.result.question;
+    return opts ? `${q} ${opts}` : q;
   }
 
   const ctx = list.find((a) => a.status === 'needs_context');
   if (ctx?.result?.question) {
     const opts = formatOptions(ctx.result.options);
-    return opts ? `${ctx.result.question}\n${opts}` : ctx.result.question;
+    const q = name && !ctx.result.question.includes(name)
+      ? `${name}, ${ctx.result.question.charAt(0).toLowerCase()}${ctx.result.question.slice(1)}`
+      : ctx.result.question;
+    return opts ? `${q} ${opts}` : q;
   }
 
   const open = list.find((a) => a.status === 'executed' && a.result?.type === 'open_app');
   if (open?.result?.label) {
-    return `Claro, te abro ${open.result.label}.`;
+    return name ? `Claro, ${name}, te abro ${open.result.label}.` : `Claro, te abro ${open.result.label}.`;
+  }
+
+  const locAsk = list.find((a) => a.status === 'executed' && a.result?.type === 'location_request');
+  if (locAsk?.result?.mensaje) {
+    return locAsk.result.mensaje;
   }
 
   const done = list.find((a) => a.status === 'executed' && (a.result?.mensaje || a.result?.message));
   if (done) {
     const msg = stripMarkdown(done.result.mensaje || done.result.message);
-    if (msg) return `${msg} ¿Seguimos con algo más?`;
+    if (msg) {
+      return name ? `${msg} ¿Seguimos con algo más, ${name}?` : `${msg} ¿Seguimos con algo más?`;
+    }
   }
 
   if (pending) {
-    return `Antes de ${humanToolLabel(pending.toolName)} en ${toolApp(pending.toolName)}, ¿me confirmas con un «sí»? Si no, dime «no».`;
+    const act = `Antes de ${humanToolLabel(pending.toolName)} en ${toolApp(pending.toolName)}, ¿me confirmas con un «sí»? Si no, dime «no».`;
+    return name ? `${name}, ${act.charAt(0).toLowerCase()}${act.slice(1)}` : act;
   }
 
   const failed = list.find((a) => a.status === 'error');
   if (failed) {
     const app = toolApp(failed.tool || failed.toolName || '');
     if (failed.code === 'APP_NOT_LINKED') {
-      return `${app} no está vinculada. Ábrela en cuenta con el usuario y la contraseña de esa app, o pulsa Vincular.`;
+      return name
+        ? `${app} no está vinculada, ${name}. Ábrela en cuenta con el usuario y la contraseña de esa app, o pulsa Vincular.`
+        : `${app} no está vinculada. Ábrela en cuenta con el usuario y la contraseña de esa app, o pulsa Vincular.`;
     }
-    return app && app !== 'Gara'
-      ? `Se me ha atravesado algo en ${app}. Puedes reintentar o abrir ${app}.`
+    if (app && app !== 'Gara') {
+      return name
+        ? `Se me ha atravesado algo en ${app}, ${name}. Puedes reintentar o abrir ${app}.`
+        : `Se me ha atravesado algo en ${app}. Puedes reintentar o abrir ${app}.`;
+    }
+    return name
+      ? `Se me ha atravesado algo al hacerlo, ${name}. ¿Lo reintentamos?`
       : 'Se me ha atravesado algo al hacerlo. ¿Lo reintentamos?';
   }
 
@@ -731,7 +786,9 @@ async function offlineHeuristic(userText) {
     return handleLocalAuto(consult.tool, consult.args);
   }
 
-  const quick = inferQuickAction(userText);
+  const quick = inferQuickAction(userText, undefined, {
+    hasLocation: Boolean(getIdentity()?.location?.lat),
+  });
   if (quick) {
     return handleLocalAuto(quick.tool, quick.args);
   }

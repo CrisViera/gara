@@ -1,5 +1,7 @@
 import cors from 'cors';
 import express from 'express';
+import { readFileSync } from 'node:fs';
+import { createServer as createHttpsServer } from 'node:https';
 import { config } from './config.js';
 import { authStatus } from './auth/index.js';
 import chatRouter from './routes/chat.js';
@@ -22,8 +24,25 @@ app.get('/health', (_req, res) => {
 app.use('/api', identityRouter);
 app.use('/api', chatRouter);
 
-app.listen(config.port, '0.0.0.0', () => {
-  console.log(
-    `Gara en http://0.0.0.0:${config.port} (dryRun=${config.dryRun}, groq=${Boolean(config.groqApiKey)})`,
+function listen(server, proto) {
+  server.listen(config.port, '0.0.0.0', () => {
+    console.log(
+      `Gara en ${proto}://0.0.0.0:${config.port} (dryRun=${config.dryRun}, groq=${Boolean(config.groqApiKey)})`,
+    );
+  });
+}
+
+if (config.tlsCert && config.tlsKey) {
+  listen(
+    createHttpsServer(
+      {
+        cert: readFileSync(config.tlsCert),
+        key: readFileSync(config.tlsKey),
+      },
+      app,
+    ),
+    'https',
   );
-});
+} else {
+  listen(app, 'http');
+}

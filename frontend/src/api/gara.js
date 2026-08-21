@@ -30,11 +30,12 @@ function headers() {
   return h
 }
 
-async function request(path, { method = 'GET', body } = {}) {
+async function request(path, { method = 'GET', body, signal } = {}) {
   const res = await fetch(path, {
     method,
     headers: headers(),
     body: body ? JSON.stringify(body) : undefined,
+    signal,
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
@@ -112,10 +113,22 @@ export async function saveMemory(memory) {
 
 export async function transcribeAudio(blob) {
   const audio = await blobToBase64(blob)
-  return request('/api/voice/transcribe', {
-    method: 'POST',
-    body: { audio, mime: blob.type || 'audio/webm' },
-  })
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 18000)
+  try {
+    return await request('/api/voice/transcribe', {
+      method: 'POST',
+      body: { audio, mime: blob.type || 'audio/webm' },
+      signal: ctrl.signal,
+    })
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error('La transcripción tardó demasiado')
+    }
+    throw err
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 function blobToBase64(blob) {
@@ -137,6 +150,24 @@ export async function fetchConversationsRemote() {
 
 export async function saveConversationsRemote(conversations) {
   return request('/api/conversations', { method: 'PUT', body: { conversations } })
+}
+
+export async function fetchReminders() {
+  return request('/api/reminders')
+}
+
+export async function markReminderFired(id) {
+  return request(`/api/reminders/${id}/fired`, { method: 'POST' })
+}
+
+export async function exportAccount() {
+  return request('/api/me/export')
+}
+
+export async function deleteAccount() {
+  const data = await request('/api/auth/account', { method: 'DELETE' })
+  setSessionToken('')
+  return data
 }
 
 function parseSseBlock(block) {
