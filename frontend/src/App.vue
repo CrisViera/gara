@@ -2820,6 +2820,7 @@ function formatTime(ts) {
   position: absolute;
   top: 0.3rem;
   right: 0.3rem;
+  z-index: 4;
 }
 .msg-more-btn {
   width: 1.7rem;
@@ -2832,15 +2833,25 @@ function formatTime(ts) {
   background: color-mix(in srgb, var(--surface) 70%, transparent);
   color: var(--mist);
 }
+.msg-more-btn[data-open='true'] {
+  color: var(--sea-deep);
+  background: color-mix(in srgb, var(--sea-soft) 80%, var(--surface));
+}
 .bubble[data-role='user'] .msg-more-btn {
   background: rgba(255, 255, 255, 0.16);
   color: rgba(255, 255, 255, 0.85);
 }
+.bubble[data-role='user'] .msg-more-btn[data-open='true'] {
+  background: rgba(255, 255, 255, 0.28);
+  color: #fff;
+}
 .msg-menu {
   position: absolute;
-  top: calc(100% + 0.15rem);
+  /* Arriba del ⋮: en el último mensaje no lo corta el fade/composer */
+  bottom: calc(100% + 0.2rem);
+  top: auto;
   right: 0;
-  z-index: 8;
+  z-index: 12;
   min-width: 8.4rem;
   padding: 0.28rem;
   border-radius: var(--radius-card);
