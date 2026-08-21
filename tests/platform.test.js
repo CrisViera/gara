@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectPlatform } from '../frontend/src/platform.js';
+import { detectPlatform } from '../src/platformDetect.js';
 
 test('detectPlatform: iPhone es glass, Android es material', () => {
   assert.deepEqual(detectPlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 'iPhone', 5), {

@@ -1,22 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectPlatform } from '../frontend/src/platform.js';
 import { inferQuickAction } from '../src/intent/quick.js';
 import { toolsByName } from '../src/contracts/tools.js';
 import { adapters } from '../src/adapters/index.js';
 import { inferBacklogQuick } from '../src/adapters/backlog.js';
-
-test('detectPlatform: iPhone es glass, Android es material', () => {
-  assert.deepEqual(detectPlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 'iPhone', 5), {
-    os: 'ios',
-    ui: 'glass',
-  });
-  assert.deepEqual(detectPlatform('Mozilla/5.0 (Linux; Android 14; Pixel 8)', 'Linux armv8l', 5), {
-    os: 'android',
-    ui: 'material',
-  });
-  assert.equal(detectPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)', 'MacIntel', 0).ui, 'glass');
-});
 
 test('las tools nuevas tienen adaptador', () => {
   const names = [
