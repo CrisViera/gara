@@ -96,10 +96,9 @@ function summarizeEjercicios(ejercicios) {
       const reps = item.repeticiones || item.repeticiones_hipertrofia;
       const name = item.nombre || item.name;
       if (!name) return null;
-      return series && reps ? `${name} ${series}x${reps}` : name;
+      return series && reps ? `${name} · ${series}×${reps}` : name;
     })
-    .filter(Boolean)
-    .join(', ');
+    .filter(Boolean);
 }
 
 export async function createWorkoutPlan(args, { apiFetch, dryRun }) {
@@ -168,14 +167,16 @@ export async function createWorkoutPlan(args, { apiFetch, dryRun }) {
   }));
   const listado = summarizeEjercicios(ejercicios);
   const extra = started
-    ? ' Te la he dejado como entrenamiento de hoy en iGym.'
+    ? 'Te la he dejado como entrenamiento de hoy en iGym.'
     : activo
-      ? ' Está guardada en iGym; no he abierto otra sesión porque ya tenías un entrenamiento en curso.'
-      : ' La rutina está en iGym.';
+      ? 'Está guardada en iGym; no he abierto otra sesión porque ya tenías un entrenamiento en curso.'
+      : 'La rutina está en iGym.';
 
   return {
     ...saved,
-    mensaje: `He armado «${nombre}» en iGym: ${listado}.${extra}`,
+    mensaje: listado.length
+      ? `He armado «${nombre}» en iGym:\n${listado.join('\n')}\n\n${extra}`
+      : `He armado «${nombre}» en iGym. ${extra}`,
     _gara: {
       rutina_id: rutinaId,
       entrenamiento_id: entrenamientoId,

@@ -9,6 +9,7 @@ import { summarizeNutricion, summarizeWorkouts, todayStamp } from './igymSummari
 import { foldText, splitNamedList } from '../intent/phrases.js';
 import { createParentTask, listQuestlyReviews, resolveQuestlyReview } from './questlyParent.js';
 import { loadPoems, pickBestPoem, createAndFillPoem } from './musametricaPoems.js';
+import { joinSections, orderedConfirm } from '../present/format.js';
 
 function identityUserId() {
   return getIdentity()?.user?.id || null;
@@ -560,7 +561,10 @@ export async function mindraCoupleTask(args, { apiFetch, dryRun }) {
     const data = await apiFetch('mindra', '/couple-tasks');
     const list = unwrapList(data);
     if (!list.length) return { mensaje: 'No hay tareas de pareja en Mindra.' };
-    return { ...data, mensaje: `Pareja en Mindra: ${list.map((t) => t.title || t.nombre).join(', ')}` };
+    return {
+      ...data,
+      mensaje: orderedConfirm('Pareja en Mindra', list.map((t) => t.title || t.nombre)),
+    };
   }
   const title = args.title || args.descripcion;
   if (!title) return { mensaje: 'Dime la tarea de pareja.' };
@@ -578,7 +582,10 @@ export async function questlyParentPlan(args, { apiFetch, dryRun }) {
     for (const title of titles) {
       created.push(await createParentTask({ title, child: args.child, points: args.points || 10 }, { apiFetch, dryRun }));
     }
-    return { mensaje: `He creado en Questly: ${titles.join(', ')}.`, _gara: { items: titles.map((t) => ({ producto: t })) } };
+    return {
+      mensaje: orderedConfirm('He creado en Questly', titles),
+      _gara: { items: titles.map((t) => ({ producto: t })) },
+    };
   }
   if (action === 'create_reward') {
     const data = await apiFetch('questly', '/parent/rewards', {
@@ -665,7 +672,7 @@ export async function garaPrepareDay({ apiFetch, dryRun }) {
   } catch {
     bits.push('QueFalta no disponible.');
   }
-  return { mensaje: bits.filter(Boolean).join(' ') };
+  return { mensaje: joinSections(...bits.filter(Boolean)) };
 }
 
 export async function garaSetHabit(args, { apiFetch, dryRun }) {

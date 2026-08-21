@@ -827,7 +827,9 @@ export function userFacingReply({ actions = [], facts = [], pending = null } = {
   if (done) {
     const msg = stripMarkdown(done.result.mensaje || done.result.message);
     if (msg) {
-      return name ? `${msg} ¿Seguimos con algo más, ${name}?` : `${msg} ¿Seguimos con algo más?`;
+      const follow = name ? `¿Seguimos con algo más, ${name}?` : '¿Seguimos con algo más?';
+      const gap = msg.includes('\n') ? '\n\n' : ' ';
+      return `${msg}${gap}${follow}`;
     }
   }
 

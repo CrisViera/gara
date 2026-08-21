@@ -1,5 +1,6 @@
 import { getIdentity } from '../identity/context.js';
 import { pickBestTask, summarizePending, unwrapTasks } from './questlyTasks.js';
+import { orderedConfirm } from '../present/format.js';
 
 function status403(err) {
   return Number(err?.status) === 403;
@@ -54,7 +55,7 @@ async function listParentTasks(apiFetch) {
   const lines = list.slice(0, 12).map((t) => {
     const child = t.child?.name || t.child_name || '';
     const status = t.status || 'pendiente';
-    return `• ${t.title || t.name}${child ? ` (${child})` : ''} — ${status}`;
+    return `${t.title || t.name}${child ? ` · ${child}` : ''} · ${status}`;
   });
   return {
     tasks: list,
@@ -135,11 +136,11 @@ export function summarizeReviews(taskRows, redemptions) {
   const lines = [];
   for (const row of taskRows) {
     const child = row.task?.child?.name || row.child?.name || '';
-    lines.push(`• Tarea: ${reviewTitle(row)}${child ? ` (${child})` : ''}`);
+    lines.push(`Tarea: ${reviewTitle(row)}${child ? ` · ${child}` : ''}`);
   }
   for (const row of redemptions) {
     const child = row.child?.name || '';
-    lines.push(`• Canje: ${reviewTitle(row)}${child ? ` (${child})` : ''}`);
+    lines.push(`Canje: ${reviewTitle(row)}${child ? ` · ${child}` : ''}`);
   }
   if (!lines.length) return 'No hay revisiones pendientes en Questly.';
   return `Pendiente de revisar en Questly:\n${lines.join('\n')}`;
@@ -234,10 +235,10 @@ export async function resolveQuestlyReview(args, { apiFetch, dryRun }) {
     }
   }
   const verb = decision === 'approved' ? 'aprobado' : 'rechazado';
-  const names = chosen.map((c) => c.title).join(', ');
+  const names = chosen.map((c) => c.title);
   return {
     ...done[0],
-    mensaje: `He ${verb} en Questly: ${names}.`,
-    _gara: { titles: chosen.map((c) => c.title), decision },
+    mensaje: orderedConfirm(`He ${verb} en Questly`, names),
+    _gara: { titles: names, decision },
   };
 }

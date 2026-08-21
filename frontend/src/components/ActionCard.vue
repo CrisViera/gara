@@ -57,6 +57,10 @@ function applyChecks() {
         <dt>prot</dt>
         <dd>{{ card.macros.prot }} g<template v-if="card.macros.protObj"> / {{ card.macros.protObj }}</template></dd>
       </div>
+      <div v-if="card.macros.carbs != null">
+        <dt>carbs</dt>
+        <dd>{{ card.macros.carbs }} g<template v-if="card.macros.carbsObj"> / {{ card.macros.carbsObj }}</template></dd>
+      </div>
       <div v-if="card.macros.ml != null">
         <dt>agua</dt>
         <dd>{{ card.macros.ml }} ml<template v-if="card.macros.mlObj"> / {{ card.macros.mlObj }}</template></dd>
@@ -90,7 +94,7 @@ function applyChecks() {
       {{ checkedList.length === 1 ? 'Marcar comprado' : `Marcar ${checkedList.length} comprados` }}
     </button>
 
-    <ul v-else-if="card.items?.length && !card.emotions?.length && !card.serie" class="items">
+    <ul v-if="card.items?.length && !card.emotions?.length && !card.serie && !card.checks?.length" class="items">
       <li v-for="(item, i) in card.items" :key="i">{{ item }}</li>
     </ul>
 
@@ -180,6 +184,7 @@ header {
   font-size: 0.88rem;
   line-height: 1.4;
   color: var(--ink-soft);
+  white-space: pre-wrap;
 }
 .items,
 .checks,

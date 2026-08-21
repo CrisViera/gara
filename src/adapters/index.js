@@ -35,6 +35,7 @@ import {
 import { generateCreativeText } from '../orchestrator/llm.js';
 import { summarizeMindraEmotions } from './mindraEmotions.js';
 import { summarizeNutricion, summarizeWorkouts, todayStamp } from './igymSummaries.js';
+import { orderedBlock, orderedConfirm } from '../present/format.js';
 import {
   addReminder,
   cancelReminder,
@@ -245,7 +246,10 @@ export const adapters = {
     if (!list.length) return { type: 'reminder', mensaje: 'No tienes avisos pendientes.' };
     return {
       type: 'reminder',
-      mensaje: `Tienes ${list.length === 1 ? 'este aviso' : 'estos avisos'}: ${list.map(formatReminder).join('; ')}.`,
+      mensaje: orderedBlock(
+        list.length === 1 ? 'Tienes este aviso:' : 'Tienes estos avisos:',
+        list.map(formatReminder),
+      ),
       reminders: list,
     };
   },
@@ -282,12 +286,9 @@ export const adapters = {
     return {
       ...created[0],
       id: ids[0] || null,
-      mensaje:
-        names.length > 1
-          ? `He apuntado ${names.join(' y ')} en Mindra.`
-          : names[0]
-            ? `He apuntado ${names[0]} en Mindra.`
-            : 'He apuntado cómo te sientes en Mindra.',
+      mensaje: names.length
+        ? orderedConfirm('He apuntado en Mindra', names)
+        : 'He apuntado cómo te sientes en Mindra.',
       _gara: { id: ids[0] || null, ids, emotion: names[0], emotions: names },
     };
   },
@@ -333,10 +334,10 @@ export const adapters = {
       return { ...data, mensaje: 'Consultaría tus notas en Mindra.' };
     }
     const list = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
-    const lines = list.slice(0, 12).map((n) => `• ${n.title || n.titulo || 'Nota'}`);
+    const lines = list.slice(0, 12).map((n) => n.title || n.titulo || 'Nota');
     return {
       notes: list,
-      mensaje: list.length ? `Notas en Mindra:\n${lines.join('\n')}` : 'No hay notas en Mindra.',
+      mensaje: list.length ? orderedBlock('Notas en Mindra:', lines) : 'No hay notas en Mindra.',
     };
   },
 
@@ -524,9 +525,13 @@ export const adapters = {
   async quefalta_add_to_list(args) {
     const items = quefaltaItems(args);
     const data = await quefaltaProxyItems('DESEO_COMPRA', args);
+    const names = items.map((i) => (i.cantidad > 1 ? `${i.producto} ×${i.cantidad}` : i.producto));
     return {
       ...data,
-      mensaje: data?.mensaje || data?.message || `He añadido a la lista de QueFalta.`,
+      mensaje:
+        data?.mensaje ||
+        data?.message ||
+        orderedConfirm('He añadido a la lista de QueFalta', names),
       _gara: { items },
     };
   },
@@ -534,14 +539,14 @@ export const adapters = {
   async quefalta_add_to_pantry(args) {
     const items = quefaltaItems(args);
     const data = await quefaltaProxyItems('ENTRADA_DESPENSA', args, { modoEntrada: 'sumar' });
-    const names = items.map((i) => i.producto).join(', ');
+    const names = items.map((i) => (i.cantidad > 1 ? `${i.producto} ×${i.cantidad}` : i.producto));
     return {
       ...data,
       mensaje:
         data?.mensaje ||
         data?.message ||
         (items.length
-          ? `He metido ${names} en la despensa de QueFalta.`
+          ? orderedConfirm('He metido en la despensa de QueFalta', names)
           : 'He actualizado la despensa de QueFalta.'),
       _gara: { items },
     };
@@ -559,13 +564,15 @@ export const adapters = {
     } catch {
       lista = null;
     }
-    const names = items.map((i) => i.producto).join(', ');
+    const names = items.map((i) => (i.cantidad > 1 ? `${i.producto} ×${i.cantidad}` : i.producto));
+    const fromApi = [entrada?.mensaje || entrada?.message, lista?.mensaje || lista?.message]
+      .filter(Boolean)
+      .join('\n');
     return {
       ...entrada,
       mensaje:
-        [entrada?.mensaje || entrada?.message, lista?.mensaje || lista?.message]
-          .filter(Boolean)
-          .join('\n') || `He metido ${names} en la despensa y lo he quitado de la lista en QueFalta.`,
+        fromApi ||
+        orderedConfirm('He metido en la despensa y quitado de la lista en QueFalta', names),
       _gara: { items },
     };
   },
@@ -617,7 +624,12 @@ export const adapters = {
     return {
       ...data,
       items,
-      mensaje: data?.mensaje || data?.message || 'He consultado la lista de la compra en QueFalta.',
+      mensaje: items.length
+        ? orderedBlock(
+            'Lista en QueFalta:',
+            items.map((i) => (Number(i.cantidad) > 1 ? `${i.producto} ×${i.cantidad}` : i.producto)),
+          )
+        : data?.mensaje || data?.message || 'La lista de QueFalta está vacía.',
       _gara: { items },
     };
   },
@@ -642,15 +654,12 @@ export const adapters = {
       results.push(data);
     }
     const last = results[results.length - 1] || {};
-    const names = unique.join(', ');
     return {
       ...last,
       mensaje:
         last?.mensaje ||
         last?.message ||
-        (unique.length === 1
-          ? `He quitado ${names} de la lista de la compra.`
-          : `He quitado ${names} de la lista de la compra.`),
+        orderedConfirm('He quitado de la lista de QueFalta', unique),
       _gara: { items: unique.map((producto) => ({ producto })) },
     };
   },
@@ -678,15 +687,12 @@ export const adapters = {
       );
     }
     const last = results[results.length - 1] || {};
-    const names = unique.join(', ');
     return {
       ...last,
       mensaje:
         last?.mensaje ||
         last?.message ||
-        (unique.length === 1
-          ? `He anotado el gasto de ${names} en QueFalta.`
-          : `He anotado el gasto de ${names} en QueFalta.`),
+        orderedConfirm('He anotado el gasto en QueFalta', unique),
       _gara: { items: unique.map((producto) => ({ producto })) },
     };
   },

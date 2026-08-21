@@ -4,6 +4,8 @@
  * no un único producto del catálogo.
  */
 
+import { orderedConfirm } from '../present/format.js';
+
 const UNIDAD_A_GRAMOS = {
   g: (n) => n,
   ml: (n) => n,
@@ -345,11 +347,6 @@ async function registerOne(item, { apiFetch, dryRun }) {
   };
 }
 
-function formatList(names) {
-  if (names.length <= 1) return names[0] || '';
-  if (names.length === 2) return `${names[0]} y ${names[1]}`;
-  return `${names.slice(0, -1).join(', ')} y ${names.at(-1)}`;
-}
 
 /**
  * @param {{ alimento?: string, cantidad?: number, unidad?: string, tipo_comida?: string, items?: object[], _userText?: string }} args
@@ -378,12 +375,12 @@ export async function resolveAlimentoAndRegister(args, { apiFetch, dryRun, userT
   const tipoComida = normalized.tipo_comida;
   const parts = registered.map((r) => `${r.nombre} (${r.gramos} g)`);
   const failNote = failures.length
-    ? ` No pude apuntar: ${failures.map((f) => f.alimento).join(', ')}.`
+    ? `\nNo pude apuntar:\n${failures.map((f) => f.alimento).join('\n')}`
     : '';
   const simulated = registered.every((r) => r.dry_run);
   const mensaje = simulated
-    ? `[simulación] Apuntaría en iGym: ${formatList(parts)} (${tipoComida}).${failNote}`
-    : `Lo he apuntado de verdad en iGym: ${formatList(parts)} (${tipoComida}).${failNote}`;
+    ? orderedConfirm(`[simulación] Apuntaría en iGym (${tipoComida})`, parts, failNote)
+    : orderedConfirm(`Lo he apuntado de verdad en iGym (${tipoComida})`, parts, failNote);
   const ids = registered.map((r) => r.id).filter(Boolean);
   const items = registered.map((r) => ({
     producto: `${r.nombre} (${r.gramos} g)`,

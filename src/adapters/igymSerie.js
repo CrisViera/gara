@@ -278,7 +278,10 @@ export async function resolveSerieAndRegister(args, deps) {
   );
   return {
     ...registered[registered.length - 1],
-    mensaje: `Registrado en iGym: ${parts.join('; ')}.`,
+    mensaje:
+      parts.length === 1
+        ? `Registrado en iGym: ${parts[0]}.`
+        : `Registrado en iGym:\n${parts.join('\n')}`,
     _gara: {
       ...(registered[0]._gara || {}),
       series: registered.map((r) => r._gara).filter(Boolean),

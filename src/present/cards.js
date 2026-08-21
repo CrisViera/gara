@@ -67,6 +67,17 @@ function itemsFrom(action) {
       return i.nombre || String(i);
     });
   }
+  if (Array.isArray(r.meals) && r.meals.length) {
+    return r.meals.flatMap((meal) => {
+      const label = meal.label || meal.tipo || 'Comida';
+      const items = Array.isArray(meal.items) ? meal.items : [];
+      if (!items.length) return [label];
+      return items.map((i) => {
+        const kcal = i.calorias != null ? ` · ${Math.round(Number(i.calorias))} kcal` : '';
+        return `${label}: ${i.nombre || 'alimento'}${kcal}`;
+      });
+    });
+  }
   if (Array.isArray(r.items) && r.items.length) {
     return r.items.map((i) => i.producto || i.name || String(i));
   }

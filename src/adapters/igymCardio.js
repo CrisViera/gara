@@ -75,7 +75,7 @@ export function summarizeSwim(payload) {
   if (!list.length) return { sesiones: [], mensaje: 'No hay sesiones de natación en iGym.' };
   const lines = list.slice(0, 8).map((s) => {
     const m = s.distancia_total_m || s.distancia_m || 0;
-    return `• ${s.nombre || 'Natación'} — ${m} m (${s.estado || ''})`;
+    return `${s.nombre || 'Natación'} · ${m} m · ${s.estado || ''}`.replace(/\s·\s*$/, '');
   });
   return { sesiones: list, mensaje: `Natación en iGym:\n${lines.join('\n')}` };
 }
@@ -133,18 +133,23 @@ export function summarizeMetrics(payload) {
   if (!d.peso && !d.altura && !d.grasa_corporal) {
     return { ...payload, mensaje: 'No hay una métrica reciente en iGym.' };
   }
-  const bits = [];
-  if (d.peso != null) bits.push(`${d.peso} kg`);
-  if (d.altura != null) bits.push(`${d.altura} cm`);
-  if (d.grasa_corporal != null) bits.push(`${d.grasa_corporal}% grasa`);
-  if (d.imc != null) bits.push(`IMC ${d.imc}`);
-  return { ...payload, mensaje: `Última métrica en iGym: ${bits.join(', ')}.` };
+  const lines = [];
+  if (d.peso != null) lines.push(`${d.peso} kg`);
+  if (d.altura != null) lines.push(`${d.altura} cm`);
+  if (d.grasa_corporal != null) lines.push(`${d.grasa_corporal}% grasa`);
+  if (d.imc != null) lines.push(`IMC ${d.imc}`);
+  return {
+    ...payload,
+    mensaje: lines.length === 1
+      ? `Última métrica en iGym: ${lines[0]}.`
+      : `Última métrica en iGym:\n${lines.join('\n')}`,
+  };
 }
 
 export function summarizeChallenges(payload) {
   const list = unwrapList(payload);
   if (!list.length) return { retos: [], mensaje: 'No hay retos en iGym.' };
-  const lines = list.slice(0, 8).map((r) => `• ${r.titulo || r.title} (${r.estado || 'pendiente'})`);
+  const lines = list.slice(0, 8).map((r) => `${r.titulo || r.title} (${r.estado || 'pendiente'})`);
   return { retos: list, mensaje: `Retos en iGym:\n${lines.join('\n')}` };
 }
 
@@ -152,14 +157,14 @@ export function summarizeWearables(payload) {
   const list = unwrapList(payload);
   if (!list.length) return { mensaje: 'No hay datos de wearables en iGym estos días.' };
   const last = list[0];
-  const bits = [];
-  if (last.pasos != null) bits.push(`${last.pasos} pasos`);
-  if (last.distancia_km != null) bits.push(`${last.distancia_km} km`);
-  if (last.minutos_sueno != null) bits.push(`${last.minutos_sueno} min de sueño`);
+  const lines = [];
+  if (last.pasos != null) lines.push(`${last.pasos} pasos`);
+  if (last.distancia_km != null) lines.push(`${last.distancia_km} km`);
+  if (last.minutos_sueno != null) lines.push(`${last.minutos_sueno} min de sueño`);
   return {
     datos: list,
-    mensaje: bits.length
-      ? `Wearables en iGym (${last.fecha || 'último día'}): ${bits.join(', ')}.`
+    mensaje: lines.length
+      ? `Wearables en iGym (${last.fecha || 'último día'}):\n${lines.join('\n')}`
       : 'He mirado los wearables en iGym.',
   };
 }

@@ -1,5 +1,6 @@
 import { tokenize } from './igymSerie.js';
 import { extractAfterCue, foldText, splitNamedList } from '../intent/phrases.js';
+import { orderedConfirm } from '../present/format.js';
 
 export function unwrapTasks(payload) {
   if (Array.isArray(payload)) return payload;
@@ -116,7 +117,7 @@ function isAllQuery(queries) {
 export function summarizePending(list) {
   if (!list.length) return 'No hay tareas pendientes en Questly.';
   return `Pendientes en Questly:\n${list
-    .map((t) => `• ${taskTitle(t) || `Tarea #${t.id ?? t.task_id}`}`)
+    .map((t) => taskTitle(t) || `Tarea #${t.id ?? t.task_id}`)
     .join('\n')}`;
 }
 
@@ -235,15 +236,14 @@ async function completeMany(tasks, { apiFetch }) {
   }
 
   const names = done.map((t) => t.title).filter(Boolean);
-  const failNote = failures.length ? ` No pude marcar: ${failures.map((f) => f.title).join(', ')}.` : '';
+  const failNote = failures.length
+    ? `\nNo pude marcar:\n${failures.map((f) => f.title).join('\n')}`
+    : '';
   const ids = done.map((t) => t.id ?? t.task_id).filter(Boolean);
   return {
     ...done[0],
     tasks: done,
-    mensaje:
-      names.length > 1
-        ? `He marcado en Questly: ${names.join(', ')}.${failNote}`
-        : `He marcado «${names[0] || 'esa tarea'}» como hecha en Questly.${failNote}`,
+    mensaje: orderedConfirm('He marcado como hecha en Questly', names, failNote),
     _gara: {
       task_id: ids[0] || null,
       task_ids: ids,

@@ -45,8 +45,9 @@ test('summarizeNutricion resume kcal y proteína', () => {
       agua: { ml: 500, objetivo_ml: 2000 },
     },
   });
-  assert.match(out.mensaje, /1200 \/ 2200 kcal/);
+  assert.match(out.mensaje, /1200 de 2200 kcal/);
   assert.match(out.mensaje, /iGym/);
+  assert.match(out.mensaje, /\n/);
 });
 
 test('summarizeNutricion lista comidas por tipo', () => {
@@ -65,10 +66,10 @@ test('summarizeNutricion lista comidas por tipo', () => {
       ],
     },
   );
-  assert.match(out.mensaje, /2009/);
-  assert.match(out.mensaje, /Desayuno/);
-  assert.match(out.mensaje, /Macarrones con Tomate frito/);
-  assert.match(out.mensaje, /Pechuga empanada/);
+  assert.match(out.mensaje, /2009 de 2828 kcal/);
+  assert.match(out.mensaje, /Desayuno\nBocadillo/);
+  assert.match(out.mensaje, /Almuerzo\nMacarrones con Tomate frito/);
+  assert.match(out.mensaje, /Cena\nPechuga empanada/);
   assert.equal(out.meals.length, 3);
 });
 
@@ -90,6 +91,7 @@ test('summarizeWorkouts lista series de hoy', () => {
   });
   assert.match(out.mensaje, /Press banca inclinado/);
   assert.match(out.mensaje, /8 reps/);
+  assert.match(out.mensaje, /Hoy en iGym:\n/);
 });
 
 test('el prompt enseña consultar vs registrar en todas las apps', () => {
@@ -98,4 +100,5 @@ test('el prompt enseña consultar vs registrar en todas las apps', () => {
   assert.match(prompt, /igym_list_workout/);
   assert.match(prompt, /quefalta_query_stock/);
   assert.match(prompt, /questly_list_pending_tasks/);
+  assert.match(prompt, /ítem por línea/);
 });

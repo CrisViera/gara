@@ -93,8 +93,8 @@ export function summarizeMindraEmotions(payload, period = 'today') {
   const lines = list.map((e) => {
     const hour = formatWhen(e.createdAt);
     const intensity =
-      e.intensity != null && e.intensity !== '' ? ` (intensidad ${e.intensity})` : '';
-    return hour ? `${e.emotion}${intensity} a las ${hour}` : `${e.emotion}${intensity}`;
+      e.intensity != null && e.intensity !== '' ? ` · intensidad ${e.intensity}` : '';
+    return hour ? `${e.emotion}${intensity} · ${hour}` : `${e.emotion}${intensity}`;
   });
 
   return {
@@ -103,6 +103,6 @@ export function summarizeMindraEmotions(payload, period = 'today') {
     mensaje:
       list.length === 1
         ? `En Mindra, ${label} registraste ${lines[0]}.`
-        : `En Mindra, ${label} registraste: ${lines.join('; ')}.`,
+        : `En Mindra, ${label}:\n${lines.join('\n')}`,
   };
 }

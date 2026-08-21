@@ -25,7 +25,7 @@ export function summarizeRewards(payload) {
   }
   const lines = list.map((r) => {
     const cost = r.cost_points != null ? ` · ${r.cost_points} pts` : '';
-    return `• ${rewardTitle(r) || `Premio #${r.id}`}${cost}`;
+    return `${rewardTitle(r) || `Premio #${r.id}`}${cost}`;
   });
   return `${head}\n${lines.join('\n')}`;
 }
@@ -35,7 +35,7 @@ export function summarizeHistory(payload) {
   if (!list.length) return 'No hay historial de tareas en Questly.';
   return `Hecho en Questly:\n${list
     .slice(0, 12)
-    .map((t) => `• ${t.title || t.name || `Tarea #${t.id}`}`)
+    .map((t) => t.title || t.name || `Tarea #${t.id}`)
     .join('\n')}`;
 }
 
