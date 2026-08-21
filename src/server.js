@@ -9,7 +9,16 @@ import identityRouter from './routes/identity.js';
 
 const app = express();
 app.use(cors());
-app.use(express.json({ limit: '8mb' }));
+app.use(express.json({ limit: '12mb' }));
+app.use((err, _req, res, next) => {
+  if (err?.type === 'entity.too.large' || err?.status === 413) {
+    return res.status(413).json({
+      error: 'La foto es demasiado grande. Prueba otra o una resolución menor.',
+      code: 'PAYLOAD_TOO_LARGE',
+    });
+  }
+  return next(err);
+});
 
 app.get('/health', (_req, res) => {
   res.json({

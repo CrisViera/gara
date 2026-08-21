@@ -26,6 +26,7 @@ import Onboarding from './components/Onboarding.vue'
 import ThreadHero from './components/ThreadHero.vue'
 import ToastHost from './components/ToastHost.vue'
 import VoiceListenOverlay from './components/VoiceListenOverlay.vue'
+import { compressImageForChat } from './lib/compressImage.js'
 import { useAuth } from './composables/useAuth.js'
 import { useConsent } from './composables/useConsent.js'
 import { useConversations } from './composables/useConversations.js'
@@ -351,7 +352,13 @@ onMounted(async () => {
   queued.value = outbox.list().length
   const shared = await consumeShareTarget()
   if (shared?.text) input.value = shared.text
-  if (shared?.image) pendingImage.value = { dataUrl: shared.image, name: 'compartida' }
+  if (shared?.image) {
+    try {
+      pendingImage.value = await compressImageForChat(shared.image, 'compartida.jpg')
+    } catch {
+      pendingImage.value = { dataUrl: shared.image, name: 'compartida' }
+    }
+  }
   const onOnline = () => {
     online.value = true
     if (outbox.list().length) {
@@ -1186,7 +1193,11 @@ async function submit(text, opts = {}) {
       }))
       persistActive({})
     } else {
-      const msg = err.message || 'Error al hablar con Gara'
+      const status = Number(err.status) || 0
+      const msg =
+        status === 413 || status === 403
+          ? 'La foto es demasiado grande para el servidor. Prueba otra vez: la comprimo al adjuntarla.'
+          : err.message || 'Error al hablar con Gara'
       feedback.warn(msg)
       patchMessage(garaId, () => ({
         id: garaId,
@@ -1256,16 +1267,17 @@ function onChip(s) {
   submit(s)
 }
 
-function onPickPhoto(e) {
+async function onPickPhoto(e) {
   const file = e.target.files?.[0]
   e.target.value = ''
   if (!file || !file.type.startsWith('image/')) return
-  const reader = new FileReader()
-  reader.onload = () => {
-    pendingImage.value = { dataUrl: String(reader.result), name: file.name }
+  try {
+    pendingImage.value = await compressImageForChat(file, file.name)
     attachOpen.value = false
+    feedback.soft('Foto lista')
+  } catch {
+    feedback.warn('No pude preparar la foto. Prueba con otra.')
   }
-  reader.readAsDataURL(file)
 }
 
 function clearPhoto() {

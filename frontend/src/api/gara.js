@@ -221,8 +221,15 @@ export async function sendChatStream(body, { onEvent, signal } = {}) {
     })
     if (!res.ok) {
       const data = await res.json().catch(() => ({}))
-      const err = new Error(data.error || `Error ${res.status}`)
-      err.status = res.status
+      const status = res.status
+      let message = data.error || `Error ${status}`
+      if (status === 413 || status === 403) {
+        message =
+          data.error ||
+          'La foto es demasiado grande para el servidor. Adjúntala de nuevo (la comprimimos al elegirla).'
+      }
+      const err = new Error(message)
+      err.status = status
       throw err
     }
     if (!res.body) {
