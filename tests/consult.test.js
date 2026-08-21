@@ -49,6 +49,29 @@ test('summarizeNutricion resume kcal y proteína', () => {
   assert.match(out.mensaje, /iGym/);
 });
 
+test('summarizeNutricion lista comidas por tipo', () => {
+  const out = summarizeNutricion(
+    {
+      data: {
+        consumido_hoy: { calorias: 2009, proteinas_g: 93.3, carbohidratos_g: 287.2 },
+        macros_objetivo: { calorias: 2828, proteinas_g: 126 },
+      },
+    },
+    {
+      data: [
+        { tipo_comida: 'desayuno', nombre: 'Bocadillo', gramos: 200, calorias: 912 },
+        { tipo_comida: 'almuerzo', nombre: 'Macarrones con Tomate frito', calorias: 610 },
+        { tipo_comida: 'cena', nombre: 'Pechuga empanada air fryer', calorias: 360 },
+      ],
+    },
+  );
+  assert.match(out.mensaje, /2009/);
+  assert.match(out.mensaje, /Desayuno/);
+  assert.match(out.mensaje, /Macarrones con Tomate frito/);
+  assert.match(out.mensaje, /Pechuga empanada/);
+  assert.equal(out.meals.length, 3);
+});
+
 test('summarizeWorkouts lista series de hoy', () => {
   const out = summarizeWorkouts({
     data: [

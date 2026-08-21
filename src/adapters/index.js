@@ -361,11 +361,18 @@ export const adapters = {
   },
 
   async igym_get_nutricion_hoy() {
+    const fecha = todayStamp();
     const data = await apiFetch('igym', '/nutricion/resumen-hoy');
     if (data?.dry_run) {
       return { ...data, mensaje: 'Consultaría tu nutrición de hoy en iGym.' };
     }
-    return summarizeNutricion(data);
+    let consumos = null;
+    try {
+      consumos = await apiFetch('igym', `/alimentos/consumos?fecha=${fecha}&per_page=50`);
+    } catch {
+      consumos = null;
+    }
+    return summarizeNutricion(data, consumos);
   },
 
   async igym_register_water(args) {
