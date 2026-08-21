@@ -1,5 +1,5 @@
 const STORAGE_PREFIX = 'gara.conversations.v2'
-const WELCOME = 'Soy Gara, ¿en qué puedo ayudarte?'
+const WELCOME = 'Soy Gara. Dime qué apuntamos o consultamos y lo hacemos juntos.'
 
 let ownerId = null
 

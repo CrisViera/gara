@@ -22,11 +22,14 @@ import AuthScreen from './components/AuthScreen.vue'
 import CookieBanner from './components/CookieBanner.vue'
 import LegalSheet from './components/LegalSheet.vue'
 import Onboarding from './components/Onboarding.vue'
+import ThreadHero from './components/ThreadHero.vue'
+import ToastHost from './components/ToastHost.vue'
 import VoiceListenOverlay from './components/VoiceListenOverlay.vue'
 import { useAuth } from './composables/useAuth.js'
 import { useConsent } from './composables/useConsent.js'
 import { useConversations } from './composables/useConversations.js'
 import { useDevicePrefs } from './composables/useDevicePrefs.js'
+import { useFeedback } from './composables/useFeedback.js'
 import { useLocation } from './composables/useLocation.js'
 import { isNetworkError, useOfflineQueue } from './composables/useOfflineQueue.js'
 import { useSchedule } from './composables/useSchedule.js'
@@ -38,10 +41,12 @@ const auth = useAuth()
 const { user, ready } = auth
 const geo = useLocation()
 const devicePrefs = useDevicePrefs()
+const feedback = useFeedback()
 const cookies = useConsent()
 const schedule = useSchedule()
 const outbox = useOfflineQueue()
 const queued = ref(0)
+const online = ref(typeof navigator === 'undefined' ? true : navigator.onLine)
 const legalKind = ref('')
 const legalDoc = computed(() => (legalKind.value === 'cookies' ? cookiesText : privacyText))
 const accountOpen = ref(false)
@@ -65,6 +70,10 @@ let swipePointerId = null
 let swipeAxis = null
 /** @type {(() => void) | null} */
 let onResize = null
+/** @type {(() => void) | null} */
+let onOnlineHandler = null
+/** @type {(() => void) | null} */
+let onOfflineHandler = null
 const input = ref('')
 const inputEl = ref(null)
 const sending = ref(false)
@@ -168,6 +177,15 @@ const apps = computed(() => {
     { key: 'musametrica', label: 'MusaMetrica', linked: false },
     { key: 'questly', label: 'Questly', linked: false },
   ]
+})
+const linkedCount = computed(() => apps.value.filter((a) => a.linked).length)
+const isFreshThread = computed(() => {
+  const list = messages.value
+  if (!list.length) return true
+  if (list.length > 2) return false
+  const onlyGara = list.every((m) => m.role === 'gara' || m.role === 'system')
+  const hasUser = list.some((m) => m.role === 'user')
+  return onlyGara && !hasUser
 })
 
 const suggestions = computed(() => {
@@ -318,7 +336,21 @@ onMounted(async () => {
   const shared = await consumeShareTarget()
   if (shared?.text) input.value = shared.text
   if (shared?.image) pendingImage.value = { dataUrl: shared.image, name: 'compartida' }
-  window.addEventListener('online', flushOutbox)
+  const onOnline = () => {
+    online.value = true
+    if (outbox.list().length) {
+      feedback.soft('De nuevo con red. Reintento los pendientes…')
+      flushOutbox()
+    }
+  }
+  const onOffline = () => {
+    online.value = false
+    feedback.warn('Sin red. Guardaré lo que escribas.')
+  }
+  window.addEventListener('online', onOnline)
+  window.addEventListener('offline', onOffline)
+  onOnlineHandler = onOnline
+  onOfflineHandler = onOffline
 
   onResize = () => {
     isCompact.value = window.innerWidth < 960
@@ -454,11 +486,12 @@ function onInputBlur(e) {
 
 onBeforeUnmount(() => {
   if (onResize) window.removeEventListener('resize', onResize)
+  if (onOnlineHandler) window.removeEventListener('online', onOnlineHandler)
+  if (onOfflineHandler) window.removeEventListener('offline', onOfflineHandler)
   document.removeEventListener('pointerdown', onDocPointerDown)
   window.removeEventListener('keydown', onConvKeydown)
   chatAbort?.abort()
   if (convSyncTimer) clearTimeout(convSyncTimer)
-  window.removeEventListener('online', flushOutbox)
   schedule.stop()
   voice.destroy()
 })
@@ -632,7 +665,25 @@ function finishOnboarding(payload) {
     }
   }
   showOnboarding.value = false
-  if (payload?.example) submit(payload.example)
+  feedback.haptic('success')
+  if (payload?.openAccount) {
+    const map = { mindra: 'mindra', igym: 'igym', quefalta: 'quefalta', musametrica: 'musametrica', questly: 'questly' }
+    const raw = String(payload.app || '').toLowerCase()
+    openAccount(map[raw] || '')
+    feedback.soft('Vincula una app y vuelve al chat')
+    return
+  }
+  if (payload?.example) {
+    feedback.soft('Vamos con tu primera acción')
+    submit(payload.example)
+  }
+}
+
+function onHeroAction(kind) {
+  feedback.haptic('light')
+  if (kind === 'account') openAccount()
+  else if (kind === 'voice') toggleVoiceMode()
+  else if (kind === 'retry') flushOutbox()
 }
 
 async function hydrateGreeting() {
@@ -729,6 +780,7 @@ function newChat() {
   activeId.value = c.id
   input.value = ''
   liveTranscript.value = ''
+  feedback.haptic('light')
   if (typeof window !== 'undefined' && window.innerWidth < 960) {
     sidebarOpen.value = false
   }
@@ -754,6 +806,7 @@ function deleteChat(id) {
   const next = store.remove(id)
   refreshList()
   activeId.value = next.id
+  feedback.soft('Conversación eliminada')
 }
 
 function closeConvUi() {
@@ -1003,7 +1056,12 @@ async function submit(text, opts = {}) {
   const image = pendingImage.value?.dataUrl || null
   pendingImage.value = null
   voice.stopSpeaking()
-  if (!fromVoiceUi) flyBubbleFromSend(msgId)
+  if (!fromVoiceUi) {
+    feedback.haptic('medium')
+    flyBubbleFromSend(msgId)
+  } else {
+    feedback.haptic('light')
+  }
   sending.value = true
   streamPhase.value = image ? 'Mirando la foto…' : 'Pensando…'
 
@@ -1111,15 +1169,17 @@ async function submit(text, opts = {}) {
     if (isNetworkError(err)) {
       outbox.enqueue({ text: content, image })
       queued.value = outbox.list().length
+      feedback.warn('Sin red. Lo envío cuando vuelva la conexión.')
       patchMessage(garaId, () => ({
         id: garaId,
         role: 'system',
-        text: 'Sin red. Lo envío cuando vuelva la conexión.',
+        text: 'Sin red. Lo he guardado y lo enviaré al recuperar la conexión.',
         meta: { queued: true },
       }))
       persistActive({})
     } else {
       const msg = err.message || 'Error al hablar con Gara'
+      feedback.warn(msg)
       patchMessage(garaId, () => ({
         id: garaId,
         role: 'system',
@@ -1235,6 +1295,7 @@ function onCardOption(opt, msg, action) {
     return
   }
   if (label === 'Vincular') {
+    feedback.soft('Abre cuenta y vincula la app')
     accountFocus.value = action?.card?.appKey || ''
     accountOpen.value = true
     return
@@ -1411,7 +1472,9 @@ async function undoFromCard(messageId, index) {
         },
       ],
     })
+    feedback.success('Deshecho')
   } catch (err) {
+    feedback.warn(err.message || 'No pude deshacer')
     persistActive({
       messages: [
         ...messages.value,
@@ -1502,11 +1565,12 @@ async function copyMessage(m) {
   try {
     await navigator.clipboard.writeText(m.text || '')
     copiedId.value = m.id
+    feedback.soft('Copiado')
     setTimeout(() => {
       if (copiedId.value === m.id) copiedId.value = null
     }, 1400)
   } catch {
-    /* ignore */
+    feedback.warn('No pude copiar')
   }
   focusInput()
 }
@@ -1527,7 +1591,10 @@ function formatTime(ts) {
 
 <template>
   <AuthScreen v-if="ready && !user" @done="onAuthed" @open-legal="legalKind = $event" />
-  <div v-else-if="!ready" class="boot">Cargando Gara…</div>
+  <div v-else-if="!ready" class="boot">
+    <p class="boot-brand">Gara</p>
+    <p class="boot-lead">Un momento…</p>
+  </div>
   <div v-else class="app" :data-sidebar="sidebarOpen ? 'open' : 'closed'" :data-voice="voiceMode">
     <Transition name="onboard">
       <Onboarding v-if="showOnboarding" @done="finishOnboarding" />
@@ -1732,6 +1799,13 @@ function formatTime(ts) {
 
       <section class="stage">
         <div ref="threadEl" class="thread" role="log">
+          <ThreadHero
+            v-if="isFreshThread"
+            :name="displayName"
+            :linked-count="linkedCount"
+            :offline="!online"
+            @action="onHeroAction"
+          />
           <TransitionGroup name="msg">
             <div
               v-for="item in threadItems"
@@ -1873,8 +1947,14 @@ function formatTime(ts) {
 
         <div class="composer-dock">
           <p v-if="queued" class="queue-banner">
-            {{ queued === 1 ? 'Hay 1 mensaje en espera de red.' : `Hay ${queued} mensajes en espera de red.` }}
-            <button type="button" class="stop-link" @click="flushOutbox">Reintentar</button>
+            {{
+              queued === 1
+                ? '1 mensaje guardado sin red.'
+                : `${queued} mensajes guardados sin red.`
+            }}
+            <button type="button" class="stop-link" @click="flushOutbox(); feedback.haptic('light')">
+              Enviar ahora
+            </button>
           </p>
           <p v-if="voiceError && !voiceHudOpen" class="voice-error">{{ voiceError }}</p>
           <div v-if="pendingImage" class="photo-preview">
@@ -2048,12 +2128,13 @@ function formatTime(ts) {
       @export-data="downloadMyData"
       @delete-account="deleteMyAccount"
     />
+    <ToastHost />
   </div>
   <Transition name="lift">
     <CookieBanner
       v-if="cookies.needed()"
-      @accept="cookies.acceptAll()"
-      @essentials="cookies.essentialsOnly()"
+      @accept="cookies.acceptAll(); feedback.soft('Preferencias guardadas')"
+      @essentials="cookies.essentialsOnly(); feedback.soft('Solo esenciales')"
       @open="legalKind = $event"
     />
   </Transition>
@@ -2514,10 +2595,25 @@ function formatTime(ts) {
 .boot {
   min-height: 100%;
   display: grid;
-  place-items: center;
+  place-content: center;
+  gap: 0.35rem;
+  text-align: center;
   color: var(--ink-soft);
   font-weight: 700;
   background: var(--app-wash);
+}
+.boot-brand {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 2.4rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  color: var(--sea-deep);
+}
+.boot-lead {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 650;
 }
 
 .main {

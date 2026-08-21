@@ -1,10 +1,16 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { useAuth } from '../composables/useAuth.js'
+import { useDevicePrefs } from '../composables/useDevicePrefs.js'
+import { useFeedback } from '../composables/useFeedback.js'
+import { useLocation } from '../composables/useLocation.js'
 
 const emit = defineEmits(['done'])
 const auth = useAuth()
 const { user, links, catalog } = auth
+const geo = useLocation()
+const { prefs, patch } = useDevicePrefs()
+const feedback = useFeedback()
 
 const step = ref(0)
 const selected = ref('')
@@ -12,17 +18,30 @@ const identifier = ref('')
 const password = ref('')
 const error = ref('')
 const busy = ref(false)
+const locBusy = ref(false)
+const micBusy = ref(false)
 
 const apps = computed(() => catalog.value || [])
 const current = computed(() => apps.value.find((a) => a.key === selected.value) || apps.value[0] || null)
 const linkedCount = computed(() => Object.keys(links.value || {}).length)
 const name = computed(() => String(user.value?.name || '').split(/\s+/)[0] || '')
+const linkedKeys = computed(() => Object.keys(links.value || {}))
 
-const examples = [
-  'Hoy me encuentro triste',
-  '¿Qué he comido hoy?',
-  'Falta leche y pan',
-]
+const examples = computed(() => {
+  const keys = linkedKeys.value
+  const list = []
+  if (keys.includes('igym')) {
+    list.push('Un vaso de agua', '¿Qué he comido hoy?')
+  }
+  if (keys.includes('quefalta')) list.push('Falta leche y pan')
+  if (keys.includes('mindra')) list.push('Hoy me siento bien')
+  if (keys.includes('questly')) list.push('¿Qué tareas tengo?')
+  list.push('Qué tiempo hace')
+  if (!keys.length) {
+    return ['Qué tiempo hace', 'Vincular iGym', 'Hoy me encuentro…']
+  }
+  return [...new Set(list)].slice(0, 4)
+})
 
 watch(
   apps,
@@ -35,7 +54,7 @@ watch(
 watch(
   () => [step.value, current.value?.key],
   async () => {
-    if (step.value !== 1) return
+    if (step.value !== 2) return
     await nextTick()
     document.querySelector('.onboard .link-form input')?.focus()
   },
@@ -46,13 +65,46 @@ function isLinked(key) {
 }
 
 function skip() {
+  feedback.haptic('light')
   emit('done')
 }
 
 function next() {
   error.value = ''
-  if (step.value < 2) step.value += 1
+  feedback.haptic('light')
+  if (step.value < 3) step.value += 1
   else emit('done')
+}
+
+async function enableLocation() {
+  error.value = ''
+  locBusy.value = true
+  try {
+    await geo.ensure({ force: true })
+    patch({ locationOn: true })
+    feedback.success('Ubicación lista')
+  } catch (err) {
+    error.value = err.message || 'No pude activar la ubicación'
+    feedback.warn(error.value)
+  } finally {
+    locBusy.value = false
+  }
+}
+
+async function enableMic() {
+  error.value = ''
+  micBusy.value = true
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    stream.getTracks().forEach((t) => t.stop())
+    patch({ micOn: true })
+    feedback.success('Micrófono listo')
+  } catch (err) {
+    error.value = err?.message || 'No pude usar el micrófono'
+    feedback.warn(error.value)
+  } finally {
+    micBusy.value = false
+  }
 }
 
 async function submitLink() {
@@ -66,14 +118,21 @@ async function submitLink() {
     })
     identifier.value = ''
     password.value = ''
+    feedback.success(`${current.value.label} vinculada`)
   } catch (err) {
     error.value = err.message || 'No se pudo vincular. Revisa usuario y contraseña de esa app.'
+    feedback.warn(error.value)
   } finally {
     busy.value = false
   }
 }
 
 function pickExample(text) {
+  feedback.haptic('success')
+  if (text.startsWith('Vincular ')) {
+    emit('done', { openAccount: true, app: text.replace(/^Vincular\s+/, '').toLowerCase() })
+    return
+  }
   emit('done', { example: text })
 }
 </script>
@@ -81,24 +140,62 @@ function pickExample(text) {
 <template>
   <div class="onboard">
     <div class="sheet">
-      <p class="kicker">Empezar</p>
+      <p class="kicker">Empezar · {{ step + 1 }} / 4</p>
       <Transition name="step" mode="out-in">
         <div :key="step" class="step">
           <template v-if="step === 0">
             <h2>{{ name ? `Hola, ${name}` : 'Hola' }}</h2>
             <p class="lead">
-              Soy Gara. Hablo contigo y actúo en Mindra, iGym, QueFalta y el resto.
-              Cada app tiene su propia cuenta: las vinculas cuando quieras.
+              Soy Gara. Te hablo de tú y actúo en tus apps. En un minuto dejamos permisos, un vínculo
+              y tu primera acción.
             </p>
-            <button type="button" class="primary" @click="next">Continuar</button>
+            <button type="button" class="primary" @click="next">Empezar</button>
             <button type="button" class="ghost" @click="skip">Saltar</button>
           </template>
 
           <template v-else-if="step === 1">
-            <h2>Vincula tus apps</h2>
+            <h2>Permisos útiles</h2>
             <p class="lead">
-              {{ linkedCount ? `${linkedCount} ya conectada${linkedCount === 1 ? '' : 's'}.` : 'Ninguna todavía.' }}
-              Puedes hacerlo ahora o más tarde desde cuenta.
+              Solo lo necesario. Puedes cambiarlo después en cuenta. El sistema no vuelve a preguntar
+              si ya lo diste.
+            </p>
+            <div class="perm-list">
+              <button
+                type="button"
+                class="perm"
+                :data-on="prefs.locationOn || geo.status.value === 'granted'"
+                :disabled="locBusy"
+                @click="enableLocation"
+              >
+                <span>Ubicación</span>
+                <span class="perm-meta">{{
+                  prefs.locationOn || geo.status.value === 'granted' ? 'Lista' : 'Activar'
+                }}</span>
+              </button>
+              <button
+                type="button"
+                class="perm"
+                :data-on="prefs.micOn"
+                :disabled="micBusy"
+                @click="enableMic"
+              >
+                <span>Micrófono</span>
+                <span class="perm-meta">{{ prefs.micOn ? 'Listo' : 'Activar' }}</span>
+              </button>
+            </div>
+            <p v-if="error" class="error">{{ error }}</p>
+            <button type="button" class="primary" @click="next">Continuar</button>
+            <button type="button" class="ghost" @click="next">Ahora no</button>
+          </template>
+
+          <template v-else-if="step === 2">
+            <h2>Vincula una app</h2>
+            <p class="lead">
+              {{
+                linkedCount
+                  ? `${linkedCount} conectada${linkedCount === 1 ? '' : 's'}. Con una basta para la primera victoria.`
+                  : 'iGym, QueFalta o Mindra. Luego puedes añadir el resto.'
+              }}
             </p>
             <ul class="apps">
               <li v-for="app in apps" :key="app.key">
@@ -136,10 +233,16 @@ function pickExample(text) {
           </template>
 
           <template v-else>
-            <h2>Prueba a decirme</h2>
-            <p class="lead">Elige una frase o escribe la tuya en el chat.</p>
+            <h2>Tu primera victoria</h2>
+            <p class="lead">Elige una frase. Si sale bien, Gara ya está trabajando de verdad.</p>
             <div class="examples">
-              <button v-for="ex in examples" :key="ex" type="button" class="chip" @click="pickExample(ex)">
+              <button
+                v-for="ex in examples"
+                :key="ex"
+                type="button"
+                class="chip"
+                @click="pickExample(ex)"
+              >
                 {{ ex }}
               </button>
             </div>
@@ -200,6 +303,44 @@ h2 {
   color: var(--ink-soft);
   line-height: 1.45;
 }
+.perm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.perm {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: var(--radius-card);
+  padding: 0.78rem 0.9rem;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform var(--dur-fast) var(--ease-press),
+    border-color var(--dur-fast),
+    background var(--dur-fast);
+}
+.perm[data-on='true'] {
+  border-color: color-mix(in srgb, var(--sea) 55%, var(--line));
+  background: var(--sea-soft);
+}
+.perm:active:not(:disabled) {
+  transform: scale(var(--press-scale, 0.97));
+}
+.perm-meta {
+  font-size: 0.78rem;
+  color: var(--mist);
+  font-weight: 650;
+}
+.perm[data-on='true'] .perm-meta {
+  color: var(--sea-deep);
+}
 .apps {
   list-style: none;
   margin: 0;
@@ -229,7 +370,6 @@ h2 {
 .badge {
   font-size: 0.72rem;
   color: var(--mist);
-  transition: color 0.2s ease;
 }
 .badge[data-ok='true'] {
   color: var(--sea-deep);
@@ -258,75 +398,55 @@ input {
   padding: 0.65rem 0.75rem;
   background: var(--surface);
   color: var(--ink);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
-}
-input:focus {
-  outline: none;
-  border-color: var(--sea);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--sea) 22%, transparent);
-  transform: translateY(-1px);
+  font: inherit;
 }
 .error {
   margin: 0;
   color: #c4554a;
-  font-size: 0.85rem;
-}
-.primary,
-.ghost {
-  border: 0;
-  border-radius: 999px;
-  padding: 0.75rem 1rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: transform 0.18s ease, background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
-}
-.primary {
-  background: var(--sea-deep);
-  color: #fff;
-}
-.primary:active:not(:disabled) {
-  transform: scale(0.97);
-}
-.ghost {
-  background: none;
-  color: var(--mist);
-}
-.ghost:active {
-  transform: scale(0.97);
-  color: var(--ink);
+  font-size: 0.86rem;
+  font-weight: 650;
 }
 .examples {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  gap: 0.4rem;
 }
 .chip {
   border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--sea-soft, #e5f3fb) 70%, white);
+  background: var(--surface);
   color: var(--ink);
-  border-radius: 999px;
-  padding: 0.45rem 0.8rem;
+  border-radius: var(--radius-btn);
+  padding: 0.55rem 0.85rem;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.primary,
+.ghost {
+  border: 0;
+  border-radius: var(--radius-btn);
+  padding: 0.75rem 1rem;
+  font: inherit;
   font-weight: 700;
   cursor: pointer;
-  transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
 }
-.chip:active {
-  transform: scale(0.96);
+.primary {
+  color: #fff;
+  background: var(--sea-deep);
 }
-
+.ghost {
+  color: var(--ink-soft);
+  background: transparent;
+}
 .step-enter-active,
 .step-leave-active {
   transition: opacity 0.28s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.step-enter-from {
-  opacity: 0;
-  transform: translateX(12px);
-}
+.step-enter-from,
 .step-leave-to {
   opacity: 0;
-  transform: translateX(-12px);
+  transform: translateY(8px);
 }
-
 @keyframes veil-in {
   from {
     opacity: 0;
@@ -338,31 +458,13 @@ input:focus {
 @keyframes sheet-in {
   from {
     opacity: 0;
-    transform: translateY(16px) scale(0.97);
+    transform: translateY(18px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
   }
 }
-
-@media (hover: hover) and (pointer: fine) {
-  .app-row:hover {
-    background: color-mix(in srgb, var(--sea-soft) 55%, transparent);
-  }
-  .primary:hover:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow: 0 10px 22px color-mix(in srgb, var(--sea-deep) 28%, transparent);
-  }
-  .ghost:hover {
-    color: var(--ink);
-  }
-  .chip:hover {
-    transform: translateY(-1px);
-    border-color: var(--sea);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .onboard,
   .sheet,
@@ -370,11 +472,6 @@ input:focus {
   .step-leave-active {
     animation: none;
     transition: opacity 0.15s ease;
-  }
-  .step-enter-from,
-  .step-leave-to,
-  .sheet {
-    transform: none;
   }
 }
 </style>

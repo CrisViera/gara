@@ -62,7 +62,7 @@ export async function buildGreeting() {
 
   if (!linked.length) {
     return {
-      reply: `${greet}. Soy Gara. Vincula una app desde cuenta y empiezo a echarte un cable de verdad. ¿Por dónde empezamos?`,
+      reply: `${greet}. Soy Gara. Vincula una app desde cuenta y empiezo a echarte un cable de verdad. La primera victoria puede ser algo simple: un vaso de agua, lo que falta o cómo te sientes.`,
       actions: [],
       chips: chipsFor({ linked, hour, empty: true }),
       context: { linked: [], empty: true },
