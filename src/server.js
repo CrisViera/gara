@@ -20,13 +20,37 @@ app.use((err, _req, res, next) => {
   return next(err);
 });
 
-app.get('/health', (_req, res) => {
+app.get('/health', async (_req, res) => {
+  const apps = {};
+  for (const [key, appCfg] of Object.entries(config.apps)) {
+    const base = String(appCfg.baseUrl || '');
+    let reach = 'skip';
+    if (base && !base.includes('localhost') && !base.includes('127.0.0.1')) {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 2500);
+        const r = await fetch(`${base.replace(/\/$/, '')}/`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          signal: ctrl.signal,
+        }).catch(() => null);
+        clearTimeout(timer);
+        reach = r ? `http_${r.status}` : 'unreachable';
+      } catch {
+        reach = 'unreachable';
+      }
+    } else if (base) {
+      reach = 'loopback';
+    }
+    apps[key] = { baseUrl: base, reach, hasToken: Boolean(appCfg.token) };
+  }
   res.json({
     ok: true,
     service: 'gara',
     dryRun: config.dryRun,
     hasGroqKey: Boolean(config.groqApiKey),
     auth: authStatus(),
+    apps,
   });
 });
 

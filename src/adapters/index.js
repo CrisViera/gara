@@ -76,6 +76,14 @@ export async function apiFetch(appKey, path, { method = 'GET', body, requireToke
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
+  }).catch((err) => {
+    const wrapped = new Error(
+      `No pude contactar con ${appKey} en ${app.baseUrl}. Si Gara corre en Docker, usa la URL pública (p. ej. https://igym.cristianvieracruz.es/api), no localhost.`,
+    );
+    wrapped.status = 502;
+    wrapped.code = 'APP_UNREACHABLE';
+    wrapped.cause = err;
+    throw wrapped;
   });
 
   const text = await res.text();

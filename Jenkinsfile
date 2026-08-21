@@ -48,6 +48,7 @@ pipeline {
                         docker run --rm \
                           -e GARA_DRY_RUN=true \
                           -e GARA_JWT_SECRET=ci-secret \
+                          -e GARA_ALLOW_LOOPBACK=1 \
                           --entrypoint sh \
                           gara-backend-ci:${BUILD_NUMBER} \
                           -c 'node --test tests/*.test.js'

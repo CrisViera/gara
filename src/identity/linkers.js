@@ -62,6 +62,14 @@ async function postLogin(appKey, path, body) {
       body: JSON.stringify(body),
     });
   } catch (err) {
+    const label = entry?.label || appKey;
+    const cause = String(err?.cause?.code || err?.code || err?.message || '');
+    if (/ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|fetch failed|AbortError/i.test(cause) || /fetch failed/i.test(String(err?.message || ''))) {
+      throw new LinkError(
+        `No pude contactar con ${label} (${app.baseUrl}). En el servidor, ${appKey.toUpperCase()}_API_BASE debe ser la URL pública, no localhost.`,
+        { code: 'APP_UNREACHABLE', status: 502 },
+      );
+    }
     throw new LinkError(`No pude contactar con ${label}: comprueba la red o que la app esté en marcha.`, {
       code: 'APP_UNREACHABLE',
       status: 502,

@@ -7,6 +7,32 @@ function boolEnv(name, defaultValue = false) {
   return String(raw).toLowerCase() !== 'false' && raw !== '0';
 }
 
+function isLoopbackUrl(url) {
+  return /^(https?:\/\/)?(localhost|127\.0\.0\.1)(:|\/|$)/i.test(String(url || ''));
+}
+
+/**
+ * En Docker/producción, localhost apunta al propio contenedor (no a iGym/Mindra).
+ * Si la base resulta loopback, usamos la URL pública de la app + /api.
+ */
+function resolveApiBase(envBase, appUrl, fallbackLocal) {
+  const configured = String(envBase || '').trim() || fallbackLocal;
+  const publicApp = String(appUrl || '').trim().replace(/\/$/, '');
+  const forcePublic =
+    boolEnv('GARA_FORCE_PUBLIC_APIS', false) ||
+    (process.env.NODE_ENV === 'production' && process.env.GARA_ALLOW_LOOPBACK !== '1');
+  if (forcePublic && isLoopbackUrl(configured) && publicApp) {
+    return `${publicApp}/api`;
+  }
+  return configured.replace(/\/$/, '');
+}
+
+const mindraAppUrl = process.env.MINDRA_APP_URL || 'https://mindra.cristianvieracruz.es';
+const igymAppUrl = process.env.IGYM_APP_URL || 'https://igym.cristianvieracruz.es';
+const quefaltaAppUrl = process.env.QUEFALTA_APP_URL || 'https://quefalta.cristianvieracruz.es';
+const musametricaAppUrl = process.env.MUSAMETRICA_APP_URL || 'https://musametrica.cristianvieracruz.es';
+const questlyAppUrl = process.env.QUESTLY_APP_URL || 'https://questly.cristianvieracruz.es';
+
 export const config = {
   port: Number(process.env.PORT || 4050),
   groqApiKey: process.env.GROQ_API_KEY || '',
@@ -25,31 +51,33 @@ export const config = {
   tlsKey: process.env.GARA_TLS_KEY || '',
   apps: {
     mindra: {
-      baseUrl: process.env.MINDRA_API_BASE || 'http://localhost:8001/api',
+      baseUrl: resolveApiBase(process.env.MINDRA_API_BASE, mindraAppUrl, 'http://localhost:8001/api'),
       token: process.env.MINDRA_TOKEN || '',
-      appUrl: process.env.MINDRA_APP_URL || 'https://mindra.cristianvieracruz.es',
+      appUrl: mindraAppUrl,
     },
     igym: {
-      baseUrl: process.env.IGYM_API_BASE || 'http://localhost:8000/api',
+      baseUrl: resolveApiBase(process.env.IGYM_API_BASE, igymAppUrl, 'http://localhost:8000/api'),
       token: process.env.IGYM_TOKEN || '',
-      appUrl: process.env.IGYM_APP_URL || 'https://igym.cristianvieracruz.es',
+      appUrl: igymAppUrl,
     },
     quefalta: {
-      baseUrl: process.env.QUEFALTA_API_BASE || 'http://localhost:5000/api',
+      baseUrl: resolveApiBase(process.env.QUEFALTA_API_BASE, quefaltaAppUrl, 'http://localhost:5001/api'),
       token: process.env.QUEFALTA_TOKEN || '',
       apiKey: process.env.QUEFALTA_API_KEY || '',
       familiaId: process.env.QUEFALTA_FAMILIA_ID || '',
-      appUrl: process.env.QUEFALTA_APP_URL || 'https://quefalta.cristianvieracruz.es',
+      appUrl: quefaltaAppUrl,
     },
     musametrica: {
-      baseUrl: process.env.MUSAMETRICA_API_BASE || 'http://localhost:4000/api',
+      baseUrl: resolveApiBase(process.env.MUSAMETRICA_API_BASE, musametricaAppUrl, 'http://localhost:4000/api'),
       token: process.env.MUSAMETRICA_TOKEN || '',
-      appUrl: process.env.MUSAMETRICA_APP_URL || 'https://musametrica.cristianvieracruz.es',
+      appUrl: musametricaAppUrl,
     },
     questly: {
-      baseUrl: process.env.QUESTLY_API_BASE || 'http://localhost:8002/api',
+      baseUrl: resolveApiBase(process.env.QUESTLY_API_BASE, questlyAppUrl, 'http://localhost:8002/api'),
       token: process.env.QUESTLY_TOKEN || '',
-      appUrl: process.env.QUESTLY_APP_URL || 'https://questly.cristianvieracruz.es',
+      appUrl: questlyAppUrl,
     },
   },
 };
+
+export { resolveApiBase, isLoopbackUrl };
