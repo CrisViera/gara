@@ -178,7 +178,7 @@ function onStageAnimEnd(e) {
 <style scoped>
 .gate {
   position: relative;
-  min-height: 100dvh;
+  min-height: 100%;
   display: grid;
   place-items: center;
   padding: 1.5rem;

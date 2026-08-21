@@ -1930,6 +1930,7 @@ function formatTime(ts) {
   min-height: 0;
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
   color: var(--ink);
 }
@@ -2358,7 +2359,7 @@ function formatTime(ts) {
 }
 
 .boot {
-  min-height: 100dvh;
+  min-height: 100%;
   display: grid;
   place-items: center;
   color: var(--ink-soft);
@@ -2378,7 +2379,6 @@ function formatTime(ts) {
 }
 
 .brand-block {
-  flex: 1;
   text-align: center;
   min-width: 0;
 }
@@ -3229,11 +3229,11 @@ function formatTime(ts) {
   }
 
   .topbar {
-    padding-top: calc(var(--safe-top) + 0.35rem);
+    padding-top: max(0.25rem, var(--safe-top));
   }
 
   .composer-dock {
-    padding-bottom: max(0.45rem, var(--safe-bottom));
+    padding-bottom: max(0.3rem, var(--safe-bottom));
   }
 
   .scrim {
@@ -3419,7 +3419,7 @@ function formatTime(ts) {
   .composer-dock {
     gap: 0.4rem;
     padding-top: 0.25rem;
-    padding-bottom: max(0.45rem, var(--safe-bottom));
+    padding-bottom: max(0.3rem, var(--safe-bottom));
   }
 
   .suggestions {
