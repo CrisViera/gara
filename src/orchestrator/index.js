@@ -295,10 +295,24 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
 
   // Solo charla (qué haces, saludos, etc.)
   if (!plan.toolCalls.length) {
-    const reply =
+    // El modelo a veces dice «lo he apuntado» sin tool: fuerza el registro real.
+    if (!pending) {
+      const forced = inferQuickAction(userText, getMemory(userId), {
+        hasLocation: Boolean(getIdentity()?.location?.lat),
+      });
+      if (forced?.tool === 'igym_register_consumo') {
+        const local = await handleLocalAuto(forced.tool, forced.args, onEvent);
+        return {
+          ...local,
+          reply: userFacingReply(local) || local.reply,
+        };
+      }
+    }
+    let reply =
       plan.content ||
       (await chatAsPerson(messages, { onToken })) ||
       'Estoy aquí para echarte un cable con tus apps. ¿Qué te apetece?';
+    reply = scrubFalseWriteClaims(reply, []);
     return { reply, pending: null, actions: [], dryRun: config.dryRun };
   }
 
@@ -431,17 +445,19 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
     }
   }
 
-  const reply =
+  const reply = scrubFalseWriteClaims(
     userFacingReply({ actions, facts, pending: nextPending }) ||
-    (await humanize({
-      userText,
-      history,
-      facts,
-      actions,
-      draft: plan.content,
-      pending: nextPending,
-      onToken,
-    }));
+      (await humanize({
+        userText,
+        history,
+        facts,
+        actions,
+        draft: plan.content,
+        pending: nextPending,
+        onToken,
+      })),
+    actions,
+  );
 
   return {
     reply,
@@ -489,16 +505,18 @@ async function finalizeConfirmedAction(pending, userText, history) {
     }
   }
 
-  const reply =
+  const reply = scrubFalseWriteClaims(
     userFacingReply({ actions, facts, pending: null }) ||
-    (await humanize({
-      userText,
-      history,
-      facts,
-      actions,
-      pending: null,
-      onToken,
-    }));
+      (await humanize({
+        userText,
+        history,
+        facts,
+        actions,
+        pending: null,
+        onToken,
+      })),
+    actions,
+  );
 
   return {
     reply,
@@ -658,6 +676,34 @@ function extractOpens(actions) {
     }));
 }
 
+/** Evita «lo he apuntado» si no hubo escritura real en una app. */
+function scrubFalseWriteClaims(reply, actions = []) {
+  const text = String(reply || '').trim();
+  if (!text) return text;
+  const wrote = (actions || []).some(
+    (a) =>
+      a.status === 'executed' &&
+      !a.result?.dry_run &&
+      a.tool !== 'ask_clarification' &&
+      a.tool !== 'request_location' &&
+      a.tool !== 'open_app' &&
+      a.tool !== 'igym_get_nutricion_hoy' &&
+      a.tool !== 'igym_list_workout' &&
+      a.tool !== 'mindra_list_emotions' &&
+      !String(a.tool || '').includes('_list_') &&
+      !String(a.tool || '').includes('_get_'),
+  );
+  if (wrote) return text;
+  const claimsWrite =
+    /\b(lo he apuntado|lo apunt[eé]|ya est[aá] (en|apuntad)|registrad[oa] en|he anotado|he registrado|he sumado)\b/i.test(
+      text,
+    );
+  if (!claimsWrite) return text;
+  const failed = (actions || []).find((a) => a.status === 'error');
+  if (failed?.error) return String(failed.error);
+  return 'Aún no lo he guardado en iGym. Dime otra vez qué comiste (o elige el alimento en iGym) y lo apunto de verdad.';
+}
+
 function wrongOpenHint(appKey) {
   if (appKey === 'mindra') return 'QueFalta ni iGym';
   if (appKey === 'quefalta') return 'Mindra';
@@ -772,12 +818,25 @@ export function userFacingReply({ actions = [], facts = [], pending = null } = {
     return locAsk.result.mensaje;
   }
 
-  const done = list.find((a) => a.status === 'executed' && (a.result?.mensaje || a.result?.message));
+  const done = list.find(
+    (a) =>
+      a.status === 'executed' &&
+      !a.result?.dry_run &&
+      (a.result?.mensaje || a.result?.message),
+  );
   if (done) {
     const msg = stripMarkdown(done.result.mensaje || done.result.message);
     if (msg) {
       return name ? `${msg} ¿Seguimos con algo más, ${name}?` : `${msg} ¿Seguimos con algo más?`;
     }
+  }
+
+  const simulated = list.find((a) => a.status === 'executed' && a.result?.dry_run);
+  if (simulated) {
+    const msg = stripMarkdown(simulated.result.mensaje || simulated.result.message || '');
+    return msg
+      ? `${msg} (modo simulación: no se ha guardado en la app).`
+      : 'Lo he planificado en simulación; no se ha guardado en la app.';
   }
 
   if (pending) {

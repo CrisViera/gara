@@ -9,6 +9,7 @@ import {
   isPureDomain,
   parseEmotionsFromText,
 } from './phrases.js';
+import { enrichConsumoFromUserText } from '../adapters/igymConsumo.js';
 import { extractTaskQueries } from '../adapters/questlyTasks.js';
 import { inferDistanceSport, inferSwimStyle, parseMeters } from '../adapters/igymCardio.js';
 import { inferCreateWorkoutPlan } from '../adapters/igymRoutine.js';
@@ -31,6 +32,28 @@ function isOpenCue(t) {
     /\b(abre|abrir|abreme|ll[eé]vame|llevame|ensename|muestrame)\b/.test(t) ||
     /\bquiero ver\b/.test(t)
   );
+}
+
+function inferFoodLog(text) {
+  const t = foldText(text);
+  if (isQuestion(t) || !isPureDomain(text, 'food')) return null;
+  if (
+    !/(?:me )?he comido|desayun|almorz|cen[eé]|anota|anade|apunta|registra|plato de|vaso de|bocadillo|sandwich|tostada/.test(
+      t,
+    )
+  ) {
+    return null;
+  }
+  const enriched = enrichConsumoFromUserText({ alimento: text }, text);
+  if (!enriched.items.length) return null;
+  return {
+    tool: 'igym_register_consumo',
+    args: {
+      items: enriched.items,
+      tipo_comida: enriched.tipo_comida,
+      _userText: text,
+    },
+  };
 }
 
 export function inferOpenTarget(text) {
@@ -201,6 +224,9 @@ export function inferQuickAction(text, mem, opts = {}) {
 
   const water = inferWater(text);
   if (water) return water;
+
+  const food = inferFoodLog(text);
+  if (food) return food;
 
   const creatine = inferCreatine(text);
   if (creatine) return creatine;

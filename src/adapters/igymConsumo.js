@@ -50,11 +50,14 @@ function tokenHits(queryTokens, nameTokens) {
 
 function listProductos(searchPayload) {
   const data = searchPayload?.data ?? searchPayload ?? {};
+  if (Array.isArray(data.local) || Array.isArray(data.remoto)) {
+    return [
+      ...(Array.isArray(data.local) ? data.local : []),
+      ...(Array.isArray(data.remoto) ? data.remoto : []),
+    ];
+  }
   if (Array.isArray(data.productos)) return data.productos;
-  return [
-    ...(Array.isArray(data.local) ? data.local : []),
-    ...(Array.isArray(data.remoto) ? data.remoto : []),
-  ];
+  return [];
 }
 
 /**
@@ -207,7 +210,7 @@ function looksLikeMealRequest(text) {
   const t = raw.toLowerCase();
   if (/^(sí|si|ok|vale|confirmo|adelante|yes)\b/.test(t) && t.length < 48) return false;
   if (SANDWICH_RE.test(stripMealContext(raw))) return true;
-  if (/\b(desayuno|almuerzo|cena|merienda|he comido|añade|apunta|anota|registra)\b/.test(t)) return true;
+  if (/\b(desayuno|almuerzo|cena|merienda|he comido|me he comido|añade|apunta|anota|registra|plato de|vaso de)\b/.test(t)) return true;
   return splitMealPhrase(raw).length >= 2;
 }
 
@@ -268,6 +271,7 @@ async function registerOne(item, { apiFetch, dryRun }) {
       nombre: query,
       gramos,
       tipo_comida: tipoComida,
+      mensaje: `[simulación] Apuntaría ${query} (${gramos} g) en iGym.`,
     };
   }
 
@@ -280,8 +284,13 @@ async function registerOne(item, { apiFetch, dryRun }) {
   };
 
   const catalogId = best?.id ?? best?.alimento_catalogo_id ?? null;
-  if (catalogId != null) {
-    body.alimento_catalogo_id = catalogId;
+  const localCatalogId =
+    catalogId != null && Number.isFinite(Number(catalogId)) && Number(catalogId) > 0
+      ? Number(catalogId)
+      : null;
+
+  if (localCatalogId != null) {
+    body.alimento_catalogo_id = localCatalogId;
   } else if (best) {
     body.calorias = Math.round(Number(best.calorias ?? best.energia_kcal ?? 0));
     body.proteinas_g = Number(best.proteinas_g ?? best.proteins ?? 0);
@@ -302,7 +311,18 @@ async function registerOne(item, { apiFetch, dryRun }) {
   }
 
   const created = await apiFetch('igym', '/alimentos/consumos', { method: 'POST', body });
-  const id = created?.id || created?.data?.id || created?.data?.data?.id || null;
+  const id =
+    created?.id ||
+    created?.data?.id ||
+    created?.data?.data?.id ||
+    created?.consumo?.id ||
+    null;
+  if (!id && !created?.dry_run) {
+    const err = new Error('iGym no confirmó el registro. Prueba otra vez o ábrelo y anótalo ahí.');
+    err.code = 'CONSUMO_SIN_ID';
+    err.data = created;
+    throw err;
+  }
   return {
     ...created,
     id,
@@ -310,7 +330,7 @@ async function registerOne(item, { apiFetch, dryRun }) {
     nombre: body.nombre,
     gramos,
     tipo_comida: tipoComida,
-    catalogId,
+    catalogId: localCatalogId,
   };
 }
 
@@ -349,7 +369,10 @@ export async function resolveAlimentoAndRegister(args, { apiFetch, dryRun, userT
   const failNote = failures.length
     ? ` No pude apuntar: ${failures.map((f) => f.alimento).join(', ')}.`
     : '';
-  const mensaje = `Registrado en iGym: ${formatList(parts)} (${tipoComida}).${failNote}`;
+  const simulated = registered.every((r) => r.dry_run);
+  const mensaje = simulated
+    ? `[simulación] Apuntaría en iGym: ${formatList(parts)} (${tipoComida}).${failNote}`
+    : `Lo he apuntado de verdad en iGym: ${formatList(parts)} (${tipoComida}).${failNote}`;
   const ids = registered.map((r) => r.id).filter(Boolean);
   const items = registered.map((r) => ({
     producto: `${r.nombre} (${r.gramos} g)`,

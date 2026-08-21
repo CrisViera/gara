@@ -36,11 +36,13 @@ export function domainFlags(text) {
     );
   return {
     food:
-      /he comido|desayun|almorz|cen[eé]|bocadillo|sandwich|tostada|\bal desayuno\b|\ba la cena\b|\bal almuerzo\b/.test(
+      /(?:me )?he comido|desayun|almorz|cen[eé]|bocadillo|sandwich|tostada|\bal desayuno\b|\ba la cena\b|\bal almuerzo\b|\bplato de\b|\bvaso de\b/.test(
         t,
       ) ||
       (/anota|anade|apunta|registra/.test(t) &&
-        /queso|yogur|avena|huevo|fruta|cafe\b|miel|pollo|arroz|pasta|ensalada/.test(t)),
+        /queso|yogur|avena|huevo|fruta|cafe\b|miel|pollo|arroz|pasta|ensalada|macarron|fanta|cocacola|coca cola|refresco/.test(
+          t,
+        )),
     water: /\bagua\b/.test(t) && /(vaso|botella|ml|litro|bebe|bebi|apunta|anota|^agua$)/.test(t),
     creatine: /\bcreatina\b/.test(t),
     workoutEnd,
