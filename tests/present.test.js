@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { decorateAction, emitReplyChunks, enrichPending } from '../src/present/cards.js';
+import { inferUndo } from '../src/intent/undo.js';
+import { humanToolLabel } from '../src/present/labels.js';
+import { userFacingReply } from '../src/orchestrator/index.js';
+import { undoAction } from '../src/adapters/undo.js';
+
+test('decorateAction crea tarjeta de serie con deshacer', () => {
+  const action = decorateAction({
+    status: 'executed',
+    tool: 'igym_register_serie',
+    result: {
+      mensaje: 'Serie 1 de Press: 8 reps con 30 kg en iGym.',
+      _gara: { ejercicio: 'Press', repeticiones: 8, peso_kg: 30, numero_serie: 1, entrenamiento_id: 9 },
+    },
+  });
+  assert.equal(action.card.type, 'workout');
+  assert.equal(action.card.app, 'iGym');
+  assert.match(action.card.items[0], /Press/);
+  assert.equal(action.undo.tool, 'igym_register_serie');
+  assert.equal(action.undo.app, 'iGym');
+});
+
+test('decorateAction crea tarjeta de emociones de lectura sin undo', () => {
+  const action = decorateAction({
+    status: 'executed',
+    tool: 'mindra_list_emotions',
+    result: {
+      mensaje: 'En Mindra, hoy registraste tristeza.',
+      emotions: [{ emotion: 'tristeza', intensity: 6 }],
+    },
+  });
+  assert.equal(action.card.type, 'emotion');
+  assert.equal(action.undo, null);
+  assert.match(action.card.items[0], /tristeza/);
+});
+
+test('enrichPending añade etiqueta humana', () => {
+  const pending = enrichPending({
+    toolName: 'igym_register_consumo',
+    arguments: { alimento: 'arroz' },
+  });
+  assert.equal(pending.app, 'iGym');
+  assert.equal(pending.label, humanToolLabel('igym_register_consumo'));
+});
+
+test('emitReplyChunks parte el texto', () => {
+  const parts = [];
+  emitReplyChunks('Hola Cris', (e) => parts.push(e.delta));
+  assert.equal(parts.join(''), 'Hola Cris');
+  assert.ok(parts.length >= 2);
+});
+
+test('inferUndo reconoce frases cortas', () => {
+  assert.equal(inferUndo('deshaz'), true);
+  assert.equal(inferUndo('Deshacer lo último'), true);
+  assert.equal(inferUndo('borra eso'), true);
+  assert.equal(inferUndo('hoy me siento triste'), false);
+});
+
+test('userFacingReply sigue funcionando tras el wrap de handleTurn', () => {
+  const reply = userFacingReply({
+    actions: [
+      {
+        status: 'executed',
+        tool: 'igym_register_serie',
+        result: { mensaje: 'Serie 1 de Press banca inclinado: 8 reps con 30 kg en iGym.' },
+      },
+    ],
+  });
+  assert.match(reply, /Press banca inclinado/);
+});
+
+test('undo en dry-run no llama APIs', async () => {
+  const result = await undoAction({
+    tool: 'mindra_create_emotion',
+    result: { dry_run: true, id: 1 },
+  });
+  assert.equal(result.undone, true);
+  assert.match(result.mensaje, /Simulación|Mindra|deshar/i);
+});
+
+test('handleTurn emite phase y done por SSE', async () => {
+  const { handleTurn } = await import('../src/orchestrator/index.js');
+  const types = [];
+  const result = await handleTurn({
+    text: '',
+    onEvent: (e) => types.push(e.type),
+  });
+  assert.match(result.reply, /Cuéntame|necesitas/);
+  assert.ok(types.includes('phase'));
+  assert.ok(types.includes('done'));
+  assert.ok(types.includes('token'));
+});
+
+test('buildGreeting sin identidad invita a vincular', async () => {
+  const { buildGreeting } = await import('../src/present/greeting.js');
+  const g = await buildGreeting();
+  assert.match(g.reply, /Buen[oa]/);
+  assert.equal(g.context.empty, true);
+});

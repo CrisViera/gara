@@ -1,8 +1,13 @@
 import { config } from '../config.js';
 import { executeTool } from '../adapters/index.js';
+import { undoAction } from '../adapters/undo.js';
 import { refreshIdentityLinks } from '../identity/context.js';
 import { parseSetFromText } from '../adapters/igymSerie.js';
+import { inferConsult } from '../intent/consult.js';
+import { inferUndo } from '../intent/undo.js';
 import { POLICY_MESSAGES } from '../policy/autonomy.js';
+import { decorateAction, emitReplyChunks, enrichPending } from '../present/cards.js';
+import { humanToolLabel, toolApp } from '../present/labels.js';
 import { chatAsPerson, planWithLlm, synthesizeReply } from './llm.js';
 import { detectCrisisSignal, evaluateToolCall } from './policyGate.js';
 
@@ -15,7 +20,39 @@ import { detectCrisisSignal, evaluateToolCall } from './policyGate.js';
 /**
  * Procesa un turno de chat de Gara (tono humano + tools internas).
  */
-export async function handleTurn({ text, history = [], pending = null }) {
+export async function handleTurn(input = {}) {
+  const streamState = { streamed: false };
+  const onToken =
+    typeof input.onEvent === 'function'
+      ? (delta) => {
+          streamState.streamed = true;
+          input.onEvent({ type: 'token', delta });
+        }
+      : undefined;
+  input.onEvent?.({ type: 'phase', phase: 'thinking' });
+  const result = await runTurn({ ...input, onToken });
+  return deliverTurn(result, input.onEvent, streamState);
+}
+
+async function deliverTurn(result, onEvent, streamState) {
+  const actions = (result.actions || []).map(decorateAction);
+  const pending = enrichPending(result.pending);
+  const out = { ...result, actions, pending };
+  delete out._streamedReply;
+  if (typeof onEvent === 'function') {
+    onEvent({ type: 'phase', phase: 'writing' });
+    for (const action of actions) {
+      onEvent({ type: 'action', action });
+    }
+    if (!streamState?.streamed && out.reply) {
+      emitReplyChunks(out.reply, onEvent);
+    }
+    onEvent({ type: 'done', result: out });
+  }
+  return out;
+}
+
+async function runTurn({ text, history = [], pending = null, lastWrite = null, onToken }) {
   refreshIdentityLinks();
   const userText = String(text || '').trim();
   if (!userText) {
@@ -41,26 +78,58 @@ export async function handleTurn({ text, history = [], pending = null }) {
   }
 
   if (pending && isShortNegative(userText)) {
-    const reply =
-      (await chatAsPerson([
-        ...history,
-        {
-          role: 'user',
-          content: 'He cancelado la acción pendiente. Responde con naturalidad preguntando en qué más puedes ayudar.',
-        },
-      ])) || 'Vale, lo dejamos. ¿Qué más te apetece hacer?';
     return {
-      reply,
+      reply: 'Vale, lo dejamos. ¿Qué más te apetece hacer?',
       pending: null,
       actions: [{ status: 'cancelled', tool: pending.toolName }],
     };
+  }
+
+  if (!pending && inferUndo(userText)) {
+    if (!lastWrite?.tool) {
+      return {
+        reply: 'No veo nada reciente que pueda deshacer. Si quieres, dime qué cancelamos.',
+        pending: null,
+        actions: [],
+      };
+    }
+    const undone = await undoAction(lastWrite);
+    return {
+      reply: undone.mensaje || 'Listo, deshecho.',
+      pending: null,
+      actions: [{ status: 'executed', tool: 'undo', result: undone }],
+    };
+  }
+
+  if (!pending) {
+    const parsedSet = parseSetFromText(userText);
+    if (parsedSet?.repeticiones && parsedSet.ejercicio && parsedSet.ejercicio !== 'ejercicio') {
+      const local = await handleLocalAuto('igym_register_serie', {
+        ejercicio: parsedSet.ejercicio,
+        repeticiones: parsedSet.repeticiones,
+        peso_kg: parsedSet.peso_kg,
+        numero_serie: parsedSet.numero_serie,
+      });
+      return {
+        ...local,
+        reply: userFacingReply(local) || local.reply,
+      };
+    }
+    const consult = inferConsult(userText);
+    if (consult) {
+      const local = await handleLocalAuto(consult.tool, consult.args);
+      return {
+        ...local,
+        reply: userFacingReply(local) || local.reply,
+      };
+    }
   }
 
   let plan;
   try {
     plan = await planWithLlm(messages);
   } catch (err) {
-    const conversational = await chatAsPerson(messages);
+    const conversational = await chatAsPerson(messages, { onToken });
     if (conversational) {
       return {
         reply: conversational,
@@ -71,7 +140,7 @@ export async function handleTurn({ text, history = [], pending = null }) {
     }
     if (!config.groqApiKey || isLlmConnectivityError(err)) {
       const fallback = await offlineHeuristic(userText);
-      return softenHeuristicReply(fallback, userText, history);
+      return softenHeuristicReply(fallback, userText, history, onToken);
     }
     return {
       reply:
@@ -85,7 +154,7 @@ export async function handleTurn({ text, history = [], pending = null }) {
   if (!plan.toolCalls.length) {
     const reply =
       plan.content ||
-      (await chatAsPerson(messages)) ||
+      (await chatAsPerson(messages, { onToken })) ||
       'Estoy aquí para echarte un cable con tus apps. ¿Qué te apetece?';
     return { reply, pending: null, actions: [], dryRun: config.dryRun };
   }
@@ -172,13 +241,17 @@ export async function handleTurn({ text, history = [], pending = null }) {
     }
   }
 
-  const reply = await humanize({
-    userText,
-    history,
-    facts,
-    draft: plan.content,
-    pending: nextPending,
-  });
+  const reply =
+    userFacingReply({ actions, facts, pending: nextPending }) ||
+    (await humanize({
+      userText,
+      history,
+      facts,
+      actions,
+      draft: plan.content,
+      pending: nextPending,
+      onToken,
+    }));
 
   return {
     reply,
@@ -198,10 +271,8 @@ async function finalizeConfirmedAction(pending, userText, history) {
   if (decision.status !== 'allowed') {
     return {
       reply:
-        (await chatAsPerson([
-          ...history,
-          { role: 'user', content: 'No se pudo confirmar. Responde con calma ofreciendo otra opción.' },
-        ])) || 'No pude confirmarlo. ¿Lo intentamos de otra forma?',
+        userFacingReply({ actions: [decision], pending }) ||
+        'No pude confirmarlo. ¿Lo intentamos de otra forma?',
       pending,
       actions: [decision],
     };
@@ -227,12 +298,16 @@ async function finalizeConfirmedAction(pending, userText, history) {
     }
   }
 
-  const reply = await humanize({
-    userText,
-    history,
-    facts,
-    pending: null,
-  });
+  const reply =
+    userFacingReply({ actions, facts, pending: null }) ||
+    (await humanize({
+      userText,
+      history,
+      facts,
+      actions,
+      pending: null,
+      onToken,
+    }));
 
   return {
     reply,
@@ -242,7 +317,10 @@ async function finalizeConfirmedAction(pending, userText, history) {
   };
 }
 
-async function humanize({ userText, history, facts, draft = null, pending = null }) {
+async function humanize({ userText, history, facts, draft = null, pending = null, actions = [], onToken }) {
+  const local = userFacingReply({ actions, facts, pending });
+  if (local) return local;
+
   const touched = facts
     .map((f) => {
       const m = /App tocada:\s*([A-Za-z]+)/.exec(f);
@@ -268,6 +346,7 @@ async function humanize({ userText, history, facts, draft = null, pending = null
     history,
     actionsSummary: actionsSummary || 'Sin acciones; conversación abierta.',
     draft,
+    onToken,
   });
   if (synth) return synth;
 
@@ -289,10 +368,7 @@ async function humanize({ userText, history, facts, draft = null, pending = null
     return `Antes de seguir con ${humanToolLabel(pending.toolName).toLowerCase()} en ${toolApp(pending.toolName)}, ¿me confirmas con un «sí»? Si no, dime «no» y lo dejamos.`;
   }
 
-  if (facts.some((f) => f.includes('emoción') || f.includes('Mindra') || f.includes('cómo se siente'))) {
-    return 'Lo he apuntado en Mindra. Siento que estés así; aquí estoy si quieres desahogarte un poco más.';
-  }
-  if (facts.some((f) => f.startsWith('Falló') || f.includes('Falló'))) {
+  if (facts.some((f) => f.includes('Falló') || f.startsWith('Falló'))) {
     const app = uniqueApps[0];
     return app
       ? `Se me ha atravesado algo al usarla en ${app}. ¿Lo reintentamos o preferías otra cosa?`
@@ -307,7 +383,7 @@ async function humanize({ userText, history, facts, draft = null, pending = null
   return 'Hecho. ¿Seguimos con algo más?';
 }
 
-async function softenHeuristicReply(fallback, userText, history) {
+async function softenHeuristicReply(fallback, userText, history, onToken) {
   const facts = (fallback.actions || [])
     .map((a) => {
       if (a.status === 'executed' || a.status === 'needs_context') {
@@ -320,12 +396,16 @@ async function softenHeuristicReply(fallback, userText, history) {
     })
     .filter(Boolean);
 
-  const reply = await humanize({
-    userText,
-    history,
-    facts: facts.length ? facts : [`Respuesta heurística: ${fallback.reply}`],
-    pending: fallback.pending,
-  });
+  const reply =
+    userFacingReply(fallback) ||
+    (await humanize({
+      userText,
+      history,
+      facts: facts.length ? facts : [`Respuesta heurística: ${fallback.reply}`],
+      actions: fallback.actions || [],
+      pending: fallback.pending,
+      onToken,
+    }));
 
   return { ...fallback, reply };
 }
@@ -370,41 +450,6 @@ function factFromResult(toolName, result) {
   return `App tocada: ${app}. Acción: ${humanToolLabel(toolName)}. Debes decirle al usuario que lo hiciste en ${app}.`;
 }
 
-function humanToolLabel(name) {
-  const map = {
-    mindra_create_emotion: 'registrar cómo te sientes',
-    mindra_get_weekly_report: 'ver tu resumen emocional',
-    igym_get_nutricion_hoy: 'consultar tu nutrición de hoy',
-    igym_register_water: 'apuntar agua',
-    igym_register_consumo: 'registrar una comida',
-    igym_start_workout: 'empezar un entrenamiento',
-    igym_register_serie: 'apuntar una serie',
-    quefalta_add_to_list: 'añadir a la lista de la compra',
-    quefalta_query_stock: 'consultar la despensa',
-    quefalta_query_shopping_list: 'ver la lista de la compra',
-    quefalta_register_consumption: 'anotar un gasto de despensa',
-    quefalta_clear_shopping_list: 'vaciar la lista de la compra',
-    quefalta_clear_pantry: 'vaciar la despensa',
-    musametrica_list_recent_poems: 'ver poemas recientes',
-    musametrica_create_poem: 'crear un poema',
-    questly_list_pending_tasks: 'ver tareas pendientes',
-    questly_complete_task: 'completar una tarea',
-    open_app: 'abrir una app',
-    ask_clarification: 'pedir aclaración',
-  };
-  return map[name] || 'esa acción';
-}
-
-function toolApp(name) {
-  if (name === 'open_app') return 'Gara';
-  if (name.startsWith('mindra_')) return 'Mindra';
-  if (name.startsWith('igym_')) return 'iGym';
-  if (name.startsWith('quefalta_')) return 'QueFalta';
-  if (name.startsWith('musametrica_')) return 'MusaMetrica';
-  if (name.startsWith('questly_')) return 'Questly';
-  return 'Gara';
-}
-
 function extractOpens(actions) {
   return (actions || [])
     .filter((a) => a.status === 'executed' && a.result?.type === 'open_app' && a.result?.url)
@@ -434,6 +479,60 @@ function stripMarkdown(text) {
     .replace(/\*/g, '')
     .replace(/`/g, '')
     .trim();
+}
+
+function formatOptions(options) {
+  return (options || []).filter(Boolean).map((o) => `• ${o}`).join('\n');
+}
+
+/** Respuesta lista para el usuario sin una segunda llamada al modelo. */
+export function userFacingReply({ actions = [], facts = [], pending = null } = {}) {
+  const list = Array.isArray(actions) ? actions : [];
+  const factText = (facts || []).join('\n');
+
+  if (factText.includes('no está vinculada')) {
+    const app = /(?:La app |app )([^.\n]+) no está vinculada/.exec(factText)?.[1]?.trim() || 'esa app';
+    return `${app} no está vinculada a tu cuenta de Gara. Ábrela en el icono de cuenta (arriba a la derecha) con el usuario y la contraseña de esa app.`;
+  }
+
+  const clarify = list.find(
+    (a) => a.tool === 'ask_clarification' || a.toolName === 'ask_clarification' || a.result?.type === 'clarification',
+  );
+  if (clarify?.result?.question) {
+    const opts = formatOptions(clarify.result.options);
+    return opts ? `${clarify.result.question}\n${opts}` : clarify.result.question;
+  }
+
+  const ctx = list.find((a) => a.status === 'needs_context');
+  if (ctx?.result?.question) {
+    const opts = formatOptions(ctx.result.options);
+    return opts ? `${ctx.result.question}\n${opts}` : ctx.result.question;
+  }
+
+  const open = list.find((a) => a.status === 'executed' && a.result?.type === 'open_app');
+  if (open?.result?.label) {
+    return `Claro, te abro ${open.result.label}.`;
+  }
+
+  const done = list.find((a) => a.status === 'executed' && (a.result?.mensaje || a.result?.message));
+  if (done) {
+    const msg = stripMarkdown(done.result.mensaje || done.result.message);
+    if (msg) return `${msg} ¿Seguimos con algo más?`;
+  }
+
+  if (pending) {
+    return `Antes de ${humanToolLabel(pending.toolName)} en ${toolApp(pending.toolName)}, ¿me confirmas con un «sí»? Si no, dime «no».`;
+  }
+
+  const failed = list.find((a) => a.status === 'error');
+  if (failed) {
+    const app = toolApp(failed.tool || failed.toolName || '');
+    return app && app !== 'Gara'
+      ? `Se me ha atravesado algo en ${app}. ¿Lo reintentamos?`
+      : 'Se me ha atravesado algo al hacerlo. ¿Lo reintentamos?';
+  }
+
+  return null;
 }
 
 function isShortAffirmative(text) {
@@ -468,6 +567,11 @@ function isLlmConnectivityError(err) {
 async function offlineHeuristic(userText) {
   const t = userText.toLowerCase();
 
+  const consult = inferConsult(userText);
+  if (consult) {
+    return handleLocalAuto(consult.tool, consult.args);
+  }
+
   const wantsOpen =
     /\b(abr[eé]|abrir|ábreme|abreme|quiero ver|ver mis|ll[eé]vame|enséñame|ensename|mostrar)\b/.test(
       t,
@@ -479,7 +583,7 @@ async function offlineHeuristic(userText) {
     }
   }
 
-  if (/triste|ansios|estres|feliz|enojad|enfad|ánimo|animo/.test(t)) {
+  if (/triste|ansios|estres|feliz|enojad|enfad|ánimo|animo/.test(t) && !/\b(que|como|cuant)\b/.test(t.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) {
     const emotion = t.includes('triste')
       ? 'tristeza'
       : t.includes('ansios')
@@ -494,7 +598,7 @@ async function offlineHeuristic(userText) {
     });
   }
 
-  if (/falta|comprar|lista/.test(t) && /leche|pan|huevo|arroz|café|cafe/.test(t)) {
+  if (/falta|comprar|lista/.test(t) && /leche|pan|huevo|arroz|café|cafe/.test(t) && !/^qu[eé]\s+falta/.test(t) && !/qu[eé] (tengo que |debo )?comprar/.test(t)) {
     const items = [];
     for (const p of ['leche', 'pan', 'huevos', 'arroz', 'café']) {
       if (t.includes(p) || (p === 'café' && t.includes('cafe'))) {
@@ -568,7 +672,7 @@ async function handleLocalAuto(name, args) {
   }
   const result = await runTool(name, args);
   if (result?.needs_context) {
-    return {
+    const local = {
       reply: factFromResult(name, result),
       pending:
         result.reason === 'no_active_workout'
@@ -581,8 +685,9 @@ async function handleLocalAuto(name, args) {
       dryRun: config.dryRun,
       mode: 'offline_heuristic',
     };
+    return { ...local, reply: userFacingReply(local) || result.question || local.reply };
   }
-  return {
+  const local = {
     reply: factFromResult(name, result),
     pending: null,
     actions: [{ status: 'executed', tool: name, result }],
@@ -590,6 +695,7 @@ async function handleLocalAuto(name, args) {
     dryRun: config.dryRun,
     mode: 'offline_heuristic',
   };
+  return { ...local, reply: userFacingReply(local) || local.reply };
 }
 
 function inferOpenTarget(t) {

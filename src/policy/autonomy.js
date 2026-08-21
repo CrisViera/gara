@@ -32,6 +32,8 @@ export const ROUTING_ORDER = [
   'Infiere el dominio aunque no lo nombren (series/reps/kilos → iGym entrenamiento)',
   'Si dominio claro → tools de esa app; pregunta solo el hueco imprescindible',
   'Si 2 dominios → ejecuta solo las auto; confirma el resto',
-  'Si pide ABRIR/VER una app («abre QueFalta», «quiero ver mis emociones») → open_app, no registres datos',
+  'Si pide ABRIR/VER una app («abre QueFalta», «quiero ver mis emociones») → open_app, no registres ni consultes datos',
+  'Si PREGUNTA por datos ya guardados → tool de lectura de esa app. Nunca registres.',
+  'Si AFIRMA u ORDENA anotar → tool de escritura. No uses las de consulta.',
   'Si ambiguo entre apps → ask_clarification',
 ];

@@ -66,7 +66,7 @@ export const TOOLS = [
     app: 'mindra',
     autonomy: 'auto',
     description:
-      'Registra una emoción del usuario en Mindra. Usar cuando expresa cómo se siente (triste, ansioso, feliz, etc.).',
+      'Registra una emoción SOLO cuando el usuario AFIRMA cómo se siente ahora («estoy triste», «me siento ansioso»). NUNCA si PREGUNTA cómo se ha sentido, qué emociones tuvo hoy o pide un resumen: eso es mindra_list_emotions.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -91,10 +91,29 @@ export const TOOLS = [
     },
   },
   {
+    name: 'mindra_list_emotions',
+    app: 'mindra',
+    autonomy: 'auto',
+    description:
+      'Consulta emociones YA registradas en Mindra (solo lectura). Úsalo para «cómo me he sentido hoy», «qué emociones tuve», «resumen de hoy/ayer/semana». No registra nada.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        period: {
+          type: 'string',
+          enum: ['today', 'yesterday', 'week'],
+          description: 'today si dice hoy o no precisa; yesterday; week si habla de la semana.',
+        },
+      },
+      required: [],
+    },
+  },
+  {
     name: 'mindra_get_weekly_report',
     app: 'mindra',
     autonomy: 'auto',
-    description: 'Obtiene el informe semanal emocional de Mindra (solo lectura).',
+    description: 'Informe semanal de Mindra (solo lectura). Para «cómo me he sentido hoy» usa mindra_list_emotions, no este.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -123,7 +142,8 @@ export const TOOLS = [
     name: 'igym_get_nutricion_hoy',
     app: 'igym',
     autonomy: 'auto',
-    description: 'Resumen nutricional del día (consumido vs objetivo). Solo lectura.',
+    description:
+      'Resumen nutricional del día (consumido vs objetivo). Solo lectura. «qué he comido hoy», «cómo voy de macros», «cuánta agua». NUNCA registres comida ni agua con esta tool.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -135,7 +155,8 @@ export const TOOLS = [
     name: 'igym_register_water',
     app: 'igym',
     autonomy: 'auto',
-    description: 'Registra consumo de agua en iGym.',
+    description:
+      'Registra consumo de agua en iGym. Solo si AFIRMA que bebió («he bebido un vaso»). Si PREGUNTA cuánta agua lleva, usa igym_get_nutricion_hoy.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -155,7 +176,7 @@ export const TOOLS = [
     app: 'igym',
     autonomy: 'confirm',
     description:
-      'Registra un alimento consumido. Pedir confirmación si falta cantidad o el alimento es ambiguo.',
+      'Registra un alimento consumido. «he comido pollo». Si PREGUNTA qué ha comido hoy, usa igym_get_nutricion_hoy.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -200,7 +221,7 @@ export const TOOLS = [
     app: 'igym',
     autonomy: 'auto',
     description:
-      'Registra una serie de entrenamiento en iGym (ejercicio + repeticiones + peso). El usuario está entrenando aunque no lo diga. Si no hay sesión en curso, el sistema preguntará antes de abrir una. Si el ejercicio es ambiguo, pregunta cuál.',
+      'Registra una serie de entrenamiento en iGym (ejercicio + repeticiones + peso). El usuario está entrenando aunque no lo diga. Si PREGUNTA qué entrenó o qué series hizo, usa igym_list_workout. Si no hay sesión en curso, el sistema preguntará antes de abrir una.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -238,10 +259,30 @@ export const TOOLS = [
     },
   },
   {
+    name: 'igym_list_workout',
+    app: 'igym',
+    autonomy: 'auto',
+    description:
+      'Consulta entrenamientos y series YA registrados (solo lectura). «qué entrené hoy», «qué series hice». No registra nada.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        period: {
+          type: 'string',
+          enum: ['today'],
+          description: 'Por ahora solo today.',
+        },
+      },
+      required: [],
+    },
+  },
+  {
     name: 'quefalta_add_to_list',
     app: 'quefalta',
     autonomy: 'auto',
-    description: 'Añade producto(s) a la lista de la compra. Equivale a DESEO_COMPRA.',
+    description:
+      'Añade producto(s) a la lista de la compra. «falta leche». Si PREGUNTA qué hay en la lista o qué tiene que comprar, usa quefalta_query_shopping_list.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -267,7 +308,8 @@ export const TOOLS = [
     name: 'quefalta_query_stock',
     app: 'quefalta',
     autonomy: 'auto',
-    description: 'Consulta stock: total, bajo, o de un producto concreto.',
+    description:
+      'Consulta stock: total, bajo, o de un producto. «qué hay en la despensa», «hay leche». No añade nada a la lista.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -285,7 +327,8 @@ export const TOOLS = [
     name: 'quefalta_query_shopping_list',
     app: 'quefalta',
     autonomy: 'auto',
-    description: 'Muestra la lista de la compra pendiente.',
+    description:
+      'Muestra la lista de la compra pendiente (solo lectura). «qué tengo que comprar», «qué falta» sin nombrar un producto. No añade ítems.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -350,7 +393,8 @@ export const TOOLS = [
     name: 'musametrica_list_recent_poems',
     app: 'musametrica',
     autonomy: 'auto',
-    description: 'Lista los poemas recientes del usuario en MusaMetrica (solo lectura).',
+    description:
+      'Lista poemas recientes (solo lectura). «qué poemas tengo». No crea poemas.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -365,7 +409,7 @@ export const TOOLS = [
     app: 'musametrica',
     autonomy: 'confirm',
     description:
-      'Crea un poema vacío en MusaMetrica (categoría + título). Requiere confirmación.',
+      'Crea un poema vacío. «escribe un soneto». Si PREGUNTA qué poemas hay, usa musametrica_list_recent_poems.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -387,7 +431,7 @@ export const TOOLS = [
     app: 'questly',
     autonomy: 'auto',
     description:
-      'Lista tareas pendientes de Questly (vista hijo: /child/tasks/pending). Solo lectura.',
+      'Lista tareas pendientes (solo lectura). «qué tareas tengo». No las marca como hechas.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -399,7 +443,8 @@ export const TOOLS = [
     name: 'questly_complete_task',
     app: 'questly',
     autonomy: 'confirm',
-    description: 'Marca una tarea de Questly como completada. Requiere confirmación.',
+    description:
+      'Marca una tarea como completada. Si PREGUNTA qué tareas hay, usa questly_list_pending_tasks.',
     parameters: {
       type: 'object',
       additionalProperties: false,

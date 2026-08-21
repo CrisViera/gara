@@ -1,16 +1,41 @@
 import { Router } from 'express';
 import { toLlmTools, TOOLS } from '../contracts/tools.js';
 import { handleTurn } from '../orchestrator/index.js';
+import { undoAction } from '../adapters/undo.js';
 import { config } from '../config.js';
 import { authStatus, requireGaraApiKey } from '../auth/index.js';
 import { runWithIdentity } from '../identity/context.js';
 import { requireGaraSession } from '../identity/session.js';
 import { getDecryptedLinks } from '../identity/store.js';
+import { buildGreeting } from '../present/greeting.js';
+import { suggestTitle } from '../present/title.js';
 
 const router = Router();
 
 router.use(requireGaraApiKey);
 router.use(requireGaraSession);
+
+function identityStore(req) {
+  return {
+    user: req.garaUser,
+    links: getDecryptedLinks(req.garaUser.id),
+  };
+}
+
+function turnInput(body) {
+  const { message, text, history, pending, lastWrite } = body || {};
+  return {
+    text: message ?? text ?? '',
+    history: Array.isArray(history) ? history : [],
+    pending: pending ?? null,
+    lastWrite: lastWrite ?? null,
+  };
+}
+
+function writeSse(res, event, data) {
+  res.write(`event: ${event}\n`);
+  res.write(`data: ${JSON.stringify(data)}\n\n`);
+}
 
 router.get('/tools', (_req, res) => {
   res.json({
@@ -26,29 +51,85 @@ router.get('/auth/status', (_req, res) => {
   res.json({ service: 'gara', auth: authStatus(), dryRun: config.dryRun });
 });
 
-/**
- * POST /chat
- * body: { message: string, history?: [], pending?: { toolName, arguments } }
- * header opcional: X-Gara-Key
- */
-router.post('/chat', async (req, res) => {
+router.get('/greeting', async (req, res) => {
   try {
-    const { message, text, history, pending } = req.body || {};
-    const store = {
-      user: req.garaUser,
-      links: getDecryptedLinks(req.garaUser.id),
-    };
-    const result = await runWithIdentity(store, () =>
-      handleTurn({
-        text: message ?? text ?? '',
-        history: Array.isArray(history) ? history : [],
-        pending: pending ?? null,
-      }),
-    );
+    const result = await runWithIdentity(identityStore(req), () => buildGreeting());
     res.json(result);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: err.message || 'Error interno' });
+  }
+});
+
+router.post('/chat/title', async (req, res) => {
+  try {
+    const messages = Array.isArray(req.body?.messages) ? req.body.messages : [];
+    const title = await suggestTitle(messages);
+    res.json({ title });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message || 'Error interno' });
+  }
+});
+
+router.post('/undo', async (req, res) => {
+  try {
+    const hint = req.body?.action || req.body || {};
+    const result = await runWithIdentity(identityStore(req), () => undoAction(hint));
+    res.json(result);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message || 'Error interno' });
+  }
+});
+
+/**
+ * POST /chat
+ * body: { message: string, history?: [], pending?: { toolName, arguments }, lastWrite?: object }
+ */
+router.post('/chat', async (req, res) => {
+  try {
+    const result = await runWithIdentity(identityStore(req), () => handleTurn(turnInput(req.body)));
+    res.json(result);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message || 'Error interno' });
+  }
+});
+
+router.post('/chat/stream', async (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+  let closed = false;
+  req.on('close', () => {
+    closed = true;
+  });
+
+  const emit = (event) => {
+    if (closed) return;
+    const type = event.type || 'message';
+    const { type: _t, ...rest } = event;
+    writeSse(res, type, rest);
+  };
+
+  try {
+    await runWithIdentity(identityStore(req), () =>
+      handleTurn({
+        ...turnInput(req.body),
+        onEvent: emit,
+      }),
+    );
+  } catch (err) {
+    console.error(err);
+    if (!closed) {
+      writeSse(res, 'error', { message: err.message || 'Error interno' });
+    }
+  } finally {
+    if (!closed) res.end();
   }
 });
 

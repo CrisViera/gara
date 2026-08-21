@@ -12,6 +12,8 @@ export const config = {
   groqApiKey: process.env.GROQ_API_KEY || '',
   /** llama-3.3-70b-versatile está deprecado en Groq (ago 2026) */
   groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
+  groqReasoningEffort: process.env.GROQ_REASONING_EFFORT || 'low',
+  groqTimeoutMs: Number(process.env.GROQ_TIMEOUT_MS || 20000),
   dryRun: boolEnv('GARA_DRY_RUN', true),
   garaApiKey: process.env.GARA_API_KEY?.trim() || '',
   jwtSecret: process.env.GARA_JWT_SECRET?.trim() || process.env.GARA_API_KEY?.trim() || 'gara-dev-jwt-change-me',

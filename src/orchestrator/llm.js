@@ -12,9 +12,30 @@ function getClient() {
     throw new Error('Falta GROQ_API_KEY en el entorno');
   }
   if (!client) {
-    client = new Groq({ apiKey: config.groqApiKey });
+    client = new Groq({
+      apiKey: config.groqApiKey,
+      timeout: config.groqTimeoutMs,
+      maxRetries: 0,
+    });
   }
   return client;
+}
+
+function usesReasoning(model) {
+  const id = String(model || '');
+  return id.includes('gpt-oss') || id.includes('qwen3');
+}
+
+function completionParams(extra = {}) {
+  const params = {
+    model: config.groqModel,
+    ...extra,
+  };
+  if (usesReasoning(config.groqModel)) {
+    params.reasoning_effort = config.groqReasoningEffort || 'low';
+    params.include_reasoning = false;
+  }
+  return params;
 }
 
 /**
@@ -24,14 +45,15 @@ export async function planWithLlm(messages) {
   const { linkedLabels, unlinkedLabels } = describeLinkStatus(getIdentity()?.links || {});
   const system = buildSystemPrompt({ dryRun: config.dryRun, linkedLabels, unlinkedLabels });
   try {
-    const completion = await getClient().chat.completions.create({
-      model: config.groqModel,
-      temperature: 0.3,
-      max_tokens: 2048,
-      tools: toLlmTools(false),
-      tool_choice: 'auto',
-      messages: [{ role: 'system', content: system }, ...messages],
-    });
+    const completion = await getClient().chat.completions.create(
+      completionParams({
+        temperature: 0.3,
+        max_tokens: 700,
+        tools: toLlmTools(false),
+        tool_choice: 'auto',
+        messages: [{ role: 'system', content: system }, ...messages.slice(-10)],
+      }),
+    );
 
     const msg = completion.choices[0]?.message;
     const toolCalls = sanitizeToolCalls(
@@ -60,9 +82,32 @@ export async function planWithLlm(messages) {
   }
 }
 
+async function collectText({ temperature, max_tokens, messages, onToken }) {
+  const stream = typeof onToken === 'function';
+  const completion = await getClient().chat.completions.create(
+    completionParams({
+      temperature,
+      max_tokens,
+      messages,
+      stream,
+    }),
+  );
+  if (!stream) {
+    return completion.choices[0]?.message?.content?.trim() || null;
+  }
+  let acc = '';
+  for await (const chunk of completion) {
+    const delta = chunk.choices[0]?.delta?.content || '';
+    if (!delta) continue;
+    acc += delta;
+    onToken(delta);
+  }
+  return acc.trim() || null;
+}
+
 /**
  * Respuesta humana final (sin tools).
- * @param {{ userText: string, history?: object[], actionsSummary: string, draft?: string|null }} input
+ * @param {{ userText: string, history?: object[], actionsSummary: string, draft?: string|null, onToken?: function }} input
  */
 export async function synthesizeReply(input) {
   if (!config.groqApiKey) {
@@ -79,18 +124,16 @@ export async function synthesizeReply(input) {
     .join('\n\n');
 
   try {
-    const completion = await getClient().chat.completions.create({
-      model: config.groqModel,
+    return await collectText({
       temperature: 0.55,
-      max_tokens: 400,
+      max_tokens: 280,
       messages: [
         { role: 'system', content: buildSynthPrompt() },
-        ...history,
+        ...history.slice(-4),
         { role: 'user', content: userBlock },
       ],
+      onToken: input.onToken,
     });
-    const text = completion.choices[0]?.message?.content?.trim();
-    return text || null;
   } catch {
     return null;
   }
@@ -99,23 +142,22 @@ export async function synthesizeReply(input) {
 /**
  * Charla pura cuando falla el planificador o no hace falta tool.
  */
-export async function chatAsPerson(messages) {
+export async function chatAsPerson(messages, extra = {}) {
   if (!config.groqApiKey) return null;
   try {
-    const completion = await getClient().chat.completions.create({
-      model: config.groqModel,
+    return await collectText({
       temperature: 0.6,
-      max_tokens: 400,
+      max_tokens: 280,
       messages: [
         {
           role: 'system',
           content:
             'Eres Gara, una persona cercana. Español natural, breve, sin tools ni tecnicismos. Si preguntan qué haces, explica con calidez que le ayudas con sus apps del día a día.',
         },
-        ...messages,
+        ...messages.slice(-10),
       ],
+      onToken: extra?.onToken,
     });
-    return completion.choices[0]?.message?.content?.trim() || null;
   } catch {
     return null;
   }

@@ -84,10 +84,81 @@ export async function unlinkApp(appKey) {
 }
 
 /**
- * @param {{ message: string, history?: object[], pending?: object|null }} body
+ * @param {{ message: string, history?: object[], pending?: object|null, lastWrite?: object|null }} body
  */
 export async function sendChat(body) {
   return request('/api/chat', { method: 'POST', body })
+}
+
+export async function fetchGreeting() {
+  return request('/api/greeting')
+}
+
+export async function fetchChatTitle(messages) {
+  return request('/api/chat/title', { method: 'POST', body: { messages } })
+}
+
+export async function undoRemoteAction(action) {
+  return request('/api/undo', { method: 'POST', body: { action } })
+}
+
+function parseSseBlock(block) {
+  let type = 'message'
+  const dataLines = []
+  for (const line of block.split('\n')) {
+    if (line.startsWith('event:')) type = line.slice(6).trim()
+    else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim())
+  }
+  if (!dataLines.length) return null
+  try {
+    return { type, ...JSON.parse(dataLines.join('\n')) }
+  } catch {
+    return { type, raw: dataLines.join('\n') }
+  }
+}
+
+/**
+ * POST /api/chat/stream — callbacks: phase, token, action, done, error
+ */
+export async function sendChatStream(body, { onEvent, signal } = {}) {
+  const res = await fetch('/api/chat/stream', {
+    method: 'POST',
+    headers: { ...headers(), Accept: 'text/event-stream' },
+    body: JSON.stringify(body),
+    signal,
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    const err = new Error(data.error || `Error ${res.status}`)
+    err.status = res.status
+    throw err
+  }
+  if (!res.body) {
+    throw new Error('Este navegador no puede leer la respuesta en streaming')
+  }
+
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buf = ''
+  let donePayload = null
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buf += decoder.decode(value, { stream: true })
+    const parts = buf.split('\n\n')
+    buf = parts.pop() || ''
+    for (const block of parts) {
+      const event = parseSseBlock(block.trim())
+      if (!event) continue
+      onEvent?.(event)
+      if (event.type === 'done') donePayload = event.result || event
+      if (event.type === 'error') {
+        throw new Error(event.message || 'Error en el stream')
+      }
+    }
+  }
+  return donePayload
 }
 
 export function collectOpens(payload) {

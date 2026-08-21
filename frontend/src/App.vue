@@ -1,10 +1,21 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { collectOpens, sendChat, tryOpenApps } from './api/gara.js'
+import {
+  collectOpens,
+  fetchChatTitle,
+  fetchGreeting,
+  sendChat,
+  sendChatStream,
+  tryOpenApps,
+  undoRemoteAction,
+} from './api/gara.js'
 import AccountPanel from './components/AccountPanel.vue'
+import ActionCard from './components/ActionCard.vue'
 import AuthScreen from './components/AuthScreen.vue'
+import Onboarding from './components/Onboarding.vue'
 import { useAuth } from './composables/useAuth.js'
 import { useConversations } from './composables/useConversations.js'
+import { useTheme } from './composables/useTheme.js'
 import { useVoice, voiceCapabilities } from './composables/useVoice.js'
 
 const auth = useAuth()
@@ -33,6 +44,10 @@ const speaking = ref(false)
 const liveTranscript = ref('')
 const voiceError = ref('')
 const ttsEnabled = ref(true)
+const { isDark, toggle: toggleTheme } = useTheme()
+const showOnboarding = ref(false)
+const undoingKey = ref('')
+const streamPhase = ref('')
 
 const conversations = ref(store.list())
 const active = computed(() => conversations.value.find((c) => c.id === activeId.value) || null)
@@ -101,6 +116,8 @@ onMounted(async () => {
   const list = store.list()
   conversations.value = list
   activeId.value = list[0]?.id
+  maybeShowOnboarding()
+  hydrateGreeting()
 
   onResize = () => {
     isCompact.value = window.innerWidth < 960
@@ -149,7 +166,7 @@ function focusInput() {
 
 function onInputBlur(e) {
   const next = e.relatedTarget
-  if (next?.closest?.('.sidebar, .confirm, .suggestions, .top-actions')) return
+  if (next?.closest?.('.sidebar, .confirm, .suggestions, .top-actions, .thread-confirm')) return
   setTimeout(() => focusInput(), 0)
 }
 
@@ -220,7 +237,60 @@ async function flyBubbleFromSend(id) {
 function onAuthed() {
   refreshList()
   activeId.value = store.list()[0]?.id
+  maybeShowOnboarding()
+  hydrateGreeting()
   nextTick(() => focusInput())
+}
+
+function onboardKey() {
+  return user.value?.id ? `gara.onboarded.${user.value.id}` : ''
+}
+
+function maybeShowOnboarding() {
+  const key = onboardKey()
+  if (!key) return
+  try {
+    showOnboarding.value = !localStorage.getItem(key)
+  } catch {
+    showOnboarding.value = true
+  }
+}
+
+function finishOnboarding(payload) {
+  const key = onboardKey()
+  if (key) {
+    try {
+      localStorage.setItem(key, '1')
+    } catch {
+      /* ignore */
+    }
+  }
+  showOnboarding.value = false
+  if (payload?.example) submit(payload.example)
+}
+
+async function hydrateGreeting() {
+  const conv = active.value
+  if (!conv) return
+  const first = conv.messages[0]
+  if (!first || first.role !== 'gara') return
+  if (conv.messages.some((m) => m.role === 'user')) return
+  try {
+    const g = await fetchGreeting()
+    if (!g?.reply) return
+    persistActive({
+      messages: [
+        {
+          ...first,
+          text: g.reply,
+          meta: { greeting: true, actions: g.actions || [] },
+        },
+        ...conv.messages.slice(1),
+      ],
+    })
+  } catch {
+    /* keep welcome estático */
+  }
 }
 
 function openAccount(appKey = '') {
@@ -255,7 +325,10 @@ function newChat() {
   if (typeof window !== 'undefined' && window.innerWidth < 960) {
     sidebarOpen.value = false
   }
-  nextTick(() => focusInput())
+  nextTick(() => {
+    focusInput()
+    hydrateGreeting()
+  })
 }
 
 function selectChat(id) {
@@ -284,65 +357,87 @@ async function submit(text, opts = {}) {
   if (!content || sending.value) return
 
   const msgId = crypto.randomUUID()
+  const garaId = crypto.randomUUID()
   const nextMessages = [
     ...active.value.messages,
     { id: msgId, role: 'user', text: content },
   ]
-  persistActive({ messages: nextMessages, pending: active.value.pending })
+  persistActive({
+    messages: [
+      ...nextMessages,
+      { id: garaId, role: 'gara', text: '', streaming: true, meta: { actions: [] } },
+    ],
+    pending: active.value.pending,
+  })
   input.value = ''
   liveTranscript.value = ''
   sending.value = true
+  streamPhase.value = 'thinking'
   voice.stopSpeaking()
   flyBubbleFromSend(msgId)
 
+  const history = nextMessages
+    .filter((m) => m.role === 'user' || m.role === 'gara')
+    .slice(0, -1)
+    .slice(-16)
+    .map((m) => ({
+      role: m.role === 'gara' ? 'assistant' : 'user',
+      content: m.text,
+    }))
+
+  const body = {
+    message: content,
+    history,
+    pending: active.value.pending,
+    lastWrite: findLastWrite(nextMessages),
+  }
+
   try {
-    const history = nextMessages
-      .filter((m) => m.role === 'user' || m.role === 'gara')
-      .slice(0, -1)
-      .slice(-16)
-      .map((m) => ({
-        role: m.role === 'gara' ? 'assistant' : 'user',
-        content: m.text,
-      }))
-
-    const result = await sendChat({
-      message: content,
-      history,
-      pending: active.value.pending,
-    })
-
-    const opens = collectOpens(result)
-    tryOpenApps(opens)
-
-    const reply = result.reply || 'Listo.'
-    persistActive({
-      messages: [
-        ...nextMessages,
-        {
-          id: crypto.randomUUID(),
-          role: 'gara',
-          text: reply,
-          meta: { actions: result.actions, dryRun: result.dryRun, opens },
+    let result = null
+    try {
+      result = await sendChatStream(body, {
+        onEvent(ev) {
+          if (ev.type === 'phase') streamPhase.value = ev.phase || ''
+          if (ev.type === 'token' && ev.delta) {
+            streamPhase.value = 'writing'
+            patchMessage(garaId, (m) => ({ ...m, text: `${m.text || ''}${ev.delta}` }))
+          }
+          if (ev.type === 'action' && ev.action) {
+            patchMessage(garaId, (m) => ({
+              ...m,
+              meta: { ...m.meta, actions: [...(m.meta?.actions || []), ev.action] },
+            }))
+          }
+          if (ev.type === 'done' && ev.result) {
+            applyChatResult(garaId, ev.result)
+            result = ev.result
+          }
         },
-      ],
-      pending: result.pending ?? null,
-    })
+      })
+    } catch {
+      result = await sendChat(body)
+      applyChatResult(garaId, result)
+    }
 
+    if (!result) {
+      const current = active.value?.messages.find((m) => m.id === garaId)
+      if (!current?.text) throw new Error('No hubo respuesta')
+      result = { reply: current.text, pending: null, actions: current.meta?.actions || [] }
+    }
+
+    const reply = result?.reply || active.value?.messages.find((m) => m.id === garaId)?.text || 'Listo.'
+    await maybeLockTitle()
     if (ttsEnabled.value && (opts.fromVoice || voiceMode.value)) {
       await voice.speak(reply, { resumeListen: voiceMode.value })
     }
   } catch (err) {
     const msg = err.message || 'Error al hablar con Gara'
-    persistActive({
-      messages: [
-        ...nextMessages,
-        {
-          id: crypto.randomUUID(),
-          role: 'system',
-          text: msg,
-        },
-      ],
-    })
+    patchMessage(garaId, () => ({
+      id: garaId,
+      role: 'system',
+      text: msg,
+    }))
+    persistActive({})
     if (ttsEnabled.value && (opts.fromVoice || voiceMode.value)) {
       await voice.speak('Perdona, algo ha fallado. ¿Lo intentamos otra vez?', {
         resumeListen: voiceMode.value,
@@ -350,6 +445,116 @@ async function submit(text, opts = {}) {
     }
   } finally {
     sending.value = false
+    streamPhase.value = ''
+  }
+}
+
+function patchMessage(id, fn) {
+  const conv = active.value
+  if (!conv) return
+  const messages = conv.messages.map((m) => (m.id === id ? fn(m) : m))
+  const idx = conversations.value.findIndex((c) => c.id === conv.id)
+  if (idx >= 0) conversations.value[idx] = { ...conv, messages }
+}
+
+function applyChatResult(garaId, result) {
+  const opens = collectOpens(result)
+  tryOpenApps(opens)
+  const conv = active.value
+  if (!conv) return
+  const messages = conv.messages.map((m) =>
+    m.id === garaId
+      ? {
+          ...m,
+          streaming: false,
+          text: result.reply || m.text || 'Listo.',
+          meta: { actions: result.actions || m.meta?.actions || [], dryRun: result.dryRun, opens },
+        }
+      : m,
+  )
+  persistActive({ messages, pending: result.pending ?? null })
+}
+
+function findLastWrite(msgs) {
+  const list = msgs || messages.value
+  for (let i = list.length - 1; i >= 0; i--) {
+    const actions = list[i].meta?.actions || []
+    for (let j = actions.length - 1; j >= 0; j--) {
+      if (actions[j].undo && !actions[j].undone) return actions[j].undo
+    }
+  }
+  return null
+}
+
+function isPendingHost(m) {
+  return Boolean(pending.value) && m.role === 'gara' && messages.value.at(-1)?.id === m.id
+}
+
+function confirmLabel() {
+  const p = pending.value
+  if (!p) return '¿La ejecuto?'
+  if (p.label && p.app) return `¿${p.label} en ${p.app}?`
+  return '¿La ejecuto?'
+}
+
+async function undoFromCard(messageId, index) {
+  const msg = messages.value.find((m) => m.id === messageId)
+  const action = msg?.meta?.actions?.[index]
+  if (!action?.undo || sending.value) return
+  undoingKey.value = `${messageId}:${index}`
+  try {
+    const result = await undoRemoteAction(action.undo)
+    const nextMessages = messages.value.map((m) => {
+      if (m.id !== messageId) return m
+      const actions = (m.meta?.actions || []).map((a, i) =>
+        i === index ? { ...a, undone: true, undo: { ...a.undo, done: true } } : a,
+      )
+      return { ...m, meta: { ...m.meta, actions } }
+    })
+    persistActive({
+      messages: [
+        ...nextMessages,
+        {
+          id: crypto.randomUUID(),
+          role: 'gara',
+          text: result.mensaje || 'Listo, deshecho.',
+          meta: { undoNote: true },
+        },
+      ],
+    })
+  } catch (err) {
+    persistActive({
+      messages: [
+        ...messages.value,
+        {
+          id: crypto.randomUUID(),
+          role: 'system',
+          text: err.message || 'No pude deshacerlo',
+        },
+      ],
+    })
+  } finally {
+    undoingKey.value = ''
+  }
+}
+
+async function maybeLockTitle() {
+  const conv = active.value
+  if (!conv || conv.titleLocked) return
+  const userMsgs = (conv.messages || []).filter((m) => m.role === 'user')
+  if (userMsgs.length !== 1) return
+  try {
+    const payload = conv.messages
+      .filter((m) => m.role === 'user' || m.role === 'gara')
+      .slice(0, 4)
+      .map((m) => ({
+        role: m.role === 'gara' ? 'assistant' : 'user',
+        content: m.text,
+      }))
+    const { title } = await fetchChatTitle(payload)
+    if (title) persistActive({ title, titleLocked: true })
+  } catch {
+    /* keep derived title */
   }
 }
 
@@ -358,6 +563,14 @@ function onKeydown(e) {
     e.preventDefault()
     submit()
   }
+}
+
+function onMicClick() {
+  if (speaking.value) {
+    voice.stopSpeaking()
+    return
+  }
+  toggleDictation()
 }
 
 function toggleDictation() {
@@ -430,7 +643,10 @@ function formatTime(ts) {
 <template>
   <AuthScreen v-if="ready && !user" @done="onAuthed" />
   <div v-else-if="!ready" class="boot">Cargando Gara…</div>
-  <div v-else class="app" :data-sidebar="sidebarOpen ? 'open' : 'closed'">
+  <div v-else class="app" :data-sidebar="sidebarOpen ? 'open' : 'closed'" :data-voice="voiceMode">
+    <Transition name="onboard">
+      <Onboarding v-if="showOnboarding" @done="finishOnboarding" />
+    </Transition>
     <div class="fx" aria-hidden="true">
       <div class="wash wash-a" />
       <div class="wash wash-b" />
@@ -522,6 +738,16 @@ function formatTime(ts) {
           <button
             type="button"
             class="ghost-save"
+            :data-on="isDark"
+            :aria-pressed="isDark"
+            :title="isDark ? 'Modo claro' : 'Modo oscuro'"
+            @click="toggleTheme()"
+          >
+            {{ isDark ? '☾' : '☀' }}
+          </button>
+          <button
+            type="button"
+            class="ghost-save"
             :data-on="ttsEnabled"
             :aria-pressed="ttsEnabled"
             title="Gara habla las respuestas"
@@ -551,10 +777,43 @@ function formatTime(ts) {
               :data-role="m.role"
               :data-mid="m.id"
               :class="{ arriving: launchingId === m.id }"
+              v-show="!(m.streaming && !m.text && !(m.meta?.actions || []).length)"
             >
-              <p class="bubble-text">{{ m.text }}</p>
+              <p
+                v-if="m.text"
+                class="bubble-text"
+                :data-stream="Boolean(m.streaming)"
+              >{{ m.text }}</p>
+              <p v-else-if="m.streaming" class="bubble-text is-streaming">…</p>
+              <div v-if="m.meta?.actions?.length" class="cards">
+                <ActionCard
+                  v-for="(action, ai) in m.meta.actions"
+                  :key="`${m.id}-${ai}`"
+                  :style="{ '--in-delay': `${ai * 70}ms` }"
+                  :card="action.card"
+                  :undo="action.undo"
+                  :undone="Boolean(action.undone)"
+                  :undoing="undoingKey === `${m.id}:${ai}`"
+                  @undo="undoFromCard(m.id, ai)"
+                  @option="submit($event)"
+                  @confirm="submit($event)"
+                />
+              </div>
+              <Transition name="pop">
+                <div v-if="isPendingHost(m)" class="thread-confirm">
+                  <p>{{ confirmLabel() }}</p>
+                  <div class="confirm-actions">
+                    <button type="button" class="btn primary" :disabled="sending" @click="submit('sí')">
+                      Sí
+                    </button>
+                    <button type="button" class="btn ghost" :disabled="sending" @click="submit('no')">
+                      No
+                    </button>
+                  </div>
+                </div>
+              </Transition>
               <a
-                v-if="m.meta?.opens?.[0]"
+                v-if="m.meta?.opens?.[0] && !(m.meta?.actions || []).some((a) => a.card?.openUrl)"
                 class="open-app"
                 :href="m.meta.opens[0].url"
                 target="_blank"
@@ -587,9 +846,11 @@ function formatTime(ts) {
             </article>
           </TransitionGroup>
 
-          <div v-if="sending" class="typing" aria-hidden="true">
-            <span /><span /><span />
-          </div>
+          <Transition name="fade">
+            <div v-if="sending && streamPhase !== 'writing'" class="typing" aria-hidden="true">
+              <span /><span /><span />
+            </div>
+          </Transition>
 
           <Transition name="fade">
             <div v-if="messages.length <= 2 && !voiceMode" class="suggestions">
@@ -609,15 +870,15 @@ function formatTime(ts) {
 
         <div class="composer-dock">
           <Transition name="fade">
-            <div v-if="pending" class="confirm">
-              <div>
-                <p class="confirm-kicker">Confirmación</p>
-                <p>Hay una acción pendiente. ¿La ejecuto?</p>
+            <div v-if="voiceMode" class="voice-stage" :data-listening="listening" :data-speaking="speaking">
+              <div class="voice-bars" aria-hidden="true">
+                <i /><i /><i /><i /><i />
               </div>
-              <div class="confirm-actions">
-                <button type="button" class="btn primary" @click="submit('sí')">Sí</button>
-                <button type="button" class="btn ghost" @click="submit('no')">No</button>
-              </div>
+              <p class="voice-copy">
+                {{ speaking ? 'Gara habla… tócala para callar' : listening ? 'Te escucho' : 'Modo voz' }}
+              </p>
+              <p v-if="liveTranscript" class="live-transcript">{{ liveTranscript }}</p>
+              <button type="button" class="voice-exit" @click="toggleVoiceMode">Salir de voz</button>
             </div>
           </Transition>
 
@@ -630,7 +891,7 @@ function formatTime(ts) {
               ref="inputEl"
               v-model="input"
               rows="1"
-              :placeholder="listening ? 'Te escucho…' : 'Escríbeme o dicta…'"
+              :placeholder="listening ? 'Te escucho…' : voiceMode ? 'Habla o escribe…' : 'Escríbeme o dicta…'"
               :disabled="sending"
               @keydown="onKeydown"
               @blur="onInputBlur"
@@ -638,12 +899,29 @@ function formatTime(ts) {
             <div class="composer-actions">
               <button
                 type="button"
-                class="action-btn mic"
-                :data-on="listening"
-                :disabled="!voiceCaps.stt || sending || speaking"
-                :aria-label="listening ? 'Parar micrófono' : 'Dictar'"
+                class="action-btn voice-mode"
+                :data-on="voiceMode"
+                :disabled="!voiceCaps.supported || sending"
+                :aria-label="voiceMode ? 'Salir del modo voz' : 'Modo voz manos libres'"
+                title="Modo voz"
                 @mousedown.prevent
-                @click="toggleDictation(); focusInput()"
+                @click="toggleVoiceMode(); focusInput()"
+              >
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M12 3a4 4 0 0 1 4 4v1.5a4 4 0 1 1-8 0V7a4 4 0 0 1 4-4zm7 8.5a1 1 0 1 0-2 0 5 5 0 0 1-10 0 1 1 0 1 0-2 0 7 7 0 0 0 6 6.93V21h2v-2.57A7 7 0 0 0 19 11.5z"
+                  />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="action-btn mic"
+                :data-on="listening || voiceMode"
+                :disabled="!voiceCaps.stt || sending"
+                :aria-label="speaking ? 'Callar' : listening ? 'Parar micrófono' : 'Dictar'"
+                @mousedown.prevent
+                @click="onMicClick(); focusInput()"
               >
                 <span class="mic-pulse" aria-hidden="true" />
                 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
@@ -677,15 +955,6 @@ function formatTime(ts) {
 <style scoped>
 .app {
   --pad: clamp(0.75rem, 2.2vw, 1.35rem);
-  --sea: #6bb0d6;
-  --sea-deep: #4a96c0;
-  --sea-soft: #e5f3fb;
-  --ink: #2d3f4d;
-  --ink-soft: #5a7080;
-  --mist: #7a93a3;
-  --line: rgba(74, 150, 192, 0.16);
-  --surface: rgba(255, 255, 255, 0.86);
-  --shadow: 0 12px 32px rgba(74, 150, 192, 0.1);
   position: relative;
   height: 100dvh;
   max-height: 100dvh;
@@ -705,8 +974,7 @@ function formatTime(ts) {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background:
-    linear-gradient(165deg, #f2f8fc 0%, #e8f3fa 45%, #f5f9fc 100%);
+  background: var(--app-wash);
 }
 
 .wash {
@@ -756,7 +1024,7 @@ function formatTime(ts) {
   gap: 0.7rem;
   padding: calc(var(--pad) + env(safe-area-inset-top, 0px)) var(--pad) calc(var(--pad) + env(safe-area-inset-bottom, 0px));
   border-right: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.78);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
   backdrop-filter: blur(18px);
 }
 
@@ -788,7 +1056,7 @@ function formatTime(ts) {
 .ghost-save,
 .conv-del {
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   border-radius: 999px;
   cursor: pointer;
@@ -817,7 +1085,7 @@ function formatTime(ts) {
   height: 2.5rem;
   padding: 0 0.75rem;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   color: var(--sea-deep);
   border-radius: 999px;
   cursor: pointer;
@@ -1062,9 +1330,9 @@ function formatTime(ts) {
     calc(0.65rem + env(safe-area-inset-bottom, 0px));
   background: linear-gradient(
     180deg,
-    rgba(242, 248, 252, 0) 0%,
-    rgba(232, 243, 250, 0.92) 28%,
-    rgba(232, 243, 250, 0.98) 100%
+    color-mix(in srgb, var(--foam) 0%, transparent) 0%,
+    color-mix(in srgb, var(--foam) 88%, transparent) 28%,
+    var(--foam) 100%
   );
   z-index: 3;
 }
@@ -1100,11 +1368,26 @@ function formatTime(ts) {
   border-bottom-right-radius: 0.35rem;
 }
 .bubble[data-role='gara'] .bubble-text {
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
   color: var(--ink);
   box-shadow: var(--shadow);
   border-bottom-left-radius: 0.35rem;
+}
+.bubble-text.is-streaming {
+  opacity: 0.7;
+}
+.bubble-text[data-stream='true']::after {
+  content: '▍';
+  display: inline-block;
+  margin-left: 0.12em;
+  color: var(--sea-deep);
+  animation: caret 0.85s steps(1) infinite;
+}
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
 }
 .bubble[data-role='system'] .bubble-text {
   background: #fff6ef;
@@ -1163,7 +1446,7 @@ function formatTime(ts) {
   padding: 0.48rem 0.9rem;
   border-radius: 999px;
   border: 1px solid rgba(74, 150, 192, 0.35);
-  background: #fff;
+  background: var(--surface);
   color: var(--sea-deep);
   font-weight: 700;
   font-size: 0.86rem;
@@ -1205,7 +1488,7 @@ function formatTime(ts) {
 }
 .chip {
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-soft);
   border-radius: 999px;
   padding: 0.55rem 0.9rem;
@@ -1226,25 +1509,22 @@ function formatTime(ts) {
   opacity: 0.5;
 }
 
-.confirm {
+.thread-confirm {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.9rem 1rem;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.7rem 0.85rem;
   border-radius: 1rem;
-  border: 1px solid rgba(196, 140, 100, 0.28);
-  background: #fff9f4;
+  border: 1px solid color-mix(in srgb, var(--sea) 35%, var(--line));
+  background: color-mix(in srgb, var(--sea-soft) 80%, var(--surface));
+  animation: pop-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-.confirm p {
+.thread-confirm p {
   margin: 0;
-}
-.confirm-kicker {
-  font-size: 0.68rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #8a5a3a;
-  margin-bottom: 0.2rem !important;
+  font-weight: 700;
+  font-size: 0.9rem;
 }
 .confirm-actions {
   display: flex;
@@ -1267,9 +1547,66 @@ function formatTime(ts) {
   color: #fff;
 }
 .btn.ghost {
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line);
+}
+
+.voice-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.65rem 0.8rem 0.45rem;
+  border-radius: 1.1rem;
+  background: color-mix(in srgb, var(--sea-soft) 75%, var(--surface));
+  border: 1px solid var(--line);
+}
+.voice-bars {
+  display: flex;
+  gap: 0.28rem;
+  height: 1.4rem;
+  align-items: flex-end;
+}
+.voice-bars i {
+  width: 0.28rem;
+  border-radius: 99px;
+  background: var(--sea-deep);
+  animation: voice-eq 0.9s ease-in-out infinite;
+}
+.voice-bars i:nth-child(2) { animation-delay: 0.1s; height: 60%; }
+.voice-bars i:nth-child(3) { animation-delay: 0.2s; height: 100%; }
+.voice-bars i:nth-child(4) { animation-delay: 0.15s; height: 70%; }
+.voice-bars i:nth-child(1),
+.voice-bars i:nth-child(5) { height: 40%; }
+.voice-stage[data-listening='true'] .voice-bars i,
+.voice-stage[data-speaking='true'] .voice-bars i {
+  animation-play-state: running;
+}
+.voice-copy {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--sea-deep);
+}
+.live-transcript {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--ink);
+  text-align: center;
+}
+.voice-exit {
+  border: 0;
+  background: none;
+  color: var(--mist);
+  font-weight: 700;
+  font-size: 0.78rem;
+  cursor: pointer;
+  padding: 0.2rem;
+}
+@keyframes voice-eq {
+  0%, 100% { transform: scaleY(0.45); }
+  50% { transform: scaleY(1); }
 }
 
 .voice-error {
@@ -1288,7 +1625,7 @@ function formatTime(ts) {
   padding: 0.45rem 0.5rem 0.45rem 0.85rem;
   border-radius: 1.35rem;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow);
   transition: border-color 0.2s, box-shadow 0.2s;
 }
@@ -1349,8 +1686,14 @@ function formatTime(ts) {
   background: var(--sea);
   box-shadow: 0 6px 16px rgba(107, 176, 214, 0.3);
 }
+.action-btn.voice-mode {
+  color: var(--sea-deep);
+  background: color-mix(in srgb, var(--sea-soft) 70%, var(--surface));
+}
+.action-btn.voice-mode[data-on='true'],
 .action-btn.mic[data-on='true'] {
   background: #5a9ec8;
+  color: #fff;
   box-shadow: 0 6px 16px rgba(90, 158, 200, 0.35);
 }
 .action-btn.send {
@@ -1435,6 +1778,55 @@ function formatTime(ts) {
 .fade-leave-to {
   opacity: 0;
   transform: translateY(6px);
+}
+
+.pop-enter-active,
+.pop-leave-active {
+  transition: opacity 0.32s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pop-enter-from,
+.pop-leave-to {
+  opacity: 0;
+  transform: translateY(8px) scale(0.96);
+}
+
+.onboard-enter-active,
+.onboard-leave-active {
+  transition: opacity 0.4s ease;
+}
+.onboard-enter-active :deep(.sheet),
+.onboard-leave-active :deep(.sheet) {
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+}
+.onboard-enter-from,
+.onboard-leave-to {
+  opacity: 0;
+}
+.onboard-enter-from :deep(.sheet),
+.onboard-leave-to :deep(.sheet) {
+  opacity: 0;
+  transform: translateY(18px) scale(0.97);
+}
+
+@keyframes caret {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 @keyframes drift {
@@ -1586,6 +1978,16 @@ function formatTime(ts) {
   .action-btn:hover:not(:disabled) {
     transform: scale(1.04);
   }
+  .btn.primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    filter: brightness(1.06);
+  }
+  .btn.ghost:hover:not(:disabled) {
+    background: var(--sea-soft);
+  }
+  .voice-exit:hover {
+    color: var(--ink);
+  }
   .copy-btn:hover {
     background: rgba(47, 63, 69, 0.06);
     color: var(--ink);
@@ -1709,6 +2111,31 @@ function formatTime(ts) {
 
   .menu-label {
     display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thread-confirm,
+  .bubble-text[data-stream='true']::after,
+  .voice-bars i,
+  .action-btn.send.is-launching {
+    animation: none;
+  }
+  .onboard-enter-active,
+  .onboard-leave-active,
+  .onboard-enter-active :deep(.sheet),
+  .onboard-leave-active :deep(.sheet),
+  .pop-enter-active,
+  .pop-leave-active,
+  .fade-enter-active,
+  .fade-leave-active {
+    transition: opacity 0.15s ease;
+  }
+  .onboard-enter-from :deep(.sheet),
+  .onboard-leave-to :deep(.sheet),
+  .pop-enter-from,
+  .pop-leave-to {
+    transform: none;
   }
 }
 </style>

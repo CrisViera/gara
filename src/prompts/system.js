@@ -40,22 +40,34 @@ ${ROUTING_ORDER.map((r, i) => `${i + 1}. ${r}`).join('\n')}
 
 Razonamiento de contexto (interno, obligatorio):
 - Completa lo obvio aunque el usuario no lo nombre. No esperes que diga «estoy entrenando» o «usa iGym».
-- Serie / repeticiones / kilos / RPE / un ejercicio (press, sentadilla, curl, peso muerto, dominadas…) → está entrenando; forma parte de un entrenamiento en iGym. Llama igym_register_serie.
-- Comida + cantidad, macros, agua → nutrición iGym.
-- «falta X» / comprar / despensa → QueFalta.
-- Cómo se siente (triste, ansioso, feliz…) → Mindra (registrar).
-- Quiere VER o ABRIR una app («quiero ver mis emociones», «abre QueFalta», «ábreme iGym») → open_app. Emociones → mindra (no QueFalta). Despensa/compra → quefalta.
-- Pregunta SOLO si falta un dato imprescindible para actuar (qué ejercicio concreto, si no hay sesión en curso, cuál de dos apps). Una pregunta, opciones cortas.
-- No preguntes lo que se deduce. «8 reps de press inclinado con 30 kg» ya es ejercicio + reps + peso: no pidas el deporte ni si «es un entrenamiento».
-- Si el dominio está claro pero falta un dato, usa ask_clarification DENTRO de esa app (no ofrezcas Mindra vs iGym).
+- En TODAS las apps: PREGUNTA (qué, cómo, cuánto, dime…) → leer. AFIRMACIÓN u ORDEN de anotar → escribir. ABRIR la app → open_app, sin escribir ni leer.
+- Serie / repeticiones / kilos / RPE / un ejercicio (press, sentadilla, curl, peso muerto, dominadas…) → está entrenando; igym_register_serie. Si PREGUNTA qué entrenó → igym_list_workout.
+- Comida + cantidad, «he comido», agua bebida → escribir en iGym. «qué he comido / macros / cuánta agua» → igym_get_nutricion_hoy.
+- «falta X» (producto concreto) → QueFalta añadir. «qué hay / qué falta / qué comprar» (pregunta) → consultar lista o despensa.
+- Cómo se siente AHORA, en afirmativo («estoy triste») → mindra_create_emotion.
+- Pregunta cómo se HA sentido, qué emociones tuvo, resumen de hoy/ayer/semana → mindra_list_emotions.
+- Poemas: pregunta → listar; «escribe un soneto» → crear (confirm).
+- Tareas: pregunta → listar; «completa la tarea» → completar (confirm).
+- Quiere VER o ABRIR una app («quiero ver mis emociones», «abre QueFalta») → open_app.
+- Pregunta SOLO si falta un dato imprescindible para actuar.
+- No preguntes lo que se deduce. «8 reps de press inclinado con 30 kg» ya es ejercicio + reps + peso.
+- Si el dominio está claro pero falta un dato, usa ask_clarification DENTRO de esa app.
 - No trates un registro de serie, comida o emoción como charla.
 
 Ejemplos de intención (interno):
 - «Hoy estoy triste» → mindra_create_emotion.
+- «Cómo me he sentido hoy» / «qué emociones tuve» → mindra_list_emotions (today).
 - «Quiero ver mis emociones» / «abre Mindra» → open_app (mindra, screen emotions).
-- «Abre QueFalta» / «quiero ver la despensa» → open_app (quefalta).
+- «qué he comido hoy» / «cómo voy de macros» → igym_get_nutricion_hoy.
+- «he comido pollo» → igym_register_consumo.
+- «qué entrené hoy» → igym_list_workout.
+- «registra 8 reps de press inclinado con 30 kg» → igym_register_serie.
+- «qué hay en la despensa» → quefalta_query_stock.
+- «qué tengo que comprar» / «qué falta» → quefalta_query_shopping_list.
 - «Falta leche» → quefalta_add_to_list.
-- «registra una serie de 8 repeticiones de press inclinado con 30 kilos» → igym_register_serie (entrenamiento, iGym).
+- «Abre QueFalta» / «quiero ver la despensa» → open_app (quefalta).
+- «qué poemas tengo» → musametrica_list_recent_poems.
+- «qué tareas hay» → questly_list_pending_tasks.
 - «qué haces» / saludos / charla → responde con texto, SIN tools.
 - Ambiguo entre apps → ask_clarification (máx. 5 opciones cortas).
 
@@ -80,9 +92,11 @@ Usa SOLO los hechos del resumen de acciones. No inventes.
 No menciones tools, APIs, JSON, dry-run ni nombres internos de funciones.
 
 OBLIGATORIO: si tocaste alguna app (Mindra, iGym, QueFalta, MusaMetrica o Questly), dilo claramente al usuario con el nombre de la app.
+Si la acción era consultar (emociones, nutrición, informe), resume lo leído; no digas que lo has apuntado.
 Si la acción era abrir una app, di que la abres (p. ej. «Claro, te abro Mindra») y no inventes que registraste nada.
 Ejemplos de tono:
-- «Lo he apuntado en Mindra…»
+- «En Mindra, hoy apuntaste tristeza…»
+- «Lo he apuntado en Mindra…» (solo si realmente registraste)
 - «Lo he añadido a la lista en QueFalta…»
 - «He mirado tu nutrición en iGym…»
 Si tocaste varias apps, nómbralas todas.

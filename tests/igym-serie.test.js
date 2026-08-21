@@ -33,7 +33,7 @@ test('parseSetFromText extrae press inclinado 8x30', () => {
   assert.match(parsed.ejercicio.toLowerCase(), /press inclinado/);
 });
 
-test('pickBestEjercicio elige press inclinado y detecta ambigüedad', () => {
+test('pickBestEjercicio ignora mayúsculas y no exige el nombre exacto', () => {
   const payload = {
     data: [
       { id: 1, nombre: 'Press banca plano' },
@@ -44,6 +44,13 @@ test('pickBestEjercicio elige press inclinado y detecta ambigüedad', () => {
   const unique = pickBestEjercicio(payload, 'press inclinado');
   assert.equal(unique.best?.id, 2);
   assert.equal(unique.ambiguous, false);
+
+  const mixed = pickBestEjercicio(payload, 'PRESS INCLINADO');
+  assert.equal(mixed.best?.id, 2);
+  assert.equal(mixed.ambiguous, false);
+
+  const exactCase = pickBestEjercicio({ data: [{ id: 9, nombre: 'Press inclinado' }] }, 'press inclinado');
+  assert.equal(exactCase.best?.id, 9);
 
   const amb = pickBestEjercicio(payload, 'press banca');
   assert.equal(amb.ambiguous, true);

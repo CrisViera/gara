@@ -6,15 +6,33 @@
   --mist: #7a93a3;
   --sea: #6bb0d6;
   --sea-deep: #4a96c0;
+  --sea-soft: #e5f3fb;
   --sky: #d6ebf6;
   --sand: #f5f9fc;
   --line: rgba(74, 150, 192, 0.16);
   --shadow: 0 10px 30px rgba(74, 150, 192, 0.1);
+  --app-wash: linear-gradient(165deg, #f2f8fc 0%, #e8f3fa 45%, #f5f9fc 100%);
   --radius: 1.25rem;
   --font-display: 'Fraunces', Georgia, serif;
   --font-body: 'Nunito Sans', system-ui, sans-serif;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-top: env(safe-area-inset-top, 0px);
+}
+
+:root[data-theme='dark'] {
+  --ink: #e6f0f6;
+  --ink-soft: #9db3c2;
+  --foam: #101920;
+  --surface: #1b2832;
+  --mist: #7d96a6;
+  --sea: #6bb0d6;
+  --sea-deep: #8ec8e6;
+  --sea-soft: #1a303c;
+  --sky: #1e3340;
+  --sand: #152229;
+  --line: rgba(142, 200, 230, 0.16);
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  --app-wash: linear-gradient(165deg, #101920 0%, #152229 48%, #1a2a35 100%);
 }
 
 *,
@@ -32,11 +50,20 @@ body,
   overflow: hidden;
 }
 
+html {
+  color-scheme: light;
+  transition: color 0.4s ease, background-color 0.4s ease;
+}
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+
 body {
   font-family: var(--font-body);
   color: var(--ink);
   background: var(--foam);
   -webkit-font-smoothing: antialiased;
+  transition: color 0.4s ease, background-color 0.4s ease;
 }
 
 button,
@@ -53,4 +80,11 @@ button {
 ::selection {
   background: rgba(107, 176, 214, 0.3);
   color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html,
+  body {
+    transition: none;
+  }
 }

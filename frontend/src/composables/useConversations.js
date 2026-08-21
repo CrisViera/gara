@@ -76,7 +76,10 @@ export function useConversations() {
       const copy = {
         ...conversation,
         updatedAt: Date.now(),
-        title: deriveTitle(conversation),
+    title: conversation.titleLocked
+      ? conversation.title || deriveTitle(conversation)
+      : deriveTitle(conversation),
+    titleLocked: Boolean(conversation.titleLocked),
       }
       if (idx === -1) all.unshift(copy)
       else all[idx] = copy

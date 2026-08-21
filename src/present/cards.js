@@ -1,0 +1,144 @@
+import { humanToolLabel, pickRemoteId, toolApp, toolAppKey, WRITE_TOOLS } from './labels.js';
+
+function compactResult(result) {
+  if (!result || typeof result !== 'object') return {};
+  return {
+    id: pickRemoteId(result),
+    mensaje: result.mensaje || result.message || null,
+    dry_run: Boolean(result.dry_run),
+    _gara: result._gara || null,
+    items: result.items || result.body?.items || result._gara?.items || null,
+    emotions: Array.isArray(result.emotions) ? result.emotions.slice(0, 8) : null,
+    tasks: Array.isArray(result.tasks) ? result.tasks.slice(0, 8) : null,
+    poems: Array.isArray(result.poems) ? result.poems.slice(0, 6) : null,
+    entrenamientos: Array.isArray(result.entrenamientos)
+      ? result.entrenamientos.slice(0, 4)
+      : null,
+  };
+}
+
+function cardType(tool, action) {
+  if (action.status === 'pending_confirmation') return 'confirm';
+  if (action.status === 'needs_context' || tool === 'ask_clarification') return 'clarify';
+  if (action.status === 'error') return 'error';
+  if (tool === 'open_app') return 'open';
+  if (tool === 'mindra_create_emotion' || tool === 'mindra_list_emotions') return 'emotion';
+  if (tool === 'mindra_get_weekly_report') return 'report';
+  if (tool === 'igym_register_serie' || tool === 'igym_list_workout' || tool === 'igym_start_workout') {
+    return 'workout';
+  }
+  if (tool === 'igym_get_nutricion_hoy' || tool === 'igym_register_water' || tool === 'igym_register_consumo') {
+    return 'nutrition';
+  }
+  if (tool === 'quefalta_query_shopping_list' || tool === 'quefalta_add_to_list') return 'shopping';
+  if (tool === 'quefalta_query_stock' || tool === 'quefalta_register_consumption') return 'stock';
+  if (tool === 'questly_list_pending_tasks' || tool === 'questly_complete_task') return 'tasks';
+  if (tool === 'musametrica_list_recent_poems' || tool === 'musametrica_create_poem') return 'poem';
+  return 'generic';
+}
+
+function itemsFrom(action) {
+  const r = action.result || {};
+  if (Array.isArray(r.emotions) && r.emotions.length) {
+    return r.emotions.map((e) => {
+      const intensity = e.intensity != null ? ` · ${e.intensity}` : '';
+      return `${e.emotion || e.emocion}${intensity}`;
+    });
+  }
+  if (Array.isArray(r.tasks) && r.tasks.length) {
+    return r.tasks.map((t) => t.title || t.name || `Tarea #${t.id ?? t.task_id ?? ''}`);
+  }
+  if (Array.isArray(r.poems) && r.poems.length) {
+    return r.poems.map((p) => p.title || p.category || 'Poema');
+  }
+  const gara = r._gara || {};
+  if (gara.ejercicio) {
+    const kg = gara.peso_kg != null ? ` · ${gara.peso_kg} kg` : '';
+    const reps = gara.repeticiones != null ? `${gara.repeticiones} reps` : '';
+    return [`${gara.ejercicio}${reps ? `: ${reps}` : ''}${kg}`];
+  }
+  if (Array.isArray(gara.items) && gara.items.length) {
+    return gara.items.map((i) => `${i.producto}${i.cantidad ? ` ×${i.cantidad}` : ''}`);
+  }
+  if (Array.isArray(r.items) && r.items.length) {
+    return r.items.map((i) => i.producto || i.name || String(i));
+  }
+  return [];
+}
+
+export function buildCard(action) {
+  const tool = action.tool || action.toolName || '';
+  const app = toolApp(tool);
+  const type = cardType(tool, action);
+  const result = action.result || {};
+  const title =
+    type === 'confirm'
+      ? `Confirmar en ${app}`
+      : type === 'clarify'
+        ? result.question || 'Necesito un detalle'
+        : type === 'error'
+          ? `No pude completar en ${app}`
+          : type === 'open'
+            ? `Abrir ${result.label || app}`
+            : humanToolLabel(tool);
+
+  const body =
+    result.mensaje ||
+    result.message ||
+    result.question ||
+    action.message ||
+    action.error ||
+    '';
+
+  const options = result.options || action.options || [];
+
+  return {
+    type,
+    app,
+    appKey: toolAppKey(tool),
+    title,
+    body: String(body || '').replace(/\*/g, '').trim(),
+    items: itemsFrom(action),
+    options: Array.isArray(options) ? options.slice(0, 6) : [],
+    openUrl: result.type === 'open_app' ? result.url : null,
+    openLabel: result.label || null,
+  };
+}
+
+export function buildUndoHint(action) {
+  const tool = action.tool || action.toolName;
+  if (action.status !== 'executed' || !WRITE_TOOLS.has(tool)) return null;
+  return {
+    tool,
+    app: toolApp(tool),
+    label: `Deshacer en ${toolApp(tool)}`,
+    result: compactResult(action.result),
+    arguments: action.result?._gara || {},
+  };
+}
+
+export function decorateAction(action) {
+  if (!action || typeof action !== 'object') return action;
+  return {
+    ...action,
+    card: buildCard(action),
+    undo: buildUndoHint(action),
+  };
+}
+
+export function enrichPending(pending) {
+  if (!pending?.toolName) return pending;
+  return {
+    ...pending,
+    label: humanToolLabel(pending.toolName),
+    app: toolApp(pending.toolName),
+  };
+}
+
+export function emitReplyChunks(reply, onEvent) {
+  if (!onEvent || reply == null) return;
+  const parts = String(reply).split(/(\s+)/);
+  for (const part of parts) {
+    if (part) onEvent({ type: 'token', delta: part });
+  }
+}

@@ -11,54 +11,95 @@ export function unwrapList(payload) {
   return [];
 }
 
+const STOPWORDS = new Set([
+  'de',
+  'del',
+  'con',
+  'para',
+  'una',
+  'uno',
+  'el',
+  'la',
+  'los',
+  'las',
+  'en',
+  'un',
+]);
+
 export function tokenize(text) {
   return String(text || '')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9áéíóúñ\s]/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/)
-    .filter((t) => t.length > 1 && !['de', 'del', 'con', 'para', 'una', 'uno'].includes(t));
+    .filter((t) => t.length > 1 && !STOPWORDS.has(t));
+}
+
+function tokenHits(queryTokens, nameTokens) {
+  return queryTokens.filter((q) =>
+    nameTokens.some((n) => n === q || n.startsWith(q) || q.startsWith(n)),
+  ).length;
 }
 
 /**
- * Puntúa candidatos de /ejercicios?buscar=…
+ * Puntúa candidatos ignorando mayúsculas/acentos y sin exigir el nombre exacto.
  */
 export function pickBestEjercicio(searchPayload, query) {
   const ejercicios = unwrapList(searchPayload);
   if (!ejercicios.length) return { best: null, close: [] };
 
-  const q = String(query || '').toLowerCase().trim();
-  const qTokens = tokenize(q);
+  const qTokens = tokenize(query);
+  const qNorm = qTokens.join(' ');
+  if (!qTokens.length) return { best: null, close: [] };
 
   const scored = ejercicios.map((p, index) => {
-    const nombre = String(p.nombre || p.name || '').toLowerCase();
-    const nombreNorm = tokenize(nombre).join(' ');
-    let score = 0;
-    if (nombre === q) score += 100;
-    if (nombre.startsWith(q) || q.startsWith(nombre)) score += 50;
-    if (nombre.includes(q) || q.includes(nombre)) score += 40;
-    const hits = qTokens.filter((t) => nombreNorm.includes(t) || nombre.includes(t)).length;
-    score += hits * 18;
-    if (hits === qTokens.length && qTokens.length >= 2) score += 25;
-    score -= index;
-    return { p, score };
+    const nombre = String(p.nombre || p.name || '');
+    const nTokens = tokenize(nombre);
+    const nNorm = nTokens.join(' ');
+    const hits = tokenHits(qTokens, nTokens);
+    let score = hits * 22;
+    if (nNorm === qNorm) score += 120;
+    if (nNorm.startsWith(qNorm) || qNorm.startsWith(nNorm)) score += 45;
+    if (nNorm.includes(qNorm) || qNorm.includes(nNorm)) score += 35;
+    if (hits === qTokens.length) score += qTokens.length >= 2 ? 50 : 20;
+    score -= Math.max(0, nTokens.length - hits) * 2;
+    score -= index * 0.1;
+    return { p, score, hits };
   });
 
   scored.sort((a, b) => b.score - a.score);
   const best = scored[0];
   const second = scored[1];
-  const close = scored.filter((s) => s.score >= 30).slice(0, 5);
+  const allTokens = best && best.hits === qTokens.length;
+  const close = scored.filter((s) => s.score >= 20 || s.hits >= Math.min(2, qTokens.length)).slice(0, 5);
 
   const ambiguous =
-    Boolean(second) && second.score >= 30 && best.score - second.score < 12;
+    Boolean(second) &&
+    allTokens &&
+    second.hits === qTokens.length &&
+    best.score - second.score < 12;
 
   return {
-    best: best?.score >= 25 ? best.p : null,
+    best: allTokens || (best?.score ?? 0) >= 24 ? best.p : null,
     close: close.map((s) => s.p),
     ambiguous,
     score: best?.score ?? 0,
   };
+}
+
+const CATALOG_TTL_MS = 60_000;
+let catalogCache = { at: 0, items: null };
+
+async function fetchEjercicioCandidates(_query, apiFetch) {
+  const now = Date.now();
+  if (!catalogCache.items || now - catalogCache.at > CATALOG_TTL_MS) {
+    catalogCache = {
+      at: now,
+      items: unwrapList(await apiFetch('igym', '/ejercicios')),
+    };
+  }
+  return catalogCache.items || [];
 }
 
 export function findActiveEntrenamiento(listPayload) {
@@ -236,8 +277,8 @@ export async function resolveSerieAndRegister(args, { apiFetch, dryRun }) {
     const shown = await apiFetch('igym', `/ejercicios/${args.ejercicio_id}`);
     ejercicio = shown?.data || shown;
   } else {
-    const search = await apiFetch('igym', `/ejercicios?buscar=${encodeURIComponent(query)}`);
-    const picked = pickBestEjercicio(search, query);
+    const candidates = await fetchEjercicioCandidates(query, apiFetch);
+    const picked = pickBestEjercicio({ data: candidates }, query);
     if (picked.ambiguous && picked.close.length >= 2) {
       return needContext(
         'ambiguous_exercise',
@@ -247,10 +288,11 @@ export async function resolveSerieAndRegister(args, { apiFetch, dryRun }) {
       );
     }
     if (!picked.best) {
+      const options = picked.close.map((e) => e.nombre).filter(Boolean).slice(0, 4);
       return needContext(
         'exercise_not_found',
-        `No encontré «${query}» en iGym. ¿Cómo se llama el ejercicio en el catálogo?`,
-        ['Press banca', 'Press inclinado', 'Aperturas', 'Cancelar'],
+        `No encontré un ejercicio parecido a «${query}» en iGym. ¿Cuál es?`,
+        options.length ? [...options, 'Cancelar'] : ['Press banca', 'Press inclinado', 'Aperturas', 'Cancelar'],
         { draft: { query, repeticiones, peso_kg: peso } },
       );
     }

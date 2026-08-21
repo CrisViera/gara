@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { inferConsult } from '../src/intent/consult.js';
+import { summarizeNutricion, summarizeWorkouts } from '../src/adapters/igymSummaries.js';
+import { toolsByName } from '../src/contracts/tools.js';
+import { buildSystemPrompt } from '../src/prompts/system.js';
+
+test('tools incluyen igym_list_workout', () => {
+  assert.ok(toolsByName().has('igym_list_workout'));
+});
+
+test('inferConsult lee en todas las apps y no escribe', () => {
+  assert.equal(inferConsult('como me he sentido hoy')?.tool, 'mindra_list_emotions');
+  assert.equal(inferConsult('qué he comido hoy')?.tool, 'igym_get_nutricion_hoy');
+  assert.equal(inferConsult('cómo voy de macros')?.tool, 'igym_get_nutricion_hoy');
+  assert.equal(inferConsult('qué entrené hoy')?.tool, 'igym_list_workout');
+  assert.equal(inferConsult('qué hay en la despensa')?.tool, 'quefalta_query_stock');
+  assert.equal(inferConsult('qué tengo que comprar')?.tool, 'quefalta_query_shopping_list');
+  assert.equal(inferConsult('qué falta')?.tool, 'quefalta_query_shopping_list');
+  assert.equal(inferConsult('qué poemas tengo')?.tool, 'musametrica_list_recent_poems');
+  assert.equal(inferConsult('qué tareas hay')?.tool, 'questly_list_pending_tasks');
+});
+
+test('inferConsult no intercepta registros ni abrir app', () => {
+  assert.equal(inferConsult('hoy estoy triste'), null);
+  assert.equal(inferConsult('falta leche'), null);
+  assert.equal(inferConsult('abre QueFalta'), null);
+  assert.equal(inferConsult('quiero ver mis emociones'), null);
+  assert.equal(inferConsult('registra 8 repeticiones de press inclinado con 30 kg'), null);
+});
+
+test('summarizeNutricion resume kcal y proteína', () => {
+  const out = summarizeNutricion({
+    data: {
+      consumido_hoy: { calorias: 1200, proteinas_g: 80 },
+      macros_objetivo: { calorias: 2200, proteinas_g: 140 },
+      agua: { ml: 500, objetivo_ml: 2000 },
+    },
+  });
+  assert.match(out.mensaje, /1200 \/ 2200 kcal/);
+  assert.match(out.mensaje, /iGym/);
+});
+
+test('summarizeWorkouts lista series de hoy', () => {
+  const out = summarizeWorkouts({
+    data: [
+      {
+        inicio: '2026-08-21T10:00:00Z',
+        series: [
+          {
+            numero_serie: 1,
+            repeticiones_realizadas: 8,
+            peso_usado: 30,
+            ejercicio: { nombre: 'Press banca inclinado' },
+          },
+        ],
+      },
+    ],
+  });
+  assert.match(out.mensaje, /Press banca inclinado/);
+  assert.match(out.mensaje, /8 reps/);
+});
+
+test('el prompt enseña consultar vs registrar en todas las apps', () => {
+  const prompt = buildSystemPrompt({ dryRun: true });
+  assert.match(prompt, /PREGUNTA/);
+  assert.match(prompt, /igym_list_workout/);
+  assert.match(prompt, /quefalta_query_stock/);
+  assert.match(prompt, /questly_list_pending_tasks/);
+});
