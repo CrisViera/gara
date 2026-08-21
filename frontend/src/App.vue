@@ -1068,8 +1068,15 @@ async function submit(text, opts = {}) {
   greetingChips.value = []
   attachOpen.value = false
   nextTick(resizeInput)
-  const image = pendingImage.value?.dataUrl || null
+  let image = pendingImage.value?.dataUrl || null
   pendingImage.value = null
+  if (image && image.length > 900_000) {
+    try {
+      image = (await compressImageForChat(image, 'foto.jpg')).dataUrl
+    } catch {
+      /* keep original */
+    }
+  }
   voice.stopSpeaking()
   if (!fromVoiceUi) {
     feedback.haptic('medium')
