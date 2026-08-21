@@ -20,6 +20,9 @@ function blank() {
     customs: [],
     lastThreadTopic: '',
     threadSummary: '',
+    styleNotes: '',
+    durableFacts: [],
+    chatAgreements: [],
     briefingHour: 8,
     briefingOn: true,
     notifyOn: true,
@@ -87,6 +90,15 @@ export function sanitizeMemory(parsed = {}) {
       .slice(0, 12),
     lastThreadTopic: String(parsed.lastThreadTopic || '').slice(0, 40),
     threadSummary: String(parsed.threadSummary || '').slice(0, 400),
+    styleNotes: String(parsed.styleNotes || '').slice(0, 200),
+    durableFacts: asList(parsed.durableFacts)
+      .map((c) => String(c || '').replace(/\s+/g, ' ').trim())
+      .filter((c) => c.length >= 6)
+      .slice(0, 16),
+    chatAgreements: asList(parsed.chatAgreements)
+      .map((c) => String(c || '').replace(/\s+/g, ' ').trim())
+      .filter((c) => c.length >= 6)
+      .slice(0, 12),
     briefingHour: Math.min(23, Math.max(0, Number(parsed.briefingHour ?? 8) || 8)),
     briefingOn: parsed.briefingOn !== false,
     notifyOn: parsed.notifyOn !== false,
@@ -203,6 +215,39 @@ export function learnFromUtterance(userId, text) {
     changed = true;
   }
 
+  const style =
+    t.match(/s[eé] m[aá]s (directa|breve|cercana|formal|relajada)/) ||
+    t.match(/h[aá]blame (de t[uú]|de usted|sin rodeos|claro)/) ||
+    t.match(/no (me )?preguntes si seguimos/) ||
+    t.match(/respuestas? (m[aá]s )?(cortas|largas|ordenadas)/);
+  if (style) {
+    const note = String(style[0] || '').slice(0, 120);
+    next.styleNotes = note;
+    next.customs = pushCustom(next.customs || mem.customs, `Estilo: ${note}`);
+    changed = true;
+  }
+
+  const agreement =
+    t.match(/esta semana (estoy|voy) (de viaje|fuera|ocupad[oa])/) ||
+    t.match(/no me (recuerdes|avisés|avises) (el )?gym/) ||
+    t.match(/acordamos que (.{8,80})/) ||
+    t.match(/a partir de ahora (.{8,80})/);
+  if (agreement) {
+    const line = String(agreement[0] || '').slice(0, 120);
+    next.chatAgreements = pushCustom(mem.chatAgreements, line);
+    changed = true;
+  }
+
+  const fact =
+    t.match(/peso (\d+(?:[.,]\d+)?)\s*kg/) ||
+    t.match(/mido (\d+)\s*cm/) ||
+    t.match(/soy (vegetariano|vegano|cel[ií]aco)/) ||
+    t.match(/alergi[ao] (?:a |al |a la )?(.{4,40})/);
+  if (fact) {
+    next.durableFacts = pushCustom(mem.durableFacts, fact[0]);
+    changed = true;
+  }
+
   if (!changed) return mem;
   return save(userId, next);
 }
@@ -280,6 +325,15 @@ export function memoryPromptLines(mem) {
   }
   if (mem.customs?.length) {
     lines.push(`Costumbres que ha contado: ${mem.customs.slice(0, 8).join('; ')}.`);
+  }
+  if (mem.styleNotes) {
+    lines.push(`Estilo de respuesta preferido: ${mem.styleNotes}.`);
+  }
+  if (mem.durableFacts?.length) {
+    lines.push(`Hechos que ha contado de sí: ${mem.durableFacts.slice(0, 8).join('; ')}.`);
+  }
+  if (mem.chatAgreements?.length) {
+    lines.push(`Acuerdos del chat: ${mem.chatAgreements.slice(0, 6).join('; ')}. Respétalos.`);
   }
   if (mem.lastThreadTopic) {
     lines.push(`Tema reciente del chat: ${mem.lastThreadTopic}.`);

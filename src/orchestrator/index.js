@@ -24,12 +24,14 @@ import { decorateAction, emitReplyChunks, enrichPending } from '../present/cards
 import { humanToolLabel, phaseLabel, toolApp } from '../present/labels.js';
 import { getMemory, learnFromUtterance, rememberFromAction, rememberThreadContext } from '../memory/store.js';
 import { describeFoodImage } from './vision.js';
-import { chatAsPerson, planWithLlm, synthesizeReply } from './llm.js';
+import { chatAsPerson, planWithLlm, synthesizeReply, summarizeThreadWithLlm } from './llm.js';
 import { detectCrisisSignal, evaluateToolCall } from './policyGate.js';
 import { scrubFalseWriteClaims } from './scrub.js';
 import {
   buildThreadSummary,
+  dataBlockFromActions,
   inferThreadTopic,
+  isAmbiguousForQuick,
   sliceHistory,
   verifiedBlocksFromActions,
 } from './context.js';
@@ -259,7 +261,7 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
     const quick = inferQuickAction(userText, getMemory(userId), {
       hasLocation: Boolean(getIdentity()?.location?.lat),
     });
-    if (quick) {
+    if (quick && !isAmbiguousForQuick(userText)) {
       const local = await handleLocalAuto(quick.tool, quick.args, onEvent);
       return finalizeLocalTurn(local, { userText, history, onToken, onEvent });
     }
@@ -313,7 +315,7 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
       (await chatAsPerson(messages, { onToken })) ||
       'Estoy aquí para echarte un cable con tus apps. ¿Qué te apetece?';
     reply = scrubFalseWriteClaims(reply, []);
-    touchThreadMemory(userId, [], userText, history);
+    await touchThreadMemory(userId, [], userText, history);
     return { reply, pending: null, actions: [], dryRun: config.dryRun };
   }
 
@@ -456,13 +458,14 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
     onToken,
     onEvent,
   });
-  touchThreadMemory(userId, actions, userText, history);
+  await touchThreadMemory(userId, actions, userText, history);
 
   return {
     reply,
     pending: nextPending,
     actions,
     opens: extractOpens(actions),
+    dataBlock: dataBlockFromActions(actions),
     dryRun: config.dryRun,
   };
 }
@@ -521,12 +524,13 @@ async function finalizeConfirmedAction(pending, userText, history, onToken, onEv
     onToken,
     onEvent,
   });
-  touchThreadMemory(getIdentity()?.user?.id, actions, userText, history);
+  await touchThreadMemory(getIdentity()?.user?.id, actions, userText, history);
 
   return {
     reply,
     pending: null,
     actions,
+    dataBlock: dataBlockFromActions(actions),
     dryRun: config.dryRun,
   };
 }
@@ -580,11 +584,12 @@ async function finalizeLocalTurn(local, { userText, history, onToken, onEvent })
     onToken,
     onEvent,
   });
-  touchThreadMemory(getIdentity()?.user?.id, actions, userText, history);
+  await touchThreadMemory(getIdentity()?.user?.id, actions, userText, history);
   return {
     ...local,
     reply,
     opens: local.opens || extractOpens(actions),
+    dataBlock: dataBlockFromActions(actions),
   };
 }
 
@@ -613,13 +618,37 @@ function factsFromActions(actions = [], pending = null) {
   return facts.filter(Boolean);
 }
 
-function touchThreadMemory(userId, actions, userText, history) {
+async function touchThreadMemory(userId, actions, userText, history) {
   if (!userId) return;
   const topic = inferThreadTopic(actions, userText);
-  const summary = buildThreadSummary(history, {
+  let summary = buildThreadSummary(history, {
     topic: topic || getMemory(userId)?.lastThreadTopic || '',
   });
+  // Resumen LLM cuando el hilo ya tiene cuerpo (continuidad tipo chat)
+  if ((history || []).length >= 4) {
+    const llmSummary = await summarizeThreadWithLlm(history, { topic });
+    if (llmSummary) summary = llmSummary;
+  }
   rememberThreadContext(userId, { topic, summary });
+}
+
+async function runTool(name, args, onEvent) {
+  refreshIdentityLinks();
+  const phase = phaseLabel(name);
+  onEvent?.({ type: 'phase', phase });
+  // Narración multi-paso visible (como tool-use de ChatGPT)
+  if (typeof onEvent === 'function' && phase && !/Pensando/.test(phase)) {
+    onEvent({ type: 'status', text: phase });
+  }
+  const result = await executeTool(name, args);
+  rememberFromAction(getIdentity()?.user?.id, name, result, args);
+  if (config.dryRun && result?.dry_run) {
+    return {
+      ...result,
+      message: `${POLICY_MESSAGES.dry_run_prefix}${name} planificado`,
+    };
+  }
+  return result;
 }
 
 async function humanize({ userText, history, facts, draft = null, pending = null, actions = [], onToken }) {
@@ -708,20 +737,6 @@ async function softenHeuristicReply(fallback, userText, history, onToken, onEven
   });
 
   return { ...fallback, reply };
-}
-
-async function runTool(name, args, onEvent) {
-  refreshIdentityLinks();
-  onEvent?.({ type: 'phase', phase: phaseLabel(name) });
-  const result = await executeTool(name, args);
-  rememberFromAction(getIdentity()?.user?.id, name, result, args);
-  if (config.dryRun && result?.dry_run) {
-    return {
-      ...result,
-      message: `${POLICY_MESSAGES.dry_run_prefix}${name} planificado`,
-    };
-  }
-  return result;
 }
 
 function factFromResult(toolName, result) {

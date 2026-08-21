@@ -110,6 +110,7 @@ const photoInputEl = ref(null)
 const cameraInputEl = ref(null)
 const attachOpen = ref(false)
 const msgMenuId = ref(null)
+const expandedData = ref(null)
 const memory = ref({
   usualProducts: [],
   usualExercises: [],
@@ -1092,7 +1093,7 @@ async function submit(text, opts = {}) {
   const history = nextMessages
     .filter((m) => m.role === 'user' || m.role === 'gara')
     .slice(0, -1)
-    .slice(-16)
+    .slice(-28)
     .map((m) => ({
       role: m.role === 'gara' ? 'assistant' : 'user',
       content: m.text,
@@ -1118,6 +1119,9 @@ async function submit(text, opts = {}) {
         signal: chatAbort.signal,
         onEvent(ev) {
           if (ev.type === 'phase') streamPhase.value = ev.phase || ''
+          if (ev.type === 'status' && ev.text) {
+            streamPhase.value = ev.text
+          }
           if (ev.type === 'token' && ev.delta) {
             streamPhase.value = 'Escribiendo…'
             patchMessage(garaId, (m) => ({ ...m, text: `${m.text || ''}${ev.delta}` }))
@@ -1149,8 +1153,10 @@ async function submit(text, opts = {}) {
         patchMessage(garaId, (m) => ({
           ...m,
           streaming: false,
-          text: m.text || 'He parado.',
-          meta: { ...m.meta, stopped: true },
+          text: m.text?.trim()
+            ? `${m.text.trim()}\n\n(He parado aquí.)`
+            : 'He parado. Puedes regenerar o escribir otra cosa.',
+          meta: { ...m.meta, stopped: true, regenerable: true },
         }))
         persistActive({})
       } else {
@@ -1438,7 +1444,13 @@ function applyChatResult(garaId, result) {
           ...m,
           streaming: false,
           text: result.reply || m.text || 'Listo.',
-          meta: { actions: result.actions || m.meta?.actions || [], dryRun: result.dryRun, opens },
+          meta: {
+            actions: result.actions || m.meta?.actions || [],
+            dryRun: result.dryRun,
+            opens,
+            dataBlock: result.dataBlock || m.meta?.dataBlock || null,
+            regenerable: true,
+          },
         }
       : m,
   )
@@ -1453,6 +1465,30 @@ function applyChatResult(garaId, result) {
     })
   }
 }
+
+function regenerateFromMessage(m) {
+  if (sending.value || m.role !== 'gara') return
+  const idx = messages.value.findIndex((x) => x.id === m.id)
+  if (idx < 0) return
+  let userIdx = -1
+  for (let i = idx - 1; i >= 0; i -= 1) {
+    if (messages.value[i].role === 'user') {
+      userIdx = i
+      break
+    }
+  }
+  if (userIdx < 0) return
+  const userText = messages.value[userIdx].text || ''
+  persistActive({ messages: messages.value.slice(0, userIdx), pending: null })
+  msgMenuId.value = null
+  nextTick(() => submit(userText))
+}
+
+function isLastGara(m) {
+  const last = [...messages.value].reverse().find((x) => x.role === 'gara' && !x.streaming)
+  return last?.id === m.id && !sending.value
+}
+
 
 function findLastWrite(msgs) {
   const list = msgs || messages.value
@@ -1872,6 +1908,15 @@ function formatTime(ts) {
                 :data-stream="Boolean(item.msg.streaming)"
               >{{ item.msg.text }}</p>
               <p v-else-if="item.msg.streaming" class="bubble-text is-streaming">…</p>
+              <details
+                v-if="item.msg.meta?.dataBlock?.mensaje && item.msg.role === 'gara'"
+                class="data-block"
+                :open="expandedData === `db-${item.msg.id}`"
+                @toggle="expandedData = $event.target.open ? `db-${item.msg.id}` : null"
+              >
+                <summary>Ver datos</summary>
+                <pre class="data-block-body">{{ item.msg.meta.dataBlock.mensaje }}</pre>
+              </details>
               <time v-if="item.msg.at && !item.msg.streaming" class="msg-time">{{ formatMsgClock(item.msg.at) }}</time>
               <div v-if="item.msg.meta?.actions?.length" class="cards">
                 <ActionCard
@@ -1945,6 +1990,14 @@ function formatTime(ts) {
                       Editar
                     </button>
                     <button
+                      v-if="item.msg.role === 'gara' && (item.msg.meta?.regenerable || isLastGara(item.msg))"
+                      type="button"
+                      role="menuitem"
+                      @click="regenerateFromMessage(item.msg)"
+                    >
+                      Regenerar
+                    </button>
+                    <button
                       v-if="item.msg.meta?.retryable"
                       type="button"
                       role="menuitem"
@@ -1961,9 +2014,9 @@ function formatTime(ts) {
 
           <Transition name="fade">
             <div
-              v-if="sending && streamPhase !== 'writing' && !/escribiendo/i.test(streamPhase || '')"
+              v-if="sending"
               class="typing-wrap"
-              data-mood="thinking"
+              :data-mood="/escribiendo|writing/i.test(streamPhase || '') ? 'responding' : 'thinking'"
               aria-live="polite"
             >
               <div class="typing" aria-hidden="true">
@@ -2961,6 +3014,36 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   padding: 0.85rem 2.15rem 0.85rem 1rem;
   border-radius: var(--radius-bubble);
   font-size: 0.98rem;
+}
+
+.data-block {
+  margin: 0.35rem 0 0;
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  align-self: stretch;
+  max-width: min(100%, 28rem);
+}
+.data-block summary {
+  cursor: pointer;
+  font-weight: 700;
+  list-style: none;
+}
+.data-block summary::-webkit-details-marker {
+  display: none;
+}
+.data-block-body {
+  margin: 0.35rem 0 0;
+  padding: 0.55rem 0.65rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  background: color-mix(in srgb, var(--sea-soft) 70%, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  max-height: 14rem;
+  overflow: auto;
 }
 
 .bubble[data-role='user'] .bubble-text {

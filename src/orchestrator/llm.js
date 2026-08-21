@@ -6,7 +6,7 @@ import { getIdentity } from '../identity/context.js';
 import { firstName } from '../identity/name.js';
 import { getMemory, memoryPromptLines } from '../memory/store.js';
 import { buildSystemPrompt, buildSynthPrompt, identityInstructions } from '../prompts/system.js';
-import { sliceForSynth, sliceHistory } from './context.js';
+import { buildModelHistory, sliceByTokens, sliceForSynth, sliceHistory } from './context.js';
 
 let client;
 
@@ -74,7 +74,10 @@ export async function planWithLlm(messages, opts = {}) {
         tool_choice: 'auto',
         messages: [
           { role: 'system', content: system },
-          ...sliceHistory(messages, config.planHistoryLimit),
+          ...sliceByTokens(
+            sliceHistory(messages, config.planHistoryLimit + 10),
+            config.planMaxTokens,
+          ),
         ],
       }),
     );
@@ -156,10 +159,22 @@ export async function synthesizeReply(input) {
     return null;
   }
 
-  const history = sliceForSynth(input.history || [], config.synthHistoryLimit);
+  const history = buildModelHistory(input.history || [], input.userText || '', {
+    maxTokens: config.synthMaxTokensCtx,
+    synthLimit: config.synthHistoryLimit,
+  });
   const verified = (input.verifiedBlocks || []).filter(Boolean).join('\n\n');
+  const mem = getMemory(getIdentity()?.user?.id);
+  const personBits = [
+    mem?.styleNotes ? `Estilo: ${mem.styleNotes}` : '',
+    mem?.chatAgreements?.length ? `Acuerdos: ${mem.chatAgreements.slice(0, 4).join('; ')}` : '',
+    mem?.durableFacts?.length ? `Hechos: ${mem.durableFacts.slice(0, 4).join('; ')}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
   const userBlock = [
     `Mensaje del usuario: ${input.userText}`,
+    personBits ? `Memoria de persona:\n${personBits}` : '',
     input.threadSummary ? `Contexto del hilo:\n${input.threadSummary}` : '',
     `Resumen interno de lo ocurrido (no lo copies literal; úsalo como verdad):\n${input.actionsSummary}`,
     verified
@@ -172,7 +187,7 @@ export async function synthesizeReply(input) {
 
   try {
     return await collectText({
-      temperature: 0.55,
+      temperature: config.synthTemperature,
       max_tokens: config.synthMaxTokens,
       model: config.groqChatModel,
       messages: [
@@ -200,20 +215,59 @@ export async function chatAsPerson(messages, extra = {}) {
     : mem?.lastThreadTopic
       ? ` Tema reciente: ${mem.lastThreadTopic}.`
       : '';
+  const styleBit = mem?.styleNotes ? ` Estilo preferido: ${mem.styleNotes}.` : '';
+  const agreeBit = mem?.chatAgreements?.length
+    ? ` Acuerdos: ${mem.chatAgreements.slice(0, 3).join('; ')}.`
+    : '';
   try {
     return await collectText({
-      temperature: 0.6,
+      temperature: config.chatTemperature,
       max_tokens: config.chatMaxTokens,
       model: config.groqChatModel,
       messages: [
         {
           role: 'system',
-          content: `Eres Gara, una asistente cercana. Español natural, clara, sin tools ni tecnicismos. ${who}${threadBit} Si preguntan qué haces, explica con calidez que le ayudas con sus apps del día a día. Si hay varios datos, ordénalos en líneas.`,
+          content: `Eres Gara, una asistente cercana. Español natural, clara, sin tools ni tecnicismos. ${who}${threadBit}${styleBit}${agreeBit} Si preguntan qué haces, explica con calidez que le ayudas con sus apps del día a día. Si hay varios datos, ordénalos en líneas.`,
         },
-        ...sliceHistory(messages, config.planHistoryLimit),
+        ...buildModelHistory(messages, messages.at(-1)?.content || '', {
+          maxTokens: config.planMaxTokens,
+          synthLimit: config.planHistoryLimit,
+        }),
       ],
       onToken: extra?.onToken,
     });
+  } catch {
+    return null;
+  }
+}
+
+/** Resumen corto del hilo (1 párrafo) con el modelo de voz. */
+export async function summarizeThreadWithLlm(history = [], { topic = '' } = {}) {
+  if (!config.groqApiKey) return null;
+  const recent = sliceForSynth(history, 12);
+  if (recent.length < 2) return null;
+  const transcript = recent
+    .map((m) => `${m.role === 'user' ? 'Usuario' : 'Gara'}: ${m.content}`)
+    .join('\n')
+    .slice(0, 2800);
+  try {
+    const text = await collectText({
+      temperature: 0.3,
+      max_tokens: 120,
+      model: config.groqChatModel,
+      messages: [
+        {
+          role: 'system',
+          content:
+            'Resume en 1 párrafo corto (máx. 60 palabras) el hilo de chat en español. Solo hechos y tema. Sin consejos ni tools.',
+        },
+        {
+          role: 'user',
+          content: `${topic ? `Tema sugerido: ${topic}\n\n` : ''}${transcript}`,
+        },
+      ],
+    });
+    return text ? String(text).replace(/\s+/g, ' ').trim().slice(0, 400) : null;
   } catch {
     return null;
   }
