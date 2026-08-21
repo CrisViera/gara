@@ -369,7 +369,9 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
         );
       } else {
         facts.push(
-          `Falló ${humanToolLabel(call.name)} en ${toolApp(call.name)} (interno). No muestres el error técnico; discúlpate, menciona ${toolApp(call.name)} y ofrece alternativa.`,
+          err.code === 'PRODUCTO_NO_RECONOCIDO' || err.code === 'PRODUCTO_AMBIGUO'
+            ? `Falló en QueFalta: ${err.message}. Explica eso en humano; no muestres rutas ni códigos HTTP.`
+            : `Falló ${humanToolLabel(call.name)} en ${toolApp(call.name)} (interno). No muestres el error técnico; discúlpate, menciona ${toolApp(call.name)} y ofrece alternativa.`,
         );
       }
     }
@@ -732,10 +734,15 @@ export function userFacingReply({ actions = [], facts = [], pending = null } = {
   const failed = list.find((a) => a.status === 'error');
   if (failed) {
     const app = toolApp(failed.tool || failed.toolName || '');
+    const human = String(failed.error || '').trim();
+    const technical = /\b(GET|POST|PUT|PATCH|DELETE) \//.test(human) || /→\s*\d{3}$/.test(human);
     if (failed.code === 'APP_NOT_LINKED') {
       return name
         ? `${app} no está vinculada, ${name}. Ábrela en cuenta con el usuario y la contraseña de esa app, o pulsa Vincular.`
         : `${app} no está vinculada. Ábrela en cuenta con el usuario y la contraseña de esa app, o pulsa Vincular.`;
+    }
+    if (human && !technical) {
+      return human;
     }
     if (app && app !== 'Gara') {
       return name

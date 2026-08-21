@@ -88,6 +88,21 @@ test('userFacingReply llama a la persona por su nombre', async () => {
   assert.match(reply, /Cristhian/);
 });
 
+test('userFacingReply no enseña la ruta del proxy de QueFalta', () => {
+  const reply = userFacingReply({
+    actions: [
+      {
+        status: 'error',
+        tool: 'quefalta_add_to_list',
+        code: 'PRODUCTO_NO_RECONOCIDO',
+        error: 'No reconozco «leche de almendras» en QueFalta. Prueba el nombre del ticket o ábrelo y créalo ahí.',
+      },
+    ],
+  });
+  assert.match(reply, /leche de almendras/);
+  assert.doesNotMatch(reply, /\/gara\/proxy/);
+});
+
 test('undo en dry-run no llama APIs', async () => {
   const result = await undoAction({
     tool: 'mindra_create_emotion',

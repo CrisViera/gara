@@ -21,3 +21,26 @@ test('proxy QueFalta usa ejecutarOrdenIntencion', { skip: !hasQueFalta }, () => 
   assert.match(garaRoute, /requireJwtAuth/);
   assert.match(garaRoute, /familiaContext/);
 });
+
+test('remoteAppError traduce producto no reconocido', async () => {
+  const { remoteAppError } = await import('../src/adapters/index.js');
+  const err = remoteAppError('quefalta', 'POST', '/gara/proxy', 404, {
+    code: 'PRODUCTO_NO_RECONOCIDO',
+    error: 'Producto no reconocido',
+    producto: 'kombucha',
+  });
+  assert.equal(err.code, 'PRODUCTO_NO_RECONOCIDO');
+  assert.match(err.message, /kombucha/);
+  assert.doesNotMatch(err.message, /\/gara\/proxy/);
+});
+
+test('remoteAppError traduce producto ambiguo', async () => {
+  const { remoteAppError } = await import('../src/adapters/index.js');
+  const err = remoteAppError('quefalta', 'POST', '/gara/proxy', 409, {
+    code: 'PRODUCTO_AMBIGUO',
+    error: 'Producto ambiguo',
+    producto: 'leche',
+  });
+  assert.equal(err.code, 'PRODUCTO_AMBIGUO');
+  assert.match(err.message, /leche/);
+});

@@ -33,6 +33,7 @@ import {
 } from './igymCardio.js';
 import { generateCreativeText } from '../orchestrator/llm.js';
 import { summarizeMindraEmotions } from './mindraEmotions.js';
+import { summarizeNutricion, summarizeWorkouts, todayStamp } from './igymSummaries.js';
 import {
   addReminder,
   cancelReminder,
@@ -71,20 +72,68 @@ export async function apiFetch(appKey, path, { method = 'GET', body, requireToke
   }
 
   if (!res.ok) {
-    const err = new Error(`${appKey} ${method} ${path} → ${res.status}`);
-    err.status = res.status;
-    err.data = data;
-    throw err;
+    throw remoteAppError(appKey, method, path, res.status, data);
   }
 
   return data;
 }
 
+export function remoteAppError(appKey, method, path, status, data = {}) {
+  const code = typeof data?.code === 'string' ? data.code : '';
+  const producto = data?.producto ? String(data.producto) : '';
+  const remote = String(data?.error || data?.mensaje || data?.message || '').trim();
+  let message = remote;
+
+  if (code === 'PRODUCTO_NO_RECONOCIDO') {
+    message = producto
+      ? `No reconozco «${producto}» en QueFalta. Prueba el nombre del ticket o ábrelo y créalo ahí.`
+      : 'No reconozco ese producto en QueFalta. Prueba el nombre del ticket o ábrelo y créalo ahí.';
+  } else if (code === 'PRODUCTO_AMBIGUO') {
+    message = producto
+      ? `Hay varias coincidencias de «${producto}» en QueFalta.`
+      : 'Hay varias coincidencias en QueFalta.';
+  } else if (status === 401) {
+    message = remote || 'La sesión de esa app caducó. Vuelve a vincularla en Cuenta.';
+  } else if (!message || /\b(GET|POST|PUT|PATCH|DELETE) \//.test(message) || /→\s*\d{3}$/.test(message)) {
+    message =
+      status === 404
+        ? 'QueFalta no encontró eso. Prueba otro nombre o ábrelo y créalo ahí.'
+        : `${appKey} ${method} ${path} → ${status}`;
+  }
+
+  const err = new Error(message);
+  err.status = status;
+  err.code = code || `HTTP_${status}`;
+  err.data = data;
+  return err;
+}
+
 async function quefaltaProxy(orden) {
-  return apiFetch('quefalta', '/gara/proxy', {
-    method: 'POST',
-    body: orden,
-  });
+  try {
+    return await apiFetch('quefalta', '/gara/proxy', {
+      method: 'POST',
+      body: orden,
+    });
+  } catch (err) {
+    if (err?.data?.code === 'PRODUCTO_AMBIGUO') {
+      const cands = Array.isArray(err.data.candidatos) ? err.data.candidatos : [];
+      const options = cands
+        .map((c) => c?.nombre_normalizado || c?.nombre)
+        .filter(Boolean)
+        .slice(0, 5);
+      const producto = err.data.producto ? String(err.data.producto) : '';
+      return {
+        needs_context: true,
+        reason: 'ambiguous_product',
+        question: producto
+          ? `¿Cuál ${producto}? Hay varias en QueFalta.`
+          : 'Hay varias coincidencias en QueFalta. ¿Cuál quieres?',
+        options,
+        draft: orden,
+      };
+    }
+    throw err;
+  }
 }
 
 function quefaltaItems(args) {
