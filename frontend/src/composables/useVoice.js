@@ -55,8 +55,12 @@ const RMS_SPEECH = 0.042
 const RMS_BARGE = 0.14
 const BARGE_FRAMES = 12
 const RECORDER_STOP_MS = 1600
-const TTS_WATCHDOG_MS = 2000
 const THINKING_MAX_MS = 25000
+
+function isIos() {
+  if (typeof navigator === 'undefined') return false
+  return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+}
 
 function waitMs(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -96,6 +100,9 @@ export function useVoice({
   let spokenText = ''
   let committing = false
   let thinkingTimer = 0
+  let ttsKeepAlive = 0
+  let ttsGeneration = 0
+  let audioUnlocked = false
 
   function setState(next) {
     if (state === next) return
@@ -162,6 +169,49 @@ export function useVoice({
     audioCtx = null
     analyser = null
     voiced = false
+  }
+
+  async function unlockAudio() {
+    if (audioUnlocked || typeof window === 'undefined') return
+    audioUnlocked = true
+    try {
+      window.speechSynthesis?.getVoices?.()
+      const silent = new SpeechSynthesisUtterance(' ')
+      silent.volume = 0
+      silent.rate = 1
+      silent.lang = lang
+      window.speechSynthesis?.speak(silent)
+    } catch {
+      audioUnlocked = false
+    }
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext
+      if (!Ctx) return
+      const ctx = new Ctx()
+      const buf = ctx.createBuffer(1, 1, 22050)
+      const src = ctx.createBufferSource()
+      src.buffer = buf
+      src.connect(ctx.destination)
+      src.start(0)
+      if (ctx.state === 'suspended') await ctx.resume()
+      await waitMs(20)
+      await ctx.close()
+    } catch {
+      /* el desbloqueo del TTS ya basta */
+    }
+  }
+
+  async function setCaptureLive(on) {
+    mediaStream?.getTracks().forEach((track) => {
+      track.enabled = on
+    })
+    if (!audioCtx) return
+    try {
+      if (on && audioCtx.state === 'suspended') await audioCtx.resume()
+      if (!on && audioCtx.state === 'running') await audioCtx.suspend()
+    } catch {
+      /* ignore */
+    }
   }
 
   function rmsNow() {
@@ -413,6 +463,7 @@ export function useVoice({
     stopSpeaking()
     haltRecognition()
     killMedia()
+    await unlockAudio()
     if (typeof transcribe === 'function' && hasMediaStt()) {
       try {
         await startMediaListen()
@@ -444,6 +495,7 @@ export function useVoice({
     paused = false
     if (!wantListen) return
     if (speaking) stopSpeaking()
+    void setCaptureLive(true)
     if (!useWebSpeech && mediaStream) {
       setState('listening')
       startRecorder()
@@ -472,13 +524,17 @@ export function useVoice({
 
   function pickVoice() {
     const voices = window.speechSynthesis.getVoices?.() || []
-    const es = voices.filter((v) => /^es(-|_)/i.test(v.lang) || /spanish/i.test(v.name))
+    const es = voices.filter((v) => /^es(-|_)/i.test(v.lang) || /spanish|español/i.test(v.name))
     return (
       es.find((v) => /female|mujer|monica|paulina|lucia|sabina|google español/i.test(v.name)) ||
       es[0] ||
-      voices[0] ||
       null
     )
+  }
+
+  function clearTtsKeepAlive() {
+    clearInterval(ttsKeepAlive)
+    ttsKeepAlive = 0
   }
 
   function pumpTts() {
@@ -486,6 +542,8 @@ export function useVoice({
     const next = ttsQueue.shift()
     if (!next) {
       ttsBusy = false
+      clearTtsKeepAlive()
+      void setCaptureLive(true)
       if (speaking) setState(wantListen && !paused ? 'listening' : 'idle')
       if (resumeAfterTts && wantListen) {
         resumeAfterTts = false
@@ -498,6 +556,7 @@ export function useVoice({
     if (typeof window === 'undefined' || !window.speechSynthesis) {
       ttsQueue = []
       ttsBusy = false
+      void setCaptureLive(true)
       if (resumeAfterTts && wantListen) {
         resumeAfterTts = false
         resumeListening()
@@ -509,46 +568,64 @@ export function useVoice({
     }
     ttsBusy = true
     spokenText = next
+    const gen = ttsGeneration
     haltRecognition()
     stopRecorder()
     paused = false
     setState('speaking')
+    void setCaptureLive(false).then(() => {
+      if (gen !== ttsGeneration) return
+      speakBrowserChunk(next, gen)
+    })
+  }
+
+  function speakBrowserChunk(next, gen) {
+    if (gen !== ttsGeneration) return
     const utter = new SpeechSynthesisUtterance(next)
     utter.lang = lang
-    utter.rate = 1.18
-    utter.pitch = 1.04
+    utter.rate = isIos() ? 1 : 1.12
+    utter.pitch = 1
+    utter.volume = 1
     const voice = pickVoice()
     if (voice) utter.voice = voice
     let finished = false
     const finish = () => {
-      if (finished) return
+      if (finished || gen !== ttsGeneration) return
       finished = true
       clearTimeout(watchdog)
+      clearTtsKeepAlive()
       ttsBusy = false
       pumpTts()
     }
-    const watchdog = setTimeout(
-      finish,
-      Math.min(20000, Math.max(2800, next.length * 80)),
-    )
+    const watchdog = setTimeout(finish, Math.min(45000, Math.max(6000, next.length * 140)))
     utter.onstart = () => {
+      if (gen !== ttsGeneration) return
       paused = false
       setState('speaking')
     }
     utter.onend = finish
     utter.onerror = finish
+    clearTtsKeepAlive()
+    ttsKeepAlive = setInterval(() => {
+      if (finished || gen !== ttsGeneration) {
+        clearTtsKeepAlive()
+        return
+      }
+      try {
+        if (window.speechSynthesis.paused) window.speechSynthesis.resume()
+      } catch {
+        /* ignore */
+      }
+    }, 4000)
     try {
       window.speechSynthesis.speak(utter)
+      if (isIos()) {
+        window.speechSynthesis.pause()
+        window.speechSynthesis.resume()
+      }
     } catch {
       finish()
-      return
     }
-    setTimeout(() => {
-      if (finished) return
-      if (!window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
-        finish()
-      }
-    }, TTS_WATCHDOG_MS)
   }
 
   function enqueueSpeak(text) {
@@ -559,12 +636,15 @@ export function useVoice({
   }
 
   function stopSpeaking() {
+    ttsGeneration += 1
     ttsQueue = []
     ttsBusy = false
     resumeAfterTts = false
+    clearTtsKeepAlive()
     if (typeof window !== 'undefined' && window.speechSynthesis) {
       window.speechSynthesis.cancel()
     }
+    void setCaptureLive(Boolean(wantListen && !paused))
     if (speaking) setState(wantListen && !paused ? 'listening' : 'idle')
     notifyIdle()
   }
@@ -575,9 +655,12 @@ export function useVoice({
       if (resumeListen && wantListen) resumeListening()
       return false
     }
+    ttsGeneration += 1
     ttsQueue = []
-    if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel()
     ttsBusy = false
+    clearTtsKeepAlive()
+    if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel()
+    await waitMs(isIos() ? 80 : 20)
     resumeAfterTts = resumeListen
     enqueueSpeak(clean)
     await whenTtsIdle()
