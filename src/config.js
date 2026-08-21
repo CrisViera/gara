@@ -36,13 +36,14 @@ const questlyAppUrl = process.env.QUESTLY_APP_URL || 'https://questly.cristianvi
 export const config = {
   port: Number(process.env.PORT || 4050),
   groqApiKey: process.env.GROQ_API_KEY || '',
-  /** llama-3.3-70b-versatile está deprecado en Groq (ago 2026) */
+  /** Plan/tools: 20B. llama-3.3-70b-versatile apagado en Groq (2026-08-16). */
   groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
-  /** Voz/síntesis: por defecto el mismo; se puede separar con GROQ_CHAT_MODEL */
-  groqChatModel: process.env.GROQ_CHAT_MODEL || process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
+  /** Voz/síntesis: 120B por defecto (mejor fidelidad en free tier). */
+  groqChatModel: process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b',
   groqReasoningEffort: process.env.GROQ_REASONING_EFFORT || 'low',
   groqTimeoutMs: Number(process.env.GROQ_TIMEOUT_MS || 20000),
-  groqVisionModel: process.env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct',
+  /** Scout apagado 2026-07-17; Qwen 3.6 es el reemplazo multimodal recomendado. */
+  groqVisionModel: process.env.GROQ_VISION_MODEL || 'qwen/qwen3.6-27b',
   groqWhisperModel: process.env.GROQ_WHISPER_MODEL || 'whisper-large-v3-turbo',
   planHistoryLimit: Number(process.env.GARA_PLAN_HISTORY || 28),
   synthHistoryLimit: Number(process.env.GARA_SYNTH_HISTORY || 16),

@@ -60,6 +60,8 @@ GARA_DRY_RUN=false
 
 GROQ_API_KEY=
 GROQ_MODEL=openai/gpt-oss-20b
+GROQ_CHAT_MODEL=openai/gpt-oss-120b
+GROQ_VISION_MODEL=qwen/qwen3.6-27b
 
 GARA_API_KEY=
 GARA_JWT_SECRET=
