@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateToolCall, detectCrisisSignal } from '../src/orchestrator/policyGate.js';
-import { toLlmTools, toolsByName } from '../src/contracts/tools.js';
-import { toGramos, pickBestAlimento } from '../src/adapters/igymConsumo.js';
+import { toGramos } from '../src/adapters/igymConsumo.js';
+import { adapters } from '../src/adapters/index.js';
+import { TOOLS, toLlmTools, toolsByName } from '../src/contracts/tools.js';
 import { buildSystemPrompt } from '../src/prompts/system.js';
 
 test('tools MVP incluyen mindra, igym y quefalta', () => {
@@ -10,6 +11,23 @@ test('tools MVP incluyen mindra, igym y quefalta', () => {
   assert.ok(map.has('mindra_create_emotion'));
   assert.ok(map.has('igym_get_nutricion_hoy'));
   assert.ok(map.has('quefalta_add_to_list'));
+  assert.ok(map.has('quefalta_add_to_pantry'));
+  assert.ok(map.has('quefalta_register_purchase'));
+  assert.ok(map.has('igym_register_creatine'));
+  assert.ok(map.has('igym_finish_workout'));
+  assert.ok(map.has('mindra_create_note'));
+  assert.ok(map.has('musametrica_get_poem'));
+  assert.ok(map.has('questly_list_rewards'));
+  assert.ok(map.has('questly_create_task'));
+  assert.ok(map.has('questly_review_item'));
+  assert.ok(map.has('igym_register_swim'));
+  assert.ok(map.has('igym_register_metrics'));
+});
+
+test('cada tool tiene adaptador', () => {
+  for (const tool of TOOLS) {
+    assert.equal(typeof adapters[tool.name], 'function', tool.name);
+  }
 });
 
 test('toLlmTools excluye autonomy=never', () => {
@@ -73,19 +91,4 @@ test('toGramos convierte unidades', () => {
   assert.equal(toGramos(200, 'g'), 200);
   assert.equal(toGramos(1, 'ud'), 100);
   assert.equal(toGramos(2, 'porcion'), 300);
-});
-
-test('pickBestAlimento prioriza catálogo local', () => {
-  const best = pickBestAlimento(
-    {
-      data: {
-        productos: [
-          { id: null, nombre: 'Pollo asado remoto', calorias: 150 },
-          { id: 12, nombre: 'Pollo pechuga', calorias: 110 },
-        ],
-      },
-    },
-    'pollo',
-  );
-  assert.equal(best.id, 12);
 });

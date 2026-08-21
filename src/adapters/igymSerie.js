@@ -71,6 +71,10 @@ export function pickBestEjercicio(searchPayload, query) {
   scored.sort((a, b) => b.score - a.score);
   const best = scored[0];
   const second = scored[1];
+    const extra = Math.max(0, tokenize(best.p?.nombre).length - (best.hits || 0));
+    const missing = Math.max(0, qTokens.length - (best.hits || 0));
+    const varietySwap = missing >= 1 && extra >= 1;
+    if (varietySwap) best.score -= 40;
   const allTokens = best && best.hits === qTokens.length;
   const close = scored.filter((s) => s.score >= 20 || s.hits >= Math.min(2, qTokens.length)).slice(0, 5);
 
@@ -81,7 +85,7 @@ export function pickBestEjercicio(searchPayload, query) {
     best.score - second.score < 12;
 
   return {
-    best: allTokens || (best?.score ?? 0) >= 24 ? best.p : null,
+    best: !varietySwap && (allTokens || (best?.score ?? 0) >= 24) ? best.p : null,
     close: close.map((s) => s.p),
     ambiguous,
     score: best?.score ?? 0,
@@ -132,8 +136,11 @@ export function parseSetFromText(text) {
   if (!looksLikeSet) return null;
 
   const repsMatch =
-    lower.match(/(\d+)\s*(?:reps?|repeticiones)/) || lower.match(/(\d+)\s*[x×]\s*\d+/);
-  const pesoMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(?:kg|kilos?)/);
+    lower.match(/(\d+)\s*(?:reps?|repeticiones)/) ||
+    lower.match(/(\d+)\s*[x×]\s*\d+/) ||
+    lower.match(/(\d+)\s+de\s+/);
+  const pesoMatch =
+    lower.match(/(\d+(?:[.,]\d+)?)\s*(?:kg|kilos?)/) || lower.match(/\d+\s*[x×]\s*(\d+(?:[.,]\d+)?)/);
   const serieMatch = lower.match(/serie\s*(?:n(?:u|ú)mero\s*)?(\d+)\b/);
 
   let ejercicio = raw
@@ -156,6 +163,33 @@ export function parseSetFromText(text) {
     peso_kg: pesoMatch ? Number(String(pesoMatch[1]).replace(',', '.')) : null,
     numero_serie: serieMatch ? Number(serieMatch[1]) : null,
   };
+}
+
+function setishChunk(part) {
+  return (
+    /\d/.test(part) &&
+    /(rep|kg|x|×|press|curl|sentad|remo|fondo|zancad|peso|dominad|ejercicio|serie|inclinad|banca)/i.test(
+      part,
+    )
+  );
+}
+
+/**
+ * Varias series en un mensaje: «press 8x30 y curl 10x12» o «3 series de 8 de press con 30 kg».
+ */
+export function parseSetsFromText(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return [];
+  const times = raw.match(/(\d+)\s*series?\b/i);
+  const parts = raw.split(/\s+y\s+/i);
+  const chunks = parts.filter(setishChunk).length >= 2 ? parts.filter(setishChunk) : [raw];
+  const parsed = chunks.map(parseSetFromText).filter((s) => s?.repeticiones && s.ejercicio && s.ejercicio !== 'ejercicio');
+  if (!parsed.length) return [];
+  const copies = times && parsed.length === 1 ? Math.min(8, Math.max(1, Number(times[1]))) : 1;
+  if (copies > 1) {
+    return Array.from({ length: copies }, () => ({ ...parsed[0], numero_serie: null }));
+  }
+  return parsed;
 }
 
 function needContext(reason, question, options, extra = {}) {
@@ -208,15 +242,54 @@ async function ensureEntrenamiento(args, { apiFetch }) {
 
 /**
  * @param {{
- *   ejercicio: string,
- *   repeticiones: number,
+ *   ejercicio?: string,
+ *   repeticiones?: number,
  *   peso_kg?: number,
  *   numero_serie?: number,
  *   ejercicio_id?: number,
  *   start_if_needed?: boolean,
+ *   series?: object[],
  * }} args
  */
-export async function resolveSerieAndRegister(args, { apiFetch, dryRun }) {
+export async function resolveSerieAndRegister(args, deps) {
+  const series = Array.isArray(args.series) && args.series.length
+    ? args.series
+    : [{ ...args }];
+  const registered = [];
+  let startIfNeeded = args.start_if_needed;
+  for (const set of series) {
+    const one = await registerOneSerie(
+      { ...set, start_if_needed: startIfNeeded },
+      deps,
+    );
+    if (one?.needs_context) {
+      if (!registered.length) return one;
+      break;
+    }
+    registered.push(one);
+    startIfNeeded = false;
+  }
+  if (registered.length === 1) return registered[0];
+  const parts = registered.map(
+    (r) =>
+      `${r._gara?.ejercicio || 'ejercicio'}: ${r._gara?.repeticiones} reps${
+        r._gara?.peso_kg != null ? ` · ${r._gara.peso_kg} kg` : ''
+      }`,
+  );
+  return {
+    ...registered[registered.length - 1],
+    mensaje: `Registrado en iGym: ${parts.join('; ')}.`,
+    _gara: {
+      ...(registered[0]._gara || {}),
+      series: registered.map((r) => r._gara).filter(Boolean),
+      items: registered.map((r) => ({
+        producto: `${r._gara?.ejercicio}: ${r._gara?.repeticiones} reps`,
+      })),
+    },
+  };
+}
+
+async function registerOneSerie(args, { apiFetch, dryRun }) {
   const query = String(args.ejercicio || '').trim();
   const repeticiones = Number(args.repeticiones);
   const peso = args.peso_kg == null || args.peso_kg === '' ? null : Number(args.peso_kg);

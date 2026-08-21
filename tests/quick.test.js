@@ -14,9 +14,9 @@ test('inferQuickAction abre Mindra', () => {
   assert.equal(hit.args.app, 'mindra');
 });
 
-test('inferQuickAction quita comprados de la lista', () => {
+test('inferQuickAction anota compra en despensa y lista', () => {
   const hit = inferQuickAction('He comprado leche y pan');
-  assert.equal(hit.tool, 'quefalta_remove_from_list');
+  assert.equal(hit.tool, 'quefalta_register_purchase');
   assert.deepEqual(
     hit.args.items.map((i) => i.producto),
     ['leche', 'pan'],

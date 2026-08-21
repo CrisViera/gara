@@ -107,6 +107,22 @@ async function collectText({ temperature, max_tokens, messages, onToken }) {
   return acc.trim() || null;
 }
 
+export async function generateCreativeText({ system, user, maxTokens = 500 } = {}) {
+  if (!config.groqApiKey) return null;
+  try {
+    return await collectText({
+      temperature: 0.8,
+      max_tokens: maxTokens,
+      messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: user },
+      ],
+    });
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Respuesta humana final (sin tools).
  * @param {{ userText: string, history?: object[], actionsSummary: string, draft?: string|null, onToken?: function }} input

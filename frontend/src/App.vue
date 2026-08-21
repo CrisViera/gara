@@ -298,7 +298,8 @@ watch(sending, async (busy) => {
     return
   }
   await nextTick()
-  focusInput()
+  focusInput({ force: keepKeyboardAfterSend })
+  keepKeyboardAfterSend = false
   resizeInput()
   if (voiceMode.value && !ttsEnabled.value && !speaking.value) {
     voice.resumeListening()
@@ -312,6 +313,15 @@ watch(activeId, async () => {
   focusInput()
 })
 
+/** @type {EventTarget | null} */
+let lastPointerTarget = null
+let keepKeyboardAfterSend = false
+
+function shouldAvoidAutoFocus() {
+  if (typeof window === 'undefined') return false
+  return isCompact.value || window.matchMedia('(pointer: coarse)').matches
+}
+
 function overlayBlocksComposer() {
   return showOnboarding.value || accountOpen.value
 }
@@ -322,8 +332,27 @@ function composerHeld() {
   return Boolean(a?.closest?.('.sidebar, .overlay, .onboard, .msg-menu, .attach-wrap, .conv-search'))
 }
 
-function focusInput() {
+function isInteractiveTarget(el) {
+  return Boolean(
+    el?.closest?.(
+      'button, a, input, select, label, [role="button"], [role="menuitem"], [role="menu"], .sidebar, .overlay, .onboard, .msg-more, .attach-wrap, .topbar, .scrim, .suggestions, .dock-chips, .thread-confirm, .confirm, .voice-stage, .voice-actions, .chip, .account-panel',
+    ),
+  )
+}
+
+/** En ratón evita que el textarea pierda el foco; en táctil preventDefault se come el clic. */
+function keepComposerFocus(e) {
+  if (e.currentTarget === sendBtnEl.value && document.activeElement === inputEl.value) {
+    keepKeyboardAfterSend = true
+  }
+  if (e.pointerType === 'touch' || e.pointerType === 'pen') return
+  if (shouldAvoidAutoFocus()) return
+  e.preventDefault()
+}
+
+function focusInput(opts = {}) {
   if (composerHeld()) return
+  if (!opts.force && shouldAvoidAutoFocus()) return
   const el = inputEl.value
   if (!el) return
   el.focus({ preventScroll: true })
@@ -346,11 +375,12 @@ function resizeInput() {
 }
 
 function onInputBlur(e) {
-  if (overlayBlocksComposer()) return
-  const next = e.relatedTarget
-  if (next?.closest?.('.sidebar, .confirm, .suggestions, .dock-chips, .top-actions, .thread-confirm, .onboard, .overlay, .attach-wrap, .msg-more')) return
+  if (overlayBlocksComposer() || shouldAvoidAutoFocus()) return
+  const next = e.relatedTarget || lastPointerTarget
+  if (isInteractiveTarget(next)) return
   setTimeout(() => {
-    if (overlayBlocksComposer()) return
+    if (overlayBlocksComposer() || shouldAvoidAutoFocus()) return
+    if (isInteractiveTarget(lastPointerTarget)) return
     const active = document.activeElement
     if (active && active !== document.body && active !== inputEl.value) return
     focusInput()
@@ -680,6 +710,7 @@ function convFrontStyle(id) {
 }
 
 function onDocPointerDown(e) {
+  lastPointerTarget = e.target
   const t = e.target
   if (t?.closest?.('.conv-more-wrap, .msg-more, .attach-wrap')) return
   menuOpenId.value = null
@@ -704,6 +735,11 @@ async function submit(text, opts = {}) {
   if (!active.value) return
   const content = String(text ?? input.value).trim()
   if ((!content && !pendingImage.value) || sending.value) return
+  if (!keepKeyboardAfterSend) {
+    keepKeyboardAfterSend = Boolean(
+      !opts.fromVoice && !voiceMode.value && document.activeElement === inputEl.value,
+    )
+  }
 
   const msgId = crypto.randomUUID()
   const garaId = crypto.randomUUID()
@@ -872,7 +908,7 @@ function editUserMessage(m) {
   if (idx < 0) return
   input.value = m.text || ''
   persistActive({ messages: messages.value.slice(0, idx), pending: null })
-  nextTick(() => focusInput())
+  nextTick(() => focusInput({ force: true }))
 }
 
 function isLastUser(m) {
@@ -889,7 +925,7 @@ function onChip(s) {
   }
   if (s.includes('…')) {
     input.value = s.replace('…', '')
-    nextTick(() => focusInput())
+    nextTick(() => focusInput({ force: true }))
     return
   }
   submit(s)
@@ -1083,6 +1119,7 @@ function onKeydown(e) {
 }
 
 function onMicClick() {
+  inputEl.value?.blur()
   if (speaking.value) {
     voice.stopSpeaking()
     if (voiceMode.value) voice.resumeListening()
@@ -1418,7 +1455,7 @@ function formatTime(ts) {
                   :data-open="msgMenuId === item.msg.id"
                   :aria-label="copiedId === item.msg.id ? 'Copiado' : 'Opciones del mensaje'"
                   title="Opciones"
-                  @mousedown.prevent
+                  @pointerdown="keepComposerFocus"
                   @click="toggleMsgMenu(item.msg.id)"
                 >
                   <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
@@ -1586,7 +1623,7 @@ function formatTime(ts) {
                       style="--i: 1"
                       aria-label="Cámara"
                       title="Cámara"
-                      @mousedown.prevent
+                      @pointerdown="keepComposerFocus"
                       @click="cameraInputEl?.click(); attachOpen = false"
                     >
                       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -1603,7 +1640,7 @@ function formatTime(ts) {
                       style="--i: 0"
                       aria-label="Galería"
                       title="Galería"
-                      @mousedown.prevent
+                      @pointerdown="keepComposerFocus"
                       @click="photoInputEl?.click(); attachOpen = false"
                     >
                       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -1623,7 +1660,7 @@ function formatTime(ts) {
                   title="Foto de comida"
                   :data-on="attachOpen"
                   :aria-expanded="attachOpen"
-                  @mousedown.prevent
+                  @pointerdown="keepComposerFocus"
                   @click="toggleAttach"
                 >
                   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -1637,8 +1674,8 @@ function formatTime(ts) {
                 :data-on="listening || voiceMode"
                 :disabled="!voiceCaps.stt || sending"
                 :aria-label="speaking ? 'Callar' : listening ? 'Parar micrófono' : 'Dictar'"
-                @mousedown.prevent
-                @click="onMicClick(); focusInput()"
+                @pointerdown="keepComposerFocus"
+                @click="onMicClick"
               >
                 <span class="mic-pulse" aria-hidden="true" />
                 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
@@ -1654,7 +1691,7 @@ function formatTime(ts) {
                 type="submit"
                 :disabled="!canSend"
                 aria-label="Enviar"
-                @mousedown.prevent
+                @pointerdown="keepComposerFocus"
               >
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                   <path fill="currentColor" d="M3.4 20.6 21 12 3.4 3.4l.1 6.8L14 12 3.5 13.8z" />
@@ -2618,6 +2655,8 @@ function formatTime(ts) {
     0 0 0 3px color-mix(in srgb, var(--sea) 14%, transparent);
 }
 .composer textarea {
+  position: relative;
+  z-index: 0;
   flex: 1 1 auto;
   min-width: 0;
   resize: none;
@@ -2644,6 +2683,8 @@ function formatTime(ts) {
 }
 
 .composer-actions {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: row;
   flex-wrap: nowrap;
@@ -2655,6 +2696,7 @@ function formatTime(ts) {
 
 .action-btn {
   position: relative;
+  z-index: 1;
   width: 2.75rem;
   height: 2.75rem;
   flex: 0 0 2.75rem;
@@ -2663,6 +2705,8 @@ function formatTime(ts) {
   display: inline-grid;
   place-items: center;
   cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
   transition: transform 0.18s ease, opacity 0.15s, background 0.15s;
   touch-action: manipulation;
 }
@@ -2801,6 +2845,7 @@ function formatTime(ts) {
   height: 1px;
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
+  pointer-events: none;
 }
 
 .msg-enter-active,

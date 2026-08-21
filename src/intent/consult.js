@@ -1,18 +1,10 @@
 import { inferMindraConsult } from '../adapters/mindraEmotions.js';
-
-function fold(text) {
-  return String(text || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[¿?¡!]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+import { inferPoemCategory } from '../adapters/musametricaPoems.js';
+import { extractStockQueryProducts, foldText } from './phrases.js';
 
 function isQuestion(t) {
   return (
-    /^(dime|muestrame|ensename|consulta|resumen)\b/.test(t) ||
+    /^(dime|muestrame|ensename|consulta|resumen|lee)\b/.test(t) ||
     /\b(que|como|cuant[oa]s?|cual(es)?|cuanta)\b/.test(t)
   );
 }
@@ -28,16 +20,49 @@ function isOpenApp(t) {
  * @returns {{ tool: string, args: object } | null}
  */
 export function inferConsult(text) {
-  const t = fold(text);
+  const t = foldText(text);
   if (!t || isOpenApp(t)) return null;
+
+  if (isQuestion(t) && /\bnotas?\b/.test(t) && /mindra|tengo/.test(t)) {
+    return { tool: 'mindra_list_notes', args: {} };
+  }
 
   const mindra = inferMindraConsult(text);
   if (mindra) {
     return { tool: 'mindra_list_emotions', args: { period: mindra.period } };
   }
 
+  if (/^(lee|ensename|muestrame)\b/.test(t) && /poem|soneto|romance|elegia|\boda\b/.test(t)) {
+    const query = t
+      .replace(/^(lee|ensename|muestrame)\s+(el |la |los |las )?/, '')
+      .replace(/^(poem[ae]s?|soneto|romance|elegia|oda)\s+(de |del |titulado )?/, '')
+      .trim();
+    if (query.length >= 2) {
+      return {
+        tool: 'musametrica_get_poem',
+        args: { query, category: inferPoemCategory(t) || undefined },
+      };
+    }
+  }
+
   if (isQuestion(t) && /poem|musametrica|soneto|romance|elegia/.test(t)) {
-    return { tool: 'musametrica_list_recent_poems', args: { limit: 5 } };
+    const category = inferPoemCategory(t);
+    return {
+      tool: 'musametrica_list_recent_poems',
+      args: category ? { limit: 10, category } : { limit: 5 },
+    };
+  }
+
+  if (isQuestion(t) && /aprobar|revisar|revision/.test(t)) {
+    return { tool: 'questly_list_reviews', args: {} };
+  }
+
+  if (isQuestion(t) && /recompensa|premio|puntos/.test(t)) {
+    return { tool: 'questly_list_rewards', args: {} };
+  }
+
+  if (isQuestion(t) && /historial|que (tareas )?he (hecho|completado)/.test(t)) {
+    return { tool: 'questly_list_history', args: {} };
   }
 
   if (isQuestion(t) && /questly|tarea/.test(t) && !/\bcomplet/.test(t)) {
@@ -53,18 +78,33 @@ export function inferConsult(text) {
     return { tool: 'quefalta_query_shopping_list', args: {} };
   }
 
-  const product =
-    t.match(
-      /(?:cuanta|cuanto|hay(?: de)?)\s+([a-zñ]+(?:\s+[a-zñ]+){0,2})(?:\s+en (?:la )?despensa)?$/,
-    )?.[1] || t.match(/hay ([a-zñ]+) (en (la )?despensa|en casa|en el stock)/)?.[1];
-  if (
-    product &&
-    !/^(hoy|ayer|en|la|el|un|una)$/.test(product) &&
-    /despensa|stock|hay/.test(t)
-  ) {
+  if (isQuestion(t) && /cocinar|cenar|menu|ideas para (comer|cenar|comer)/.test(t)) {
+    return { tool: 'quefalta_query_menu', args: {} };
+  }
+
+  if (isQuestion(t) && /precio|cuanto (costo|vale|sale)|a que precio/.test(t)) {
+    const producto =
+      t.match(/precio (?:de |del |de la )?(.+)/)?.[1] ||
+      t.match(/cuanto (?:costo|vale|sale)(?:n)?(?: la | el | )(.+)/)?.[1] ||
+      extractStockQueryProducts(text)[0];
+    if (producto && !/^(hoy|ayer|precio)$/.test(producto.trim())) {
+      return { tool: 'quefalta_query_price', args: { producto: producto.trim() } };
+    }
+  }
+
+  const products = extractStockQueryProducts(text).filter(
+    (p) => !/^(hoy|ayer|en|la|el|un|una)$/.test(p),
+  );
+  if (products.length && /despensa|stock|hay|queda/.test(t) && !/lista|comprar/.test(t)) {
+    if (products.length === 1) {
+      return {
+        tool: 'quefalta_query_stock',
+        args: { mode: 'especifico', producto: products[0] },
+      };
+    }
     return {
       tool: 'quefalta_query_stock',
-      args: { mode: 'especifico', producto: product.trim() },
+      args: { mode: 'especifico', items: products.map((producto) => ({ producto })) },
     };
   }
 
@@ -83,6 +123,22 @@ export function inferConsult(text) {
     )
   ) {
     return { tool: 'igym_get_nutricion_hoy', args: {} };
+  }
+
+  if (isQuestion(t) && /\b(nadado|nado|natacion|piscina)\b/.test(t)) {
+    return { tool: 'igym_list_swim', args: {} };
+  }
+
+  if (isQuestion(t) && /reto/.test(t)) {
+    return { tool: 'igym_list_challenges', args: {} };
+  }
+
+  if (isQuestion(t) && /wearable|pasos|sueno/.test(t)) {
+    return { tool: 'igym_get_wearables', args: {} };
+  }
+
+  if (isQuestion(t) && /\bpeso\b|metrica|imc/.test(t) && !/press|muerto/.test(t)) {
+    return { tool: 'igym_get_metrics', args: {} };
   }
 
   if (

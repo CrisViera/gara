@@ -1,18 +1,20 @@
 import { inferUsualIntent } from '../memory/store.js';
+import {
+  domainFlags,
+  extractBoughtProducts,
+  extractPantryAddProducts,
+  extractShoppingProducts,
+  foldText,
+  isPureDomain,
+  parseEmotionsFromText,
+} from './phrases.js';
+import { extractTaskQueries } from '../adapters/questlyTasks.js';
+import { inferDistanceSport, inferSwimStyle, parseMeters } from '../adapters/igymCardio.js';
 
 /**
  * Acciones frecuentes que no necesitan pasar por el LLM.
+ * Solo si el mensaje es de UN dominio: no se comen un pedido mixto.
  */
-
-function fold(text) {
-  return String(text || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[¿?¡!.,;:]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
 
 function isQuestion(t) {
   return (
@@ -29,9 +31,9 @@ function isOpenCue(t) {
 }
 
 export function inferOpenTarget(text) {
-  const t = fold(text);
-  if (/emocion|mindra|bienestar|crisis|regulacion/.test(t)) {
-    const screen = /crisis|regulacion/.test(t) ? 'crisis' : 'emotions';
+  const t = foldText(text);
+  if (/emocion|mindra|bienestar|crisis|regulacion|notas/.test(t)) {
+    const screen = /crisis|regulacion/.test(t) ? 'crisis' : /notas/.test(t) ? 'notes' : 'emotions';
     return { app: 'mindra', screen };
   }
   if (/quefalta|despensa|compra/.test(t)) {
@@ -54,17 +56,9 @@ export function inferOpenTarget(text) {
   return null;
 }
 
-function splitProducts(raw) {
-  return String(raw || '')
-    .replace(/\by\b/g, ',')
-    .split(/[,;]/)
-    .map((p) => p.replace(/^(el|la|los|las|un|una|unos|unas)\s+/, '').trim())
-    .filter((p) => p && !/^(de la lista|como comprad[oa]s?)$/.test(p))
-    .slice(0, 8);
-}
-
-function inferWater(t) {
-  if (isQuestion(t)) return null;
+function inferWater(text) {
+  const t = foldText(text);
+  if (isQuestion(t) || !isPureDomain(text, 'water')) return null;
   if (!/\bagua\b/.test(t)) return null;
   if (!/(apunta|anota|bebe|bebi|bebido|vaso|botella|ml|litro)|^agua$/.test(t)) {
     return null;
@@ -78,40 +72,110 @@ function inferWater(t) {
   return { tool: 'igym_register_water', args: { ml } };
 }
 
-function inferBought(t) {
-  if (isQuestion(t)) return null;
-  const m =
-    t.match(/he comprado (.+)/) ||
-    t.match(/marca(?:r)? (.+) (?:como )?comprad/) ||
-    t.match(/quita(?:r)? (.+) de la lista/) ||
-    t.match(/saca(?:r)? (.+) de la lista/);
-  if (!m) return null;
-  const products = splitProducts(m[1]);
-  if (!products.length) return null;
+function inferCreatine(text) {
+  const t = foldText(text);
+  if (isQuestion(t) || !isPureDomain(text, 'creatine')) return null;
+  let gramos = 5;
+  const named = t.match(/(\d+(?:[.,]\d+)?)\s*g/);
+  if (named) gramos = Math.min(20, Math.max(0.5, Number(named[1].replace(',', '.'))));
+  return { tool: 'igym_register_creatine', args: { gramos } };
+}
+
+function inferFinishWorkout(text) {
+  if (isQuestion(foldText(text)) || !isPureDomain(text, 'workoutEnd')) return null;
+  return { tool: 'igym_finish_workout', args: {} };
+}
+
+function inferSwim(text) {
+  if (isQuestion(foldText(text)) || !isPureDomain(text, 'swim')) return null;
   return {
-    tool: 'quefalta_remove_from_list',
-    args: { items: products.map((producto) => ({ producto })) },
+    tool: 'igym_register_swim',
+    args: { distancia_m: parseMeters(text, 1000), estilo: inferSwimStyle(text) },
   };
 }
 
-function inferEmotion(t, raw) {
+function inferDistance(text) {
+  if (isQuestion(foldText(text)) || !isPureDomain(text, 'distance')) return null;
+  const deporte = inferDistanceSport(text) || 'running';
+  return {
+    tool: 'igym_register_distance',
+    args: { deporte, distancia_m: parseMeters(text, 5000) },
+  };
+}
+
+function inferMetrics(text) {
+  const t = foldText(text);
+  if (isQuestion(t) || !isPureDomain(text, 'metrics')) return null;
+  const peso = t.match(/(\d+(?:[.,]\d+)?)\s*kg/) || t.match(/peso\s+(\d+(?:[.,]\d+)?)/);
+  if (!peso) return null;
+  return {
+    tool: 'igym_register_metrics',
+    args: { peso: Number(peso[1].replace(',', '.')) },
+  };
+}
+
+function inferBought(text) {
+  const t = foldText(text);
+  if (isQuestion(t) || !isPureDomain(text, 'bought')) return null;
+  const products = extractBoughtProducts(text);
+  if (!products.length) return null;
+  return {
+    tool: 'quefalta_register_purchase',
+    args: { items: products.map((producto) => ({ producto, cantidad: 1 })) },
+  };
+}
+
+function inferPantryAdd(text) {
+  const t = foldText(text);
   if (isQuestion(t) || isOpenCue(t)) return null;
-  if (!/triste|ansios|estres|feliz|enojad|enfad|animo|agotad|cansad/.test(t)) return null;
+  const flags = domainFlags(text);
+  if (flags.food || flags.shopping || flags.bought) return null;
+  const products = extractPantryAddProducts(text);
+  if (!products.length) return null;
+  return {
+    tool: 'quefalta_add_to_pantry',
+    args: { items: products.map((producto) => ({ producto, cantidad: 1 })) },
+  };
+}
+
+function inferShoppingAdd(text) {
+  const t = foldText(text);
+  if (isQuestion(t) || isOpenCue(t) || !isPureDomain(text, 'shopping')) return null;
+  if (/he comprado|como comprad/.test(t)) return null;
+  const products = extractShoppingProducts(text);
+  if (!products.length) return null;
+  return {
+    tool: 'quefalta_add_to_list',
+    args: { items: products.map((producto) => ({ producto, cantidad: 1 })) },
+  };
+}
+
+function inferQuestlyComplete(text) {
+  const t = foldText(text);
+  if (isQuestion(t) || isOpenCue(t) || !isPureDomain(text, 'tasks')) return null;
+  const queries = extractTaskQueries(text);
+  if (!queries.length && !/todas las tareas|completa(?:r)? todo/.test(t)) return null;
+  return {
+    tool: 'questly_complete_task',
+    args: queries.length ? { queries } : { queries: ['todas'] },
+  };
+}
+
+function inferEmotion(text) {
+  const t = foldText(text);
+  if (isQuestion(t) || isOpenCue(t) || !isPureDomain(text, 'emotion')) return null;
   if (/\b(que|como|cuant)\b/.test(t)) return null;
-  const emotion = t.includes('triste')
-    ? 'tristeza'
-    : t.includes('ansios')
-      ? 'ansiedad'
-      : t.includes('feliz')
-        ? 'alegría'
-        : t.includes('enojad') || t.includes('enfad')
-          ? 'enfado'
-          : t.includes('agotad') || t.includes('cansad')
-            ? 'cansancio'
-            : 'emoción';
+  const emotions = parseEmotionsFromText(text);
+  if (!emotions.length) return null;
+  if (emotions.length === 1) {
+    return {
+      tool: 'mindra_create_emotion',
+      args: { ...emotions[0], notes: text },
+    };
+  }
   return {
     tool: 'mindra_create_emotion',
-    args: { emotion, intensity: 5, notes: raw },
+    args: { emotions: emotions.map((e) => ({ ...e, notes: text })) },
   };
 }
 
@@ -121,22 +185,46 @@ function inferEmotion(t, raw) {
  * @returns {{ tool: string, args: object } | null}
  */
 export function inferQuickAction(text, mem) {
-  const t = fold(text);
+  const t = foldText(text);
   if (!t) return null;
 
-  if (isOpenCue(t)) {
+  if (isOpenCue(t) && isPureDomain(text, 'open')) {
     const launch = inferOpenTarget(t);
     if (launch) return { tool: 'open_app', args: launch };
   }
 
-  const water = inferWater(t);
+  const water = inferWater(text);
   if (water) return water;
 
-  const bought = inferBought(t);
+  const creatine = inferCreatine(text);
+  if (creatine) return creatine;
+
+  const finish = inferFinishWorkout(text);
+  if (finish) return finish;
+
+  const swim = inferSwim(text);
+  if (swim) return swim;
+
+  const distance = inferDistance(text);
+  if (distance) return distance;
+
+  const metrics = inferMetrics(text);
+  if (metrics) return metrics;
+
+  const bought = inferBought(text);
   if (bought) return bought;
 
-  const emotion = inferEmotion(t, text);
+  const pantry = inferPantryAdd(text);
+  if (pantry) return pantry;
+
+  const shopping = inferShoppingAdd(text);
+  if (shopping) return shopping;
+
+  const emotion = inferEmotion(text);
   if (emotion) return emotion;
+
+  const tasks = inferQuestlyComplete(text);
+  if (tasks) return tasks;
 
   return inferUsualIntent(text, mem);
 }

@@ -66,7 +66,7 @@ export const TOOLS = [
     app: 'mindra',
     autonomy: 'auto',
     description:
-      'Registra una emoción SOLO cuando el usuario AFIRMA cómo se siente ahora («estoy triste», «me siento ansioso»). NUNCA si PREGUNTA cómo se ha sentido, qué emociones tuvo hoy o pide un resumen: eso es mindra_list_emotions.',
+      'Registra una o varias emociones SOLO cuando el usuario AFIRMA cómo se siente ahora («estoy triste», «triste y ansioso»). Si hay varias, usa emotions. NUNCA si PREGUNTA cómo se ha sentido: eso es mindra_list_emotions. No sustituyas la emoción por otra más concreta.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -86,8 +86,25 @@ export const TOOLS = [
           type: ['string', 'null'],
           description: 'Nota libre; puede incluir el mensaje original',
         },
+        emotions: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 6,
+          description: 'Varias emociones a la vez («triste y ansioso»)',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              emotion: { type: 'string' },
+              intensity: { type: 'integer', minimum: 1, maximum: 10 },
+              trigger: { type: ['string', 'null'] },
+              notes: { type: ['string', 'null'] },
+            },
+            required: ['emotion', 'intensity'],
+          },
+        },
       },
-      required: ['emotion', 'intensity'],
+      required: [],
     },
   },
   {
@@ -119,6 +136,36 @@ export const TOOLS = [
       additionalProperties: false,
       properties: {},
       required: [],
+    },
+  },
+  {
+    name: 'mindra_list_notes',
+    app: 'mindra',
+    autonomy: 'auto',
+    description:
+      'Lista notas de Mindra (solo lectura). «qué notas tengo», «mis notas de Mindra». No crea notas ni registra emociones.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'mindra_create_note',
+    app: 'mindra',
+    autonomy: 'auto',
+    description:
+      'Crea una nota en Mindra. «apunta en notas que…», «nota de Mindra: …». No es una emoción: si dice cómo se siente, usa mindra_create_emotion.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        title: { type: 'string', description: 'Título breve' },
+        content: { type: 'string', description: 'Texto de la nota' },
+        tag: { type: ['string', 'null'] },
+      },
+      required: ['title', 'content'],
     },
   },
   {
@@ -172,16 +219,58 @@ export const TOOLS = [
     },
   },
   {
-    name: 'igym_register_consumo',
+    name: 'igym_register_creatine',
     app: 'igym',
     autonomy: 'auto',
     description:
-      'Registra un alimento consumido. «he comido pollo». Si PREGUNTA qué ha comido hoy, usa igym_get_nutricion_hoy. Si llega de una foto, el sistema ya habrá pedido confirmación.',
+      'Registra creatina en iGym. «he tomado creatina». Si no dice gramos, usa 5. No lo uses para comida ni agua.',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        alimento: { type: 'string', description: 'Nombre del alimento' },
+        gramos: {
+          type: 'number',
+          minimum: 0.5,
+          maximum: 20,
+          description: 'Gramos. Por defecto 5.',
+        },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'igym_register_consumo',
+    app: 'igym',
+    autonomy: 'auto',
+    description:
+      'Registra comida en iGym. Si hay VARIOS alimentos o una bebida, usa items (todos). Un bocadillo/sándwich se descompone: pan + cada ingrediente + bebida. No sustituyas el alimento por una variedad o marca no dicha (queso tierno ≠ queso majorero). Si PREGUNTA qué ha comido hoy, usa igym_get_nutricion_hoy.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        items: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 12,
+          description: 'Todos los alimentos y bebidas a registrar',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              alimento: {
+                type: 'string',
+                description: 'Nombre tal como lo dijo el usuario, sin cambiar la variedad',
+              },
+              cantidad: { type: 'number', exclusiveMinimum: 0 },
+              unidad: { type: 'string', enum: ['g', 'ml', 'ud', 'porcion'] },
+            },
+            required: ['alimento', 'cantidad', 'unidad'],
+          },
+        },
+        alimento: {
+          type: 'string',
+          description: 'Un solo alimento (mejor usa items si hay más de uno)',
+        },
         cantidad: { type: 'number', exclusiveMinimum: 0 },
         unidad: {
           type: 'string',
@@ -194,7 +283,7 @@ export const TOOLS = [
           description: 'Momento del día; por defecto snack',
         },
       },
-      required: ['alimento', 'cantidad', 'unidad'],
+      required: [],
     },
   },
   {
@@ -221,7 +310,7 @@ export const TOOLS = [
     app: 'igym',
     autonomy: 'auto',
     description:
-      'Registra una serie de entrenamiento en iGym (ejercicio + repeticiones + peso). El usuario está entrenando aunque no lo diga. Si PREGUNTA qué entrenó o qué series hizo, usa igym_list_workout. Si no hay sesión en curso, el sistema preguntará antes de abrir una.',
+      'Registra una o varias series en iGym (ejercicio + repeticiones + peso). Si hay varios ejercicios o «3 series», usa series. El nombre del ejercicio tal como lo dijo (press inclinado ≠ press banca). Si PREGUNTA qué entrenó, usa igym_list_workout.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -254,8 +343,25 @@ export const TOOLS = [
           description:
             'true solo si el usuario ya aceptó abrir un entrenamiento porque no había ninguno en curso',
         },
+        series: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 8,
+          description: 'Varias series o repeticiones del mismo ejercicio',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              ejercicio: { type: 'string' },
+              repeticiones: { type: 'integer', minimum: 1, maximum: 100 },
+              peso_kg: { type: ['number', 'null'] },
+              numero_serie: { type: ['integer', 'null'] },
+            },
+            required: ['ejercicio', 'repeticiones'],
+          },
+        },
       },
-      required: ['ejercicio', 'repeticiones'],
+      required: [],
     },
   },
   {
@@ -278,11 +384,195 @@ export const TOOLS = [
     },
   },
   {
+    name: 'igym_register_swim',
+    app: 'igym',
+    autonomy: 'auto',
+    description:
+      'Registra una sesión de natación YA hecha. «he nadado 1000 m de crol». Distancia en metros. No es comida ni series de gym.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        distancia_m: { type: 'integer', minimum: 25, maximum: 20000 },
+        estilo: {
+          type: 'string',
+          enum: ['crol', 'espalda', 'braza', 'mariposa', 'combinado', 'libre'],
+        },
+        notas: { type: ['string', 'null'] },
+      },
+      required: ['distancia_m'],
+    },
+  },
+  {
+    name: 'igym_list_swim',
+    app: 'igym',
+    autonomy: 'auto',
+    description: 'Lista sesiones de natación (solo lectura). «qué he nadado».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'igym_register_distance',
+    app: 'igym',
+    autonomy: 'auto',
+    description:
+      'Registra running, bici, caminata o remo ya hecho. «he corrido 5 km», «he hecho 20 km en bici».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        deporte: { type: 'string', enum: ['running', 'ciclismo', 'caminata', 'remo'] },
+        distancia_m: { type: 'integer', minimum: 100, maximum: 200000 },
+        notas: { type: ['string', 'null'] },
+      },
+      required: ['deporte', 'distancia_m'],
+    },
+  },
+  {
+    name: 'igym_register_metrics',
+    app: 'igym',
+    autonomy: 'auto',
+    description: 'Apunta peso u otras medidas corporales. «peso 74 kg». Si PREGUNTA el peso, usa igym_get_metrics.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        peso: { type: ['number', 'null'] },
+        altura: { type: ['number', 'null'] },
+        grasa_corporal: { type: ['number', 'null'] },
+        musculo: { type: ['number', 'null'] },
+        cintura_cm: { type: ['number', 'null'] },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'igym_get_metrics',
+    app: 'igym',
+    autonomy: 'auto',
+    description: 'Última métrica corporal (solo lectura). «cuánto peso», «mi última talla».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'igym_list_challenges',
+    app: 'igym',
+    autonomy: 'auto',
+    description: 'Lista retos de iGym (solo lectura). «qué retos tengo».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'igym_accept_challenge',
+    app: 'igym',
+    autonomy: 'auto',
+    description: 'Acepta un reto por título. «acepto el reto de press».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        query: { type: 'string' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'igym_get_wearables',
+    app: 'igym',
+    autonomy: 'auto',
+    description: 'Resumen de wearables (pasos, sueño). Solo lectura. No conecta dispositivos.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'igym_finish_workout',
+    app: 'igym',
+    autonomy: 'auto',
+    description:
+      'Cierra el entrenamiento en curso en iGym. «he terminado de entrenar», «cierra el entrenamiento». No lo uses para consultar series (igym_list_workout).',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+      required: [],
+    },
+  },
+  {
     name: 'quefalta_add_to_list',
     app: 'quefalta',
     autonomy: 'auto',
     description:
-      'Añade producto(s) a la lista de la compra. «falta leche». Si PREGUNTA qué hay en la lista o qué tiene que comprar, usa quefalta_query_shopping_list.',
+      'Añade TODOS los productos nombrados a la lista. «falta leche y pan». No sustituyas por una marca (leche ≠ leche de almendras). Si PREGUNTA qué hay en la lista, usa quefalta_query_shopping_list.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        items: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              producto: { type: 'string' },
+              cantidad: { type: 'number', exclusiveMinimum: 0, default: 1 },
+            },
+            required: ['producto'],
+          },
+        },
+      },
+      required: ['items'],
+    },
+  },
+  {
+    name: 'quefalta_add_to_pantry',
+    app: 'quefalta',
+    autonomy: 'auto',
+    description:
+      'Mete productos en la DESPENSA (inventario), no en la lista. «añade leche a la despensa», «mete pan en la nevera». «añade X» sin decir lista → despensa. Si es para comprar, usa quefalta_add_to_list.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        items: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              producto: { type: 'string' },
+              cantidad: { type: 'number', exclusiveMinimum: 0, default: 1 },
+            },
+            required: ['producto'],
+          },
+        },
+      },
+      required: ['items'],
+    },
+  },
+  {
+    name: 'quefalta_register_purchase',
+    app: 'quefalta',
+    autonomy: 'auto',
+    description:
+      'El usuario YA compró productos: súmalos a la despensa Y quítalos de la lista. «he comprado leche y pan». No es un gasto (eso es quefalta_register_consumption).',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -309,7 +599,7 @@ export const TOOLS = [
     app: 'quefalta',
     autonomy: 'auto',
     description:
-      'Consulta stock: total, bajo, o de un producto. «qué hay en la despensa», «hay leche». No añade nada a la lista.',
+      'Consulta stock: total, bajo, o de producto(s). «qué hay en la despensa», «hay leche y pan». Si nombra varios, consúltalos todos.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -317,7 +607,16 @@ export const TOOLS = [
         mode: { type: 'string', enum: ['total', 'bajo', 'especifico'] },
         producto: {
           type: ['string', 'null'],
-          description: 'Obligatorio si mode=especifico',
+          description: 'Obligatorio si mode=especifico y no hay items',
+        },
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: { producto: { type: 'string' } },
+            required: ['producto'],
+          },
         },
       },
       required: ['mode'],
@@ -341,7 +640,7 @@ export const TOOLS = [
     app: 'quefalta',
     autonomy: 'auto',
     description:
-      'Quita producto(s) de la lista de la compra porque ya los compró. «he comprado leche», «márcalo comprado». NO gasta stock de la despensa: eso es quefalta_register_consumption.',
+      'Quita TODOS los productos nombrados de la lista porque ya los compró. «he comprado leche y pan». NO gasta stock: eso es quefalta_register_consumption.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -367,11 +666,23 @@ export const TOOLS = [
     name: 'quefalta_register_consumption',
     app: 'quefalta',
     autonomy: 'auto',
-    description: 'Registra gasto/consumo de despensa (GASTO_DIRECTO). Ej: «me tomé una leche». No lo uses si ha COMPRADO un producto de la lista: usa quefalta_remove_from_list.',
+    description:       'Registra gasto de despensa. Si nombra varios, usa items. «me tomé la leche y los huevos». No lo uses si ha COMPRADO algo de la lista: usa quefalta_remove_from_list.',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
+        items: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              producto: { type: 'string' },
+            },
+            required: ['producto'],
+          },
+        },
         producto: { type: 'string' },
         cantidad: { type: 'number', exclusiveMinimum: 0, default: 1 },
         motivo: {
@@ -380,7 +691,7 @@ export const TOOLS = [
           default: 'consumido',
         },
       },
-      required: ['producto'],
+      required: [],
     },
   },
   {
@@ -414,6 +725,34 @@ export const TOOLS = [
       required: ['confirmed'],
     },
   },
+  {
+    name: 'quefalta_query_menu',
+    app: 'quefalta',
+    autonomy: 'auto',
+    description:
+      'Sugiere qué cocinar con lo que hay en la despensa. «qué puedo cocinar», «ideas para cenar». Solo lectura.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'quefalta_query_price',
+    app: 'quefalta',
+    autonomy: 'auto',
+    description:
+      'Consulta el último precio de UN producto. «cuánto costó la leche». No registra compras.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        producto: { type: 'string' },
+      },
+      required: ['producto'],
+    },
+  },
 
   // --- MusaMetrica ---
   {
@@ -421,14 +760,37 @@ export const TOOLS = [
     app: 'musametrica',
     autonomy: 'auto',
     description:
-      'Lista poemas recientes (solo lectura). «qué poemas tengo». No crea poemas.',
+      'Lista poemas (solo lectura). «qué poemas tengo», «qué sonetos tengo». Si nombra categoría (soneto, romance, oda, elegia, libre), filtra. No crea poemas.',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
         limit: { type: 'integer', minimum: 1, maximum: 10, default: 5 },
+        category: {
+          type: ['string', 'null'],
+          enum: ['romance', 'soneto', 'oda', 'elegia', 'libre'],
+        },
       },
       required: [],
+    },
+  },
+  {
+    name: 'musametrica_get_poem',
+    app: 'musametrica',
+    autonomy: 'auto',
+    description:
+      'Lee el contenido de un poema por título. «lee el soneto de primavera», «enséñame el poema X». No crea ni reescribe.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        query: { type: 'string', description: 'Título o fragmento' },
+        category: {
+          type: ['string', 'null'],
+          enum: ['romance', 'soneto', 'oda', 'elegia', 'libre'],
+        },
+      },
+      required: ['query'],
     },
   },
   {
@@ -436,7 +798,7 @@ export const TOOLS = [
     app: 'musametrica',
     autonomy: 'confirm',
     description:
-      'Crea un poema vacío. «escribe un soneto». Si PREGUNTA qué poemas hay, usa musametrica_list_recent_poems.',
+      'Crea un poema en MusaMetrica y ESCRIBE el texto (no lo dejes vacío). «escribe un soneto sobre el mar». Si el usuario dicta versos, úsalos en content. Si PREGUNTA qué poemas hay, lista; si pide leer uno, musametrica_get_poem.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -446,6 +808,8 @@ export const TOOLS = [
           enum: ['romance', 'soneto', 'oda', 'elegia', 'libre'],
         },
         title: { type: 'string' },
+        topic: { type: 'string', description: 'Tema si no dicta el poema' },
+        content: { type: 'string', description: 'Versos si el usuario los dicta' },
         confirmed: { type: 'boolean' },
       },
       required: ['category', 'title', 'confirmed'],
@@ -469,17 +833,129 @@ export const TOOLS = [
   {
     name: 'questly_complete_task',
     app: 'questly',
-    autonomy: 'confirm',
+    autonomy: 'auto',
     description:
-      'Marca una tarea como completada. Si PREGUNTA qué tareas hay, usa questly_list_pending_tasks.',
+      'Marca como hechas las tareas de Questly que el usuario AFIRMA haber hecho. Empareja por título («la del cole», «deberes»). Si nombra varias, márcatelas todas. No inventes un id. Si PREGUNTA qué hay, usa questly_list_pending_tasks.',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        task_id: { type: 'integer', exclusiveMinimum: 0 },
+        queries: {
+          type: 'array',
+          minItems: 1,
+          items: { type: 'string' },
+          description: 'Textos con los que buscar el título (cole, compra, deberes, todas)',
+        },
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              query: { type: 'string' },
+              title: { type: 'string' },
+              task_id: { type: ['integer', 'null'] },
+            },
+            required: [],
+          },
+        },
+        query: { type: 'string', description: 'Un solo título o fragmento' },
+        title: { type: 'string' },
+        task_id: { type: ['integer', 'null'] },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'questly_list_rewards',
+    app: 'questly',
+    autonomy: 'auto',
+    description:
+      'Lista recompensas y puntos del hijo (solo lectura). «qué premios hay», «cuántos puntos tengo». No canjea.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'questly_redeem_reward',
+    app: 'questly',
+    autonomy: 'confirm',
+    description:
+      'Canjea una recompensa de Questly por nombre. «quiero canjear el rato de tablet». Requiere confirmación. Si PREGUNTA qué premios hay, usa questly_list_rewards.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        query: { type: 'string', description: 'Nombre o fragmento del premio' },
         confirmed: { type: 'boolean' },
       },
-      required: ['task_id', 'confirmed'],
+      required: ['query', 'confirmed'],
+    },
+  },
+  {
+    name: 'questly_list_history',
+    app: 'questly',
+    autonomy: 'auto',
+    description:
+      'Historial de tareas hechas en Questly (solo lectura). «qué tareas he hecho», «historial de Questly».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'questly_create_task',
+    app: 'questly',
+    autonomy: 'confirm',
+    description:
+      'Crea una tarea (cuenta PADRE). «ponle a Lucas recoger la habitación». Si hay varios hijos y no nombra a quién, pregunta. Cuenta hijo: no uses esta tool.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        title: { type: 'string' },
+        child: { type: 'string', description: 'Nombre del hijo' },
+        points: { type: 'integer', minimum: 1, maximum: 1000 },
+        due_date: { type: 'string', description: 'YYYY-MM-DD; hoy si no se dice' },
+        description: { type: ['string', 'null'] },
+        confirmed: { type: 'boolean' },
+      },
+      required: ['title', 'confirmed'],
+    },
+  },
+  {
+    name: 'questly_list_reviews',
+    app: 'questly',
+    autonomy: 'auto',
+    description:
+      'Lista revisiones pendientes del padre: tareas hechas y canjes. «qué hay que aprobar». Cuenta hijo: no aplica.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'questly_review_item',
+    app: 'questly',
+    autonomy: 'confirm',
+    description:
+      'Aprueba o rechaza una revisión por nombre. «aprueba los deberes», «rechaza el canje de tablet».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        query: { type: 'string' },
+        decision: { type: 'string', enum: ['approved', 'rejected'] },
+        confirmed: { type: 'boolean' },
+      },
+      required: ['query', 'decision', 'confirmed'],
     },
   },
 ];

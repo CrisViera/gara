@@ -136,5 +136,6 @@ export async function linkAppAccount(appKey, credentials) {
     remoteEmail,
     remoteLabel,
     familiaId,
+    role: remote?.role || data?.user?.role || data?.role || null,
   };
 }

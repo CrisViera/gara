@@ -1,0 +1,198 @@
+/**
+ * Fidelidad al mensaje: no dejar ítems fuera ni sustituir lo que el usuario dijo.
+ */
+
+export function foldText(text) {
+  return String(text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[¿?¡!]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const STOP_TAILS = /^(de la lista|como comprad[oa]s?|de la despensa|a la despensa|en la despensa|al desayuno|a la cena|al almuerzo|por favor)$/;
+
+export function splitNamedList(raw) {
+  return String(raw || '')
+    .replace(/\s+y\s+/gi, ', ')
+    .split(/[,;]/)
+    .map((p) =>
+      p
+        .replace(/^(el|la|los|las|un|una|unos|unas|me|te)\s+/i, '')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+    .filter((p) => p && p.length >= 2 && !STOP_TAILS.test(p))
+    .slice(0, 12);
+}
+
+export function domainFlags(text) {
+  const t = foldText(text);
+  const workoutEnd =
+    /cierra(?:me)? el entrenamiento|he terminado de entrenar|termin[eé] el entrenamiento|fin del entrenamiento/.test(
+      t,
+    );
+  return {
+    food:
+      /he comido|desayun|almorz|cen[eé]|bocadillo|sandwich|tostada|\bal desayuno\b|\ba la cena\b|\bal almuerzo\b/.test(
+        t,
+      ) ||
+      (/anota|anade|apunta|registra/.test(t) &&
+        /queso|yogur|avena|huevo|fruta|cafe\b|miel|pollo|arroz|pasta|ensalada/.test(t)),
+    water: /\bagua\b/.test(t) && /(vaso|botella|ml|litro|bebe|bebi|apunta|anota|^agua$)/.test(t),
+    creatine: /\bcreatina\b/.test(t),
+    workoutEnd,
+    swim: /\b(nadado|nadar|nado|natacion|piscina)\b/.test(t),
+    distance:
+      /he corrido|he pedaleado|en bici|ciclismo|caminata|he caminado/.test(t) &&
+      /(\d+\s*(km|m\b)|kilometros)/.test(t),
+    metrics: /\bpeso\b/.test(t) && /\d+/.test(t) && !/press|muerto/.test(t),
+    shopping:
+      /(?:me )?faltan?\b|a la lista|en la lista|hay que comprar|compra(?:r)? /.test(t) &&
+      !/he comprado/.test(t),
+    bought: /he comprado|marca(?:r)? .+ comprad/.test(t),
+    pantry:
+      /(?:despensa|nevera|inventario)/.test(t) && /(?:anade|mete|pon|guarda)/.test(t),
+    pantrySpend: /me tome|de la despensa|gasta(r)? despensa/.test(t),
+    emotion: /triste|ansios|estres|feliz|enojad|enfad|agotad|cansad|me siento|estoy (mal|bien|fatal)/.test(t),
+    workout:
+      /\d+\s*(reps?|repeticiones)|\d+\s*[x×]\s*\d+|press|sentadilla|peso muerto|dominadas?|curl\b/.test(
+        t,
+      ) ||
+      (/\d+\s*kg/.test(t) && /reps?|serie|press|sentadilla|curl|muerto|dominad/.test(t)),
+    tasks:
+      (!workoutEnd &&
+        (/\b(tarea|tareas|questly|deberes)\b/.test(t) ||
+          /(?:ya )?(?:he|hemos) (?:hecho|terminado|completado|acabado)\b/.test(t) ||
+          /completa(?:r)? (la |las |el |los |todas)/.test(t) ||
+          /marca(?:r)? (?:como )?hecha/.test(t))),
+    open: /\b(abre|abrir|abreme|ll[eé]vame|llevame|quiero ver)\b/.test(t),
+  };
+}
+
+export function isPureDomain(text, key) {
+  const flags = domainFlags(text);
+  if (!flags[key]) return false;
+  return Object.entries(flags).every(([k, on]) => k === key || !on);
+}
+
+export function extractAfterCue(text, cue) {
+  const t = foldText(text);
+  const m = t.match(cue);
+  return m?.[1] ? splitNamedList(m[1]) : [];
+}
+
+function firstNonEmpty(...lists) {
+  return lists.find((list) => list.length) || [];
+}
+
+export function extractShoppingProducts(text) {
+  return firstNonEmpty(
+    extractAfterCue(text, /(?:me )?faltan?\s+(.+)/),
+    extractAfterCue(text, /(?:anade|pon|apunta|mete)(?:r)?\s+(.+?)\s+(?:a(?:l)?(?: la)? lista|en la lista)/),
+    extractAfterCue(text, /(?:hay que |acu[eé]rdate de )?compra(?:r)?\s+(.+)/),
+  ).filter((p) => !/^(lo de siempre|eso|esto)$/.test(p));
+}
+
+export function extractBoughtProducts(text) {
+  return firstNonEmpty(
+    extractAfterCue(text, /he comprado\s+(.+)/),
+    extractAfterCue(text, /marca(?:r)?\s+(.+)\s+(?:como )?comprad/),
+    extractAfterCue(text, /quita(?:r)?\s+(.+)\s+de la lista/),
+    extractAfterCue(text, /saca(?:r)?\s+(.+)\s+de la lista/),
+  );
+}
+
+export function extractPantryAddProducts(text) {
+  const t = foldText(text);
+  const explicit = firstNonEmpty(
+    extractAfterCue(
+      text,
+      /(?:anade|mete|pon|guarda)(?:r)?\s+(.+?)\s+(?:en|a) (?:la )?(?:despensa|nevera|inventario|stock)/,
+    ),
+    extractAfterCue(text, /(?:he llegado con|traigo|hemos comprado y guardo)\s+(.+)/),
+  );
+  if (explicit.length) return explicit;
+  if (/lista|comprar|falta|desayuno|almuerzo|cena/.test(t)) return [];
+  if (!/(?:anade|mete|pon)(?:r)?\s+/.test(t)) return [];
+  return extractAfterCue(text, /(?:anade|mete|pon)(?:r)?\s+(.+)/);
+}
+
+export function extractStockQueryProducts(text) {
+  const t = foldText(text);
+  if (/^(que |cuanto |cuanta )?hay( de)?( en (la )?(despensa|casa|nevera|stock))?$/.test(t)) {
+    return [];
+  }
+  return firstNonEmpty(
+    extractAfterCue(
+      text,
+      /(?:hay|queda(?:n)?|tengo|tenemos)(?: de)?\s+(.+?)(?:\s+en (?:la )?(?:despensa|casa|nevera|stock)|$)/,
+    ),
+  ).filter((p) => !/\b(despensa|nevera|inventario|stock|casa)\b/.test(p));
+}
+
+export function extractPantryProducts(text) {
+  return extractAfterCue(
+    text,
+    /(?:me tome|me he tomado|gasta(?:mos)?|use|he usado)\s+(.+?)(?:\s+de la despensa|$)/,
+  );
+}
+
+const EMOTION_PATTERNS = [
+  [/trist/, 'tristeza'],
+  [/ansios/, 'ansiedad'],
+  [/estres/, 'estrés'],
+  [/feliz|alegre|alegria/, 'alegría'],
+  [/enojad|enfad/, 'enfado'],
+  [/agotad|cansad/, 'cansancio'],
+];
+
+export function parseEmotionsFromText(text) {
+  const t = foldText(text);
+  const found = [];
+  for (const [re, emotion] of EMOTION_PATTERNS) {
+    if (re.test(t)) found.push({ emotion, intensity: 5 });
+  }
+  return found;
+}
+
+function looksLikeConfirmation(text) {
+  const t = String(text || '').trim().toLowerCase();
+  return /^(sí|si|ok|vale|confirmo|adelante|yes)\b/.test(t) && t.length < 48;
+}
+
+/**
+ * Si el modelo deja ítems fuera, completa con los del mensaje original.
+ */
+export function preferRicherList(fromArgs, fromText) {
+  const args = (fromArgs || []).map((x) => String(x || '').trim()).filter(Boolean);
+  const text = (fromText || []).map((x) => String(x || '').trim()).filter(Boolean);
+  if (text.length > args.length) return text;
+  return args.length ? args : text;
+}
+
+export function enrichNamedItems(args = {}, userText, extractFn, key = 'producto') {
+  if (looksLikeConfirmation(userText)) {
+    const existing = Array.isArray(args.items)
+      ? args.items
+      : args[key]
+        ? [{ [key]: args[key] }]
+        : [];
+    return { ...args, items: existing };
+  }
+  const fromArgs = [
+    ...(Array.isArray(args.items) ? args.items.map((i) => i?.[key] || i?.alimento || i?.emotion) : []),
+    args[key],
+    args.producto,
+    args.alimento,
+    args.emotion,
+  ].filter(Boolean);
+  const fromText = extractFn(userText);
+  const names = preferRicherList(fromArgs, fromText);
+  return {
+    ...args,
+    items: names.map((name) => ({ [key]: name })),
+  };
+}

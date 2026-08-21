@@ -59,9 +59,11 @@ test('vínculos se guardan cifrados y se listan sin token', async () => {
     remoteUserId: 9,
     remoteEmail: 'cris@mindra.test',
     remoteLabel: 'Cris',
+    role: 'parent',
   });
   assert.equal(publicLink.remoteEmail, 'cris@mindra.test');
   assert.equal(publicLink.token, undefined);
+  assert.equal(publicLink.meta.role, 'parent');
 
   const links = listPublicLinks(user.id);
   assert.equal(links.mindra.remoteEmail, 'cris@mindra.test');

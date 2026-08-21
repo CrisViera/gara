@@ -112,6 +112,7 @@ function publicLink(link) {
     linkedAt: link.linkedAt,
     meta: {
       familiaId: link.meta?.familiaId || null,
+      role: link.meta?.role || null,
     },
   };
 }
@@ -134,6 +135,7 @@ export function getDecryptedLinks(userId) {
         familiaId: link.meta?.familiaId || '',
         remoteUserId: link.remoteUserId,
         remoteEmail: link.remoteEmail,
+        role: link.meta?.role || null,
       };
     } catch {
       out[link.app] = { token: '', familiaId: '', remoteUserId: link.remoteUserId };
@@ -154,7 +156,8 @@ export function upsertLink(userId, appKey, payload) {
     remoteLabel: payload.remoteLabel || payload.remoteEmail || null,
     tokenCipher: encryptSecret(payload.token),
     meta: {
-      familiaId: payload.familiaId ? String(payload.familiaId) : null,
+      familiaId: payload.familiaId ? String(payload.familiaId) : existing?.meta?.familiaId || null,
+      role: payload.role || existing?.meta?.role || null,
     },
     linkedAt: Date.now(),
   };

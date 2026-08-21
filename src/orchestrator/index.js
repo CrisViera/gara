@@ -2,7 +2,18 @@ import { config } from '../config.js';
 import { executeTool } from '../adapters/index.js';
 import { undoAction } from '../adapters/undo.js';
 import { refreshIdentityLinks, getIdentity } from '../identity/context.js';
-import { parseSetFromText } from '../adapters/igymSerie.js';
+import { parseSetsFromText } from '../adapters/igymSerie.js';
+import { enrichConsumoFromUserText } from '../adapters/igymConsumo.js';
+import {
+  enrichNamedItems,
+  extractBoughtProducts,
+  extractPantryAddProducts,
+  extractPantryProducts,
+  extractShoppingProducts,
+  isPureDomain,
+  parseEmotionsFromText,
+} from '../intent/phrases.js';
+import { extractTaskQueries } from '../adapters/questlyTasks.js';
 import { inferConsult } from '../intent/consult.js';
 import { inferQuickAction } from '../intent/quick.js';
 import { inferUndo } from '../intent/undo.js';
@@ -63,15 +74,21 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
   if (image) {
     onEvent?.({ type: 'phase', phase: 'Mirando la foto…' });
     const food = await describeFoodImage(image);
-    if (food?.alimento) {
+    if (food?.items?.length || food?.alimento) {
       const meal =
         food.tipo_comida === 'comida' || food.tipo_comida === 'almuerzo'
           ? 'almuerzo'
           : food.tipo_comida;
-      const args = { ...food, tipo_comida: meal };
-      const summary = `${food.alimento} (${food.cantidad} ${food.unidad}${meal ? `, ${meal}` : ''})`;
+      const items = food.items?.length
+        ? food.items
+        : [{ alimento: food.alimento, cantidad: food.cantidad, unidad: food.unidad }];
+      const args = { items, tipo_comida: meal };
+      const summary = items
+        .map((i) => `${i.alimento} (${i.cantidad} ${i.unidad})`)
+        .join(', ');
+      const mealTxt = meal ? `, ${meal}` : '';
       return {
-        reply: `Parece ${summary}. ¿Lo apunto en iGym?`,
+        reply: `Parece ${summary}${mealTxt}. ¿Lo apunto en iGym?`,
         pending: { toolName: 'igym_register_consumo', arguments: args },
         actions: [
           {
@@ -80,7 +97,7 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
             tool: 'igym_register_consumo',
             proposedArguments: args,
             result: {
-              mensaje: `He leído: ${summary}. Confirma si lo registro.`,
+              mensaje: `He leído: ${summary}${mealTxt}. Confirma si lo registro.`,
               options: ['Sí, apúntalo', 'No'],
             },
           },
@@ -156,14 +173,13 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
   }
 
   if (!pending) {
-    const parsedSet = parseSetFromText(userText);
-    if (parsedSet?.repeticiones && parsedSet.ejercicio && parsedSet.ejercicio !== 'ejercicio') {
-      const local = await handleLocalAuto('igym_register_serie', {
-        ejercicio: parsedSet.ejercicio,
-        repeticiones: parsedSet.repeticiones,
-        peso_kg: parsedSet.peso_kg,
-        numero_serie: parsedSet.numero_serie,
-      }, onEvent);
+    const parsedSets = isPureDomain(userText, 'workout') ? parseSetsFromText(userText) : [];
+    if (parsedSets.length) {
+      const local = await handleLocalAuto(
+        'igym_register_serie',
+        parsedSets.length === 1 ? parsedSets[0] : { series: parsedSets },
+        onEvent,
+      );
       return {
         ...local,
         reply: userFacingReply(local) || local.reply,
@@ -226,6 +242,25 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
   let nextPending = null;
 
   for (const call of plan.toolCalls) {
+    if (call.name === 'igym_register_consumo') {
+      call.arguments = enrichConsumoFromUserText(call.arguments, userText);
+    } else if (call.name === 'igym_register_serie') {
+      call.arguments = enrichSerieArgs(call.arguments, userText);
+    } else if (call.name === 'mindra_create_emotion') {
+      call.arguments = enrichEmotionArgs(call.arguments, userText);
+    } else if (call.name === 'quefalta_add_to_list') {
+      call.arguments = enrichNamedItems(call.arguments, userText, extractShoppingProducts);
+    } else if (call.name === 'quefalta_add_to_pantry') {
+      call.arguments = enrichNamedItems(call.arguments, userText, extractPantryAddProducts);
+    } else if (call.name === 'quefalta_register_purchase') {
+      call.arguments = enrichNamedItems(call.arguments, userText, extractBoughtProducts);
+    } else if (call.name === 'quefalta_remove_from_list') {
+      call.arguments = enrichNamedItems(call.arguments, userText, extractBoughtProducts);
+    } else if (call.name === 'quefalta_register_consumption') {
+      call.arguments = enrichNamedItems(call.arguments, userText, extractPantryProducts);
+    } else if (call.name === 'questly_complete_task') {
+      call.arguments = enrichTaskArgs(call.arguments, userText);
+    }
     const decision = evaluateToolCall(call, { userText });
 
     if (decision.status === 'blocked') {
@@ -340,8 +375,12 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
 }
 
 async function finalizeConfirmedAction(pending, userText, history) {
+  const args =
+    pending.toolName === 'igym_register_consumo'
+      ? enrichConsumoFromUserText({ ...pending.arguments, confirmed: true }, userText)
+      : { ...pending.arguments, confirmed: true };
   const decision = evaluateToolCall(
-    { name: pending.toolName, arguments: { ...pending.arguments, confirmed: true } },
+    { name: pending.toolName, arguments: args },
     { userText, confirmedTools: new Set([pending.toolName]) },
   );
 
@@ -358,10 +397,7 @@ async function finalizeConfirmedAction(pending, userText, history) {
   const actions = [];
   const facts = [];
   try {
-    const result = await runTool(pending.toolName, {
-      ...pending.arguments,
-      confirmed: true,
-    });
+    const result = await runTool(pending.toolName, args);
     actions.push({ status: 'executed', tool: pending.toolName, result });
     facts.push(factFromResult(pending.toolName, result));
   } catch (err) {
@@ -553,6 +589,48 @@ function summarizeArgs(args) {
   }
 }
 
+function enrichSerieArgs(args = {}, userText = '') {
+  const fromArgs =
+    Array.isArray(args.series) && args.series.length
+      ? args.series
+      : args.ejercicio
+        ? [args]
+        : [];
+  const fromText = parseSetsFromText(userText);
+  if (fromText.length > fromArgs.length) {
+    return { ...args, series: fromText };
+  }
+  return args;
+}
+
+function enrichTaskArgs(args = {}, userText = '') {
+  const fromText = extractTaskQueries(userText);
+  const fromArgs = [
+    ...(Array.isArray(args.queries) ? args.queries : []),
+    ...(Array.isArray(args.items) ? args.items.map((i) => i?.query || i?.title) : []),
+    args.query,
+    args.title,
+  ].filter(Boolean);
+  if (fromText.length > fromArgs.length) {
+    return { ...args, queries: fromText };
+  }
+  return args;
+}
+
+function enrichEmotionArgs(args = {}, userText = '') {
+  const fromArgs =
+    Array.isArray(args.emotions) && args.emotions.length
+      ? args.emotions
+      : args.emotion
+        ? [{ emotion: args.emotion, intensity: args.intensity ?? 5, trigger: args.trigger, notes: args.notes }]
+        : [];
+  const fromText = parseEmotionsFromText(userText);
+  if (fromText.length > fromArgs.length) {
+    return { emotions: fromText.map((e) => ({ ...e, notes: userText })) };
+  }
+  return args;
+}
+
 function stripMarkdown(text) {
   return String(text || '')
     .replace(/\*/g, '')
@@ -689,14 +767,12 @@ async function offlineHeuristic(userText) {
     };
   }
 
-  const parsedSet = parseSetFromText(userText);
-  if (parsedSet?.repeticiones) {
-    return handleLocalAuto('igym_register_serie', {
-      ejercicio: parsedSet.ejercicio,
-      repeticiones: parsedSet.repeticiones,
-      peso_kg: parsedSet.peso_kg,
-      numero_serie: parsedSet.numero_serie,
-    });
+  const parsedSets = isPureDomain(userText, 'workout') ? parseSetsFromText(userText) : [];
+  if (parsedSets.length) {
+    return handleLocalAuto(
+      'igym_register_serie',
+      parsedSets.length === 1 ? parsedSets[0] : { series: parsedSets },
+    );
   }
 
   if (/nutrici[oó]n|comido hoy|macros/.test(t)) {

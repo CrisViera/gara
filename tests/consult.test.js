@@ -19,6 +19,14 @@ test('inferConsult lee en todas las apps y no escribe', () => {
   assert.equal(inferConsult('qué falta')?.tool, 'quefalta_query_shopping_list');
   assert.equal(inferConsult('qué poemas tengo')?.tool, 'musametrica_list_recent_poems');
   assert.equal(inferConsult('qué tareas hay')?.tool, 'questly_list_pending_tasks');
+  assert.equal(inferConsult('qué puedo cocinar')?.tool, 'quefalta_query_menu');
+  assert.equal(inferConsult('cuánto costó la leche')?.tool, 'quefalta_query_price');
+  assert.equal(inferConsult('qué notas tengo')?.tool, 'mindra_list_notes');
+  assert.equal(inferConsult('qué premios hay')?.tool, 'questly_list_rewards');
+  assert.equal(inferConsult('qué sonetos tengo')?.args?.category, 'soneto');
+  assert.equal(inferConsult('qué he nadado')?.tool, 'igym_list_swim');
+  assert.equal(inferConsult('cuánto peso')?.tool, 'igym_get_metrics');
+  assert.equal(inferConsult('qué hay que aprobar')?.tool, 'questly_list_reviews');
 });
 
 test('inferConsult no intercepta registros ni abrir app', () => {

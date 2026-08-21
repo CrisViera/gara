@@ -40,29 +40,52 @@ export async function undoAction(hint) {
 
   try {
     if (tool === 'mindra_create_emotion') {
-      if (!id) return localOnly('Mindra', 'No trajo un id para borrar el registro.');
-      await tryDelete('mindra', `/emotions/${id}`);
-      return { undone: true, mensaje: 'He quitado ese registro de Mindra.' };
+      const ids = [
+        ...(Array.isArray(result._gara?.ids) ? result._gara.ids : []),
+        id,
+      ].filter((value, index, all) => value && all.indexOf(value) === index);
+      if (!ids.length) return localOnly('Mindra', 'No trajo un id para borrar el registro.');
+      for (const emotionId of ids) {
+        await tryDelete('mindra', `/emotions/${emotionId}`);
+      }
+      return { undone: true, mensaje: ids.length > 1 ? 'He quitado esos registros de Mindra.' : 'He quitado ese registro de Mindra.' };
     }
 
     if (tool === 'igym_register_serie') {
-      const entrenamientoId = result._gara?.entrenamiento_id || args.entrenamiento_id;
-      const numero = result._gara?.numero_serie || args.numero_serie;
-      if (!entrenamientoId || !numero) {
-        return localOnly('iGym', 'No tengo el id de la serie para borrarla allí.');
+      const series = Array.isArray(result._gara?.series) && result._gara.series.length
+        ? result._gara.series
+        : [
+            {
+              entrenamiento_id: result._gara?.entrenamiento_id || args.entrenamiento_id,
+              numero_serie: result._gara?.numero_serie || args.numero_serie,
+            },
+          ];
+      const valid = series.filter((s) => s?.entrenamiento_id && s?.numero_serie);
+      if (!valid.length) return localOnly('iGym', 'No tengo el id de la serie para borrarla allí.');
+      for (const s of valid) {
+        await tryDelete('igym', `/entrenamientos/${s.entrenamiento_id}/series/${s.numero_serie}`);
       }
-      await tryDelete('igym', `/entrenamientos/${entrenamientoId}/series/${numero}`);
-      return { undone: true, mensaje: 'He quitado esa serie en iGym.' };
+      return { undone: true, mensaje: valid.length > 1 ? 'He quitado esas series en iGym.' : 'He quitado esa serie en iGym.' };
     }
 
     if (tool === 'igym_register_consumo') {
-      if (!id) return localOnly('iGym', 'No tengo el id del consumo.');
-      await tryDelete('igym', `/alimentos/consumos/${id}`);
-      return { undone: true, mensaje: 'He quitado ese consumo en iGym.' };
+      const ids = [
+        ...(Array.isArray(result._gara?.ids) ? result._gara.ids : []),
+        id,
+      ].filter((value, index, all) => value && all.indexOf(value) === index);
+      if (!ids.length) return localOnly('iGym', 'No tengo el id del consumo.');
+      for (const consumoId of ids) {
+        await tryDelete('igym', `/alimentos/consumos/${consumoId}`);
+      }
+      return { undone: true, mensaje: ids.length > 1 ? 'He quitado esos consumos en iGym.' : 'He quitado ese consumo en iGym.' };
     }
 
-    if (tool === 'igym_register_water') {
-      return localOnly('iGym', 'El agua no se puede restar a distancia; revísalo en iGym si hace falta.');
+    if (tool === 'igym_register_water' || tool === 'igym_register_creatine') {
+      return localOnly('iGym', 'Eso no se puede restar a distancia; revísalo en iGym si hace falta.');
+    }
+
+    if (tool === 'igym_finish_workout') {
+      return localOnly('iGym', 'El entrenamiento ya está cerrado; ábrelo de nuevo en iGym si hace falta.');
     }
 
     if (tool === 'igym_start_workout') {
@@ -82,6 +105,28 @@ export async function undoAction(hint) {
       return { undone: true, mensaje: 'He quitado eso de la lista de QueFalta.' };
     }
 
+    if (tool === 'quefalta_add_to_pantry' || tool === 'quefalta_register_purchase') {
+      const items = result.items || args.items || result._gara?.items || [];
+      if (!items.length) return localOnly('QueFalta');
+      await apiFetch('quefalta', '/gara/proxy', {
+        method: 'POST',
+        body: { intencion: 'GASTO_DIRECTO', items, motivo: 'consumido' },
+      });
+      if (tool === 'quefalta_register_purchase') {
+        await apiFetch('quefalta', '/gara/proxy', {
+          method: 'POST',
+          body: { intencion: 'DESEO_COMPRA', items },
+        });
+      }
+      return { undone: true, mensaje: 'He deshecho esa compra en QueFalta.' };
+    }
+
+    if (tool === 'mindra_create_note') {
+      if (!id) return localOnly('Mindra');
+      await tryDelete('mindra', `/notes/${id}`);
+      return { undone: true, mensaje: 'He quitado esa nota de Mindra.' };
+    }
+
     if (tool === 'musametrica_create_poem') {
       if (!id) return localOnly('MusaMetrica');
       await tryDelete('musametrica', `/poems/${id}`);
@@ -89,13 +134,22 @@ export async function undoAction(hint) {
     }
 
     if (tool === 'questly_complete_task') {
-      const taskId = args.task_id || result._gara?.task_id || id;
-      if (!taskId) return localOnly('Questly');
-      await apiFetch('questly', `/child/tasks/${taskId}/reopen`, {
-        method: 'PATCH',
-        body: {},
-      });
-      return { undone: true, mensaje: 'He vuelto a dejar esa tarea pendiente en Questly.' };
+      const ids = [
+        ...(Array.isArray(result._gara?.task_ids) ? result._gara.task_ids : []),
+        args.task_id || result._gara?.task_id || id,
+      ].filter((value, index, all) => value && all.indexOf(value) === index);
+      if (!ids.length) return localOnly('Questly');
+      for (const taskId of ids) {
+        try {
+          await apiFetch('questly', `/child/tasks/${taskId}/reopen`, {
+            method: 'PATCH',
+            body: {},
+          });
+        } catch {
+          /* Questly hijo no siempre expone reopen */
+        }
+      }
+      return { undone: true, mensaje: 'He deshecho eso en Gara. En Questly puede seguir pendiente de revisión.' };
     }
 
     return localOnly(app, `${app} no permite deshacer ${humanToolLabel(tool)} desde aquí.`);

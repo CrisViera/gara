@@ -2,7 +2,35 @@ import { config } from '../config.js';
 import { assertAppConfigured, getAppAuthHeaders } from '../auth/index.js';
 import { resolveLaunch } from '../identity/launch.js';
 import { toGramos, resolveAlimentoAndRegister } from './igymConsumo.js';
-import { resolveSerieAndRegister } from './igymSerie.js';
+import { findActiveEntrenamiento, resolveSerieAndRegister } from './igymSerie.js';
+import { resolveTasksAndComplete, unwrapTasks, pickBestTask } from './questlyTasks.js';
+import {
+  resolveRewardRedeem,
+  summarizeHistory,
+  summarizeRewards,
+} from './questlyRewards.js';
+import {
+  loadPoems,
+  resolvePoem,
+  summarizePoems,
+  createAndFillPoem,
+} from './musametricaPoems.js';
+import {
+  createParentTask,
+  listQuestlyPending,
+  listQuestlyReviews,
+  resolveQuestlyReview,
+} from './questlyParent.js';
+import {
+  inferDistanceSport,
+  registerDistance,
+  registerSwim,
+  summarizeChallenges,
+  summarizeMetrics,
+  summarizeSwim,
+  summarizeWearables,
+} from './igymCardio.js';
+import { generateCreativeText } from '../orchestrator/llm.js';
 import { summarizeMindraEmotions } from './mindraEmotions.js';
 import { summarizeNutricion, summarizeWorkouts, todayStamp } from './igymSummaries.js';
 
@@ -53,6 +81,38 @@ async function quefaltaProxy(orden) {
   });
 }
 
+function quefaltaItems(args) {
+  const rows = [
+    ...(Array.isArray(args?.items) ? args.items : []),
+    args?.producto ? { producto: args.producto, cantidad: args.cantidad } : null,
+  ]
+    .map((item) => ({
+      producto: String(item?.producto || '').trim(),
+      cantidad: Number(item?.cantidad) > 0 ? Number(item.cantidad) : 1,
+    }))
+    .filter((item) => item.producto);
+  const seen = new Set();
+  return rows.filter((item) => {
+    const key = item.producto.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+async function quefaltaProxyItems(intencion, args, extra = {}) {
+  const items = quefaltaItems(args);
+  if (items.length > 1) {
+    return quefaltaProxy({ intencion, items, ...extra });
+  }
+  return quefaltaProxy({
+    intencion,
+    producto: items[0]?.producto ?? args.producto ?? null,
+    cantidad: items[0]?.cantidad ?? args.cantidad ?? 1,
+    ...extra,
+  });
+}
+
 export const adapters = {
   async ask_clarification(args) {
     return {
@@ -67,23 +127,36 @@ export const adapters = {
   },
 
   async mindra_create_emotion(args) {
-    const created = await apiFetch('mindra', '/emotions', {
-      method: 'POST',
-      body: {
-        emotion: args.emotion,
-        intensity: args.intensity,
-        trigger: args.trigger ?? null,
-        notes: args.notes ?? null,
-      },
-    });
-    const emotion = args.emotion || created?.emotion || created?.data?.emotion;
-    const id = created?.id || created?.data?.id || created?.uuid;
+    const entries = Array.isArray(args.emotions) && args.emotions.length
+      ? args.emotions
+      : [{ emotion: args.emotion, intensity: args.intensity, trigger: args.trigger, notes: args.notes }];
+    const created = [];
+    for (const entry of entries) {
+      const row = await apiFetch('mindra', '/emotions', {
+        method: 'POST',
+        body: {
+          emotion: entry.emotion,
+          intensity: entry.intensity ?? 5,
+          trigger: entry.trigger ?? args.trigger ?? null,
+          notes: entry.notes ?? args.notes ?? null,
+        },
+      });
+      const emotion = entry.emotion || row?.emotion || row?.data?.emotion;
+      const id = row?.id || row?.data?.id || row?.uuid;
+      created.push({ ...row, emotion, id });
+    }
+    const names = created.map((c) => c.emotion).filter(Boolean);
+    const ids = created.map((c) => c.id).filter(Boolean);
     return {
-      ...created,
-      mensaje: emotion
-        ? `He apuntado ${emotion} en Mindra.`
-        : 'He apuntado cómo te sientes en Mindra.',
-      _gara: { id: id || null, emotion },
+      ...created[0],
+      id: ids[0] || null,
+      mensaje:
+        names.length > 1
+          ? `He apuntado ${names.join(' y ')} en Mindra.`
+          : names[0]
+            ? `He apuntado ${names[0]} en Mindra.`
+            : 'He apuntado cómo te sientes en Mindra.',
+      _gara: { id: ids[0] || null, ids, emotion: names[0], emotions: names },
     };
   },
 
@@ -122,6 +195,35 @@ export const adapters = {
     return { ...data, mensaje };
   },
 
+  async mindra_list_notes() {
+    const data = await apiFetch('mindra', '/notes');
+    if (data?.dry_run) {
+      return { ...data, mensaje: 'Consultaría tus notas en Mindra.' };
+    }
+    const list = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
+    const lines = list.slice(0, 12).map((n) => `• ${n.title || n.titulo || 'Nota'}`);
+    return {
+      notes: list,
+      mensaje: list.length ? `Notas en Mindra:\n${lines.join('\n')}` : 'No hay notas en Mindra.',
+    };
+  },
+
+  async mindra_create_note(args) {
+    const created = await apiFetch('mindra', '/notes', {
+      method: 'POST',
+      body: {
+        title: args.title,
+        content: args.content,
+        tag: args.tag ?? null,
+      },
+    });
+    return {
+      ...created,
+      mensaje: created?.mensaje || `He creado la nota «${args.title}» en Mindra.`,
+      _gara: { id: created?.id || created?.data?.id || null, title: args.title },
+    };
+  },
+
   async mindra_create_crisis_event() {
     throw new Error('Tool bloqueada por política (never)');
   },
@@ -143,6 +245,19 @@ export const adapters = {
       ...data,
       mensaje: data?.mensaje || `He apuntado ${args.ml} ml de agua en iGym.`,
       _gara: { ml: args.ml, id: data?.id || data?.data?.id || null },
+    };
+  },
+
+  async igym_register_creatine(args) {
+    const gramos = Number(args.gramos) > 0 ? Number(args.gramos) : 5;
+    const data = await apiFetch('igym', '/nutricion/creatina', {
+      method: 'POST',
+      body: { gramos },
+    });
+    return {
+      ...data,
+      mensaje: data?.mensaje || `He apuntado ${gramos} g de creatina en iGym.`,
+      _gara: { gramos, id: data?.id || data?.data?.id || null },
     };
   },
 
@@ -177,18 +292,137 @@ export const adapters = {
     return summarizeWorkouts(data);
   },
 
-  async quefalta_add_to_list(args) {
-    const items = (args.items || []).map((item) => ({
-      producto: item.producto,
-      cantidad: item.cantidad ?? 1,
-    }));
-    const data = await quefaltaProxy({
-      intencion: 'DESEO_COMPRA',
-      items,
+  async igym_finish_workout() {
+    const data = await apiFetch('igym', `/entrenamientos?fecha=${todayStamp()}`);
+    if (data?.dry_run) {
+      return { ...data, mensaje: 'Cerraría el entrenamiento en curso en iGym.' };
+    }
+    const activo = findActiveEntrenamiento(data);
+    if (!activo?.id) {
+      return { mensaje: 'No hay un entrenamiento en curso en iGym.' };
+    }
+    const closed = await apiFetch('igym', `/entrenamientos/${activo.id}/finalizar`, {
+      method: 'PUT',
     });
+    return {
+      ...closed,
+      mensaje: closed?.mensaje || closed?.message || 'He cerrado el entrenamiento en iGym.',
+      _gara: { entrenamiento_id: activo.id },
+    };
+  },
+
+  async igym_register_swim(args) {
+    return registerSwim(args, { apiFetch, dryRun: config.dryRun });
+  },
+
+  async igym_list_swim() {
+    const data = await apiFetch('igym', '/natacion/sesiones');
+    if (data?.dry_run) return { ...data, mensaje: 'Consultaría tus sesiones de natación en iGym.' };
+    return summarizeSwim(data);
+  },
+
+  async igym_register_distance(args) {
+    return registerDistance(
+      { ...args, deporte: args.deporte || inferDistanceSport(args.nombre) || 'running' },
+      { apiFetch, dryRun: config.dryRun },
+    );
+  },
+
+  async igym_register_metrics(args) {
+    const body = {};
+    for (const key of ['peso', 'altura', 'grasa_corporal', 'musculo', 'cintura_cm']) {
+      if (args[key] != null) body[key] = args[key];
+    }
+    if (!Object.keys(body).length) {
+      return { mensaje: 'Dime al menos el peso u otra medida.' };
+    }
+    const data = await apiFetch('igym', '/metricas', { method: 'POST', body });
+    return {
+      ...data,
+      mensaje: data?.mensaje || `He apuntado tu métrica en iGym${body.peso != null ? ` (${body.peso} kg)` : ''}.`,
+    };
+  },
+
+  async igym_get_metrics() {
+    const data = await apiFetch('igym', '/metricas/ultima');
+    if (data?.dry_run) return { ...data, mensaje: 'Consultaría tu última métrica en iGym.' };
+    return summarizeMetrics(data);
+  },
+
+  async igym_list_challenges() {
+    const data = await apiFetch('igym', '/retos');
+    if (data?.dry_run) return { ...data, mensaje: 'Consultaría tus retos en iGym.' };
+    return summarizeChallenges(data);
+  },
+
+  async igym_accept_challenge(args) {
+    const data = await apiFetch('igym', '/retos');
+    if (data?.dry_run) return { ...data, mensaje: `Aceptaría el reto «${args.query}» en iGym.` };
+    const list = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
+    const mapped = list.map((r) => ({ ...r, title: r.titulo || r.title }));
+    const picked = pickBestTask(mapped, args.query);
+    if (!picked.best) {
+      return { mensaje: `No encontré un reto parecido a «${args.query}» en iGym.` };
+    }
+    const accepted = await apiFetch('igym', `/retos/${picked.best.id}/aceptar`, { method: 'POST' });
+    return {
+      ...accepted,
+      mensaje: `He aceptado «${picked.best.title}» en iGym.`,
+      _gara: { id: picked.best.id },
+    };
+  },
+
+  async igym_get_wearables() {
+    const data = await apiFetch('igym', '/wearables/resumen');
+    if (data?.dry_run) return { ...data, mensaje: 'Consultaría tus wearables en iGym.' };
+    return summarizeWearables(data);
+  },
+
+  async quefalta_add_to_list(args) {
+    const items = quefaltaItems(args);
+    const data = await quefaltaProxyItems('DESEO_COMPRA', args);
     return {
       ...data,
       mensaje: data?.mensaje || data?.message || `He añadido a la lista de QueFalta.`,
+      _gara: { items },
+    };
+  },
+
+  async quefalta_add_to_pantry(args) {
+    const items = quefaltaItems(args);
+    const data = await quefaltaProxyItems('ENTRADA_DESPENSA', args, { modoEntrada: 'sumar' });
+    const names = items.map((i) => i.producto).join(', ');
+    return {
+      ...data,
+      mensaje:
+        data?.mensaje ||
+        data?.message ||
+        (items.length
+          ? `He metido ${names} en la despensa de QueFalta.`
+          : 'He actualizado la despensa de QueFalta.'),
+      _gara: { items },
+    };
+  },
+
+  async quefalta_register_purchase(args) {
+    const items = quefaltaItems(args);
+    if (!items.length) {
+      return { mensaje: 'No me has dicho qué has comprado.' };
+    }
+    const entrada = await quefaltaProxyItems('ENTRADA_DESPENSA', args, { modoEntrada: 'sumar' });
+    let lista;
+    try {
+      lista = await quefaltaProxyItems('QUITAR_DE_LISTA', args);
+    } catch {
+      lista = null;
+    }
+    const names = items.map((i) => i.producto).join(', ');
+    return {
+      ...entrada,
+      mensaje:
+        [entrada?.mensaje || entrada?.message, lista?.mensaje || lista?.message]
+          .filter(Boolean)
+          .join('\n') || `He metido ${names} en la despensa y lo he quitado de la lista en QueFalta.`,
       _gara: { items },
     };
   },
@@ -199,9 +433,24 @@ export const adapters = {
       bajo: 'CONSULTA_STOCK_BAJO',
       especifico: 'CONSULTA_STOCK_ESPECIFICO',
     };
+    const products = quefaltaItems(args);
+    if (args.mode === 'especifico' && products.length > 1) {
+      const parts = [];
+      for (const item of products) {
+        const data = await quefaltaProxy({
+          intencion: 'CONSULTA_STOCK_ESPECIFICO',
+          producto: item.producto,
+        });
+        parts.push(data?.mensaje || data?.message || item.producto);
+      }
+      return {
+        mensaje: parts.join('\n'),
+        _gara: { items: products },
+      };
+    }
     const data = await quefaltaProxy({
       intencion: map[args.mode],
-      producto: args.producto ?? null,
+      producto: products[0]?.producto ?? args.producto ?? null,
     });
     return {
       ...data,
@@ -264,12 +513,39 @@ export const adapters = {
   },
 
   async quefalta_register_consumption(args) {
-    return quefaltaProxy({
-      intencion: 'GASTO_DIRECTO',
-      producto: args.producto,
-      cantidad: args.cantidad ?? 1,
-      motivo: args.motivo ?? 'consumido',
-    });
+    const products = [
+      ...(Array.isArray(args.items) ? args.items.map((i) => i?.producto) : []),
+      args.producto,
+    ]
+      .map((p) => String(p || '').trim())
+      .filter(Boolean);
+    const unique = [...new Set(products)];
+    if (!unique.length) {
+      return { mensaje: 'No me has dicho qué se ha gastado de la despensa.' };
+    }
+    const results = [];
+    for (const producto of unique) {
+      results.push(
+        await quefaltaProxy({
+          intencion: 'GASTO_DIRECTO',
+          producto,
+          cantidad: args.cantidad ?? 1,
+          motivo: args.motivo ?? 'consumido',
+        }),
+      );
+    }
+    const last = results[results.length - 1] || {};
+    const names = unique.join(', ');
+    return {
+      ...last,
+      mensaje:
+        last?.mensaje ||
+        last?.message ||
+        (unique.length === 1
+          ? `He anotado el gasto de ${names} en QueFalta.`
+          : `He anotado el gasto de ${names} en QueFalta.`),
+      _gara: { items: unique.map((producto) => ({ producto })) },
+    };
   },
 
   async quefalta_clear_shopping_list(args) {
@@ -286,62 +562,95 @@ export const adapters = {
     });
   },
 
-  async musametrica_list_recent_poems(args) {
-    const limit = Math.min(Math.max(Number(args.limit) || 5, 1), 10);
-    const data = await apiFetch('musametrica', `/poems/recent?limit=${limit}`);
-    if (config.dryRun && data?.dry_run) return data;
-    const list = Array.isArray(data) ? data : [];
+  async quefalta_query_menu() {
+    const data = await quefaltaProxy({ intencion: 'CONSULTA_MENU' });
     return {
-      poems: list,
-      mensaje:
-        list.length === 0
-          ? 'No hay poemas recientes en MusaMetrica.'
-          : `Poemas recientes:\n${list
-              .map((p) => `• ${p.title || 'Sin título'} (${p.category})`)
-              .join('\n')}`,
+      ...data,
+      mensaje: data?.mensaje || data?.message || 'He mirado ideas de menú en QueFalta.',
     };
   },
 
-  async musametrica_create_poem(args) {
-    const created = await apiFetch('musametrica', '/poems', {
-      method: 'POST',
-      body: {
-        category: args.category,
-        title: args.title,
-      },
-    });
-    return {
-      ...created,
-      mensaje: created?.mensaje || `He creado el poema en MusaMetrica.`,
-      _gara: { id: created?.id || created?.data?.id || null, title: args.title },
-    };
-  },
-
-  async questly_list_pending_tasks() {
-    const data = await apiFetch('questly', '/child/tasks/pending');
-    if (config.dryRun && data?.dry_run) return data;
-    const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
-    return {
-      tasks: list,
-      mensaje:
-        list.length === 0
-          ? 'No hay tareas pendientes en Questly.'
-          : `Pendientes en Questly:\n${list
-              .map((t) => `• #${t.id ?? t.task_id} ${t.title || t.name || 'tarea'}`)
-              .join('\n')}`,
-    };
-  },
-
-  async questly_complete_task(args) {
-    const data = await apiFetch('questly', `/child/tasks/${args.task_id}/complete`, {
-      method: 'PATCH',
-      body: {},
+  async quefalta_query_price(args) {
+    const data = await quefaltaProxy({
+      intencion: 'CONSULTA_PRECIO',
+      producto: args.producto,
     });
     return {
       ...data,
-      mensaje: data?.mensaje || data?.message || 'He marcado esa tarea como hecha en Questly.',
-      _gara: { task_id: args.task_id },
+      mensaje: data?.mensaje || data?.message || `He consultado el precio de ${args.producto} en QueFalta.`,
     };
+  },
+
+  async musametrica_list_recent_poems(args) {
+    const limit = Math.min(Math.max(Number(args.limit) || 5, 1), 10);
+    if (config.dryRun) {
+      return { dry_run: true, mensaje: 'Consultaría tus poemas en MusaMetrica.' };
+    }
+    const list = (await loadPoems(apiFetch, { category: args.category, limit })).slice(0, limit);
+    return {
+      poems: list,
+      mensaje: summarizePoems(list, args.category),
+    };
+  },
+
+  async musametrica_get_poem(args) {
+    return resolvePoem(args, { apiFetch, dryRun: config.dryRun });
+  },
+
+  async musametrica_create_poem(args) {
+    return createAndFillPoem(args, {
+      apiFetch,
+      dryRun: config.dryRun,
+      generateText: generateCreativeText,
+    });
+  },
+
+  async questly_list_pending_tasks() {
+    return listQuestlyPending(apiFetch, { dryRun: config.dryRun });
+  },
+
+  async questly_complete_task(args) {
+    return resolveTasksAndComplete(args, { apiFetch, dryRun: config.dryRun });
+  },
+
+  async questly_list_rewards() {
+    const data = await apiFetch('questly', '/child/rewards');
+    if (data?.dry_run) {
+      return { ...data, mensaje: 'Consultaría tus recompensas en Questly.' };
+    }
+    return {
+      ...data,
+      rewards: data?.rewards || data?.data?.rewards || [],
+      mensaje: summarizeRewards(data),
+    };
+  },
+
+  async questly_redeem_reward(args) {
+    return resolveRewardRedeem(args, { apiFetch, dryRun: config.dryRun });
+  },
+
+  async questly_list_history() {
+    const data = await apiFetch('questly', '/child/tasks/history');
+    if (data?.dry_run) {
+      return { ...data, mensaje: 'Consultaría tu historial de Questly.' };
+    }
+    const list = unwrapTasks(data);
+    return {
+      tasks: list,
+      mensaje: summarizeHistory(data),
+    };
+  },
+
+  async questly_create_task(args) {
+    return createParentTask(args, { apiFetch, dryRun: config.dryRun });
+  },
+
+  async questly_list_reviews() {
+    return listQuestlyReviews(apiFetch, { dryRun: config.dryRun });
+  },
+
+  async questly_review_item(args) {
+    return resolveQuestlyReview(args, { apiFetch, dryRun: config.dryRun });
   },
 };
 

@@ -124,7 +124,10 @@ export function rememberFromAction(userId, tool, result, args = {}) {
   }
 
   if (tool === 'igym_register_consumo' && (args.tipo_comida === 'desayuno' || gara.tipo_comida === 'desayuno')) {
-    const food = gara.alimento || args.alimento;
+    const fromItems = (gara.items || args.items || [])
+      .map((i) => i.query || i.alimento || i.nombre || i.producto)
+      .filter(Boolean);
+    const food = fromItems.join(', ') || gara.alimento || args.alimento;
     if (food) return save(userId, { ...mem, typicalBreakfast: String(food).slice(0, 80) });
   }
 
