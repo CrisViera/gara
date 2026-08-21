@@ -8,7 +8,7 @@ DEPLOY_DIR="${DEPLOY_DIR:-/opt/gara}"
 JENKINS_COMPOSE="${JENKINS_COMPOSE:-/opt/jenkins/docker-compose.yml}"
 JENKINS_URL="${JENKINS_URL:-https://jenkins.cristianvieracruz.es}"
 APP_REPO="${APP_REPO:-git@github.com:CrisViera/gara.git}"
-GARA_PORT="${GARA_PORT:-9083}"
+GARA_PORT="${GARA_PORT:-9084}"
 DOMAIN="${DOMAIN:-gara.cristianvieracruz.es}"
 WWW_DOMAIN="${WWW_DOMAIN:-www.gara.cristianvieracruz.es}"
 JENKINS_USER="${JENKINS_USER:-admin}"
@@ -80,10 +80,10 @@ else
 fi
 
 log "5/8 — Apache reverse proxy → 127.0.0.1:${GARA_PORT}"
-APACHE_SITE="/etc/apache2/sites-available/gara.conf"
+APACHE_SITE="/etc/apache2/sites-available/gara-docker.conf"
 sudo cp "${DEPLOY_DIR}/deploy/apache-vhost.conf" "${APACHE_SITE}"
 sudo a2enmod proxy proxy_http headers ssl rewrite >/dev/null 2>&1 || true
-sudo a2ensite gara.conf >/dev/null 2>&1 || true
+sudo a2ensite gara-docker.conf >/dev/null 2>&1 || true
 if [ ! -d "/etc/letsencrypt/live/${DOMAIN}" ]; then
   sudo certbot --apache -d "${DOMAIN}" -d "${WWW_DOMAIN}" --non-interactive --agree-tos -m admin@cristianvieracruz.es || \
     log "Certbot falló — configura SSL manualmente si hace falta"

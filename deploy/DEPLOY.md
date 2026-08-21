@@ -12,11 +12,11 @@ Patrón compartido con Igym, QueFalta y Questly. Monorepo: backend Node y fronte
 | Job Jenkins | `gara` |
 | Dominio | `https://gara.cristianvieracruz.es` |
 | Alias | `https://www.gara.cristianvieracruz.es` |
-| Puerto local | `127.0.0.1:9083` |
+| Puerto local | `127.0.0.1:9084` |
 | Repo | `git@github.com:CrisViera/gara.git` |
 | Contenedores | `gara_frontend_prod`, `gara_backend_prod` |
 
-> Puerto **9083** porque 9080–9082 los usan Questly, Igym y MusaMetrica.
+> Puerto **9084** porque 9080–9083 los usan Questly, Igym, MusaMetrica y QueFalta.
 
 ---
 
@@ -120,10 +120,10 @@ cd /opt/jenkins && sudo docker compose up -d
 
 ## 4. Reverse proxy (host)
 
-Apache: `deploy/apache-vhost.conf` → `/etc/apache2/sites-available/gara.conf`
+Apache: `deploy/apache-vhost.conf` → `/etc/apache2/sites-available/gara-docker.conf`
 
 ```bash
-sudo a2ensite gara
+sudo a2ensite gara-docker
 sudo certbot --apache -d gara.cristianvieracruz.es -d www.gara.cristianvieracruz.es
 sudo systemctl reload apache2
 ```
@@ -142,7 +142,7 @@ Verificar:
 
 ```bash
 docker ps | grep gara
-curl -s http://127.0.0.1:9083/health
+curl -s http://127.0.0.1:9084/health
 curl -sI https://gara.cristianvieracruz.es
 ```
 
@@ -155,5 +155,5 @@ curl -sI https://gara.cristianvieracruz.es
 - [ ] `Jenkinsfile` en GitHub (rama `main`)
 - [ ] Job Pipeline `gara` en Jenkins
 - [ ] Webhook en el repo
-- [ ] Reverse proxy → `127.0.0.1:9083`
+- [ ] Reverse proxy → `127.0.0.1:9084`
 - [ ] Primer build OK
