@@ -1614,7 +1614,18 @@ function formatTime(ts) {
       <div class="wash wash-a" />
       <div class="wash wash-b" />
       <div class="wash wash-c" />
-      <div class="mood-veil" />
+      <div class="mood-layer" data-mood="composing">
+        <span class="mood-blob mb1" />
+        <span class="mood-blob mb2" />
+      </div>
+      <div class="mood-layer" data-mood="thinking">
+        <span class="mood-blob mb1" />
+        <span class="mood-blob mb2" />
+      </div>
+      <div class="mood-layer" data-mood="responding">
+        <span class="mood-blob mb1" />
+        <span class="mood-blob mb2" />
+      </div>
     </div>
 
     <Transition name="scrim">
@@ -2196,7 +2207,7 @@ function formatTime(ts) {
   z-index: 0;
   pointer-events: none;
   background: var(--app-wash);
-  transition: background 0.7s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  overflow: hidden;
 }
 
 .wash {
@@ -2205,10 +2216,7 @@ function formatTime(ts) {
   filter: blur(72px);
   opacity: 0.55;
   animation: drift 18s ease-in-out infinite alternate;
-  transition:
-    background 0.7s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
-    opacity 0.55s ease,
-    filter 0.55s ease;
+  transition: opacity 0.9s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 .wash-a {
   width: 48vmax;
@@ -2234,108 +2242,153 @@ function formatTime(ts) {
   animation-delay: -3s;
 }
 
-.mood-veil {
+/* Capas de ambiente: crossfade real (opacity/transform sí interpolan) */
+.mood-layer {
   position: absolute;
-  inset: 0;
+  inset: -8%;
   opacity: 0;
-  transition: opacity 0.65s ease, background 0.65s ease;
+  transform: scale(1.06);
+  filter: saturate(0.85);
+  transition:
+    opacity 1.05s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform 1.2s var(--ease-spring, cubic-bezier(0.28, 1.15, 0.42, 1)),
+    filter 1.05s ease;
+  will-change: opacity, transform;
   pointer-events: none;
 }
+.mood-layer::before {
+  content: '';
+  position: absolute;
+  inset: 8%;
+  border-radius: 40%;
+  filter: blur(48px);
+  opacity: 0.85;
+}
+.mood-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(56px);
+  opacity: 0.55;
+  transform: translate3d(0, 0, 0) scale(0.92);
+  transition: transform 1.25s var(--ease-spring, cubic-bezier(0.28, 1.15, 0.42, 1));
+}
+.mood-layer .mb1 {
+  width: min(70vw, 28rem);
+  height: min(70vw, 28rem);
+  left: -8%;
+  top: 12%;
+}
+.mood-layer .mb2 {
+  width: min(80vw, 32rem);
+  height: min(80vw, 32rem);
+  right: -14%;
+  bottom: -6%;
+}
 
-/* Tú escribes — cian abierto, wash más vivo cerca del composer */
-.app[data-mood='composing'] .fx {
-  background:
-    radial-gradient(ellipse 90% 55% at 50% 88%, color-mix(in srgb, var(--sea) 22%, transparent), transparent 58%),
-    var(--app-wash);
+.mood-layer[data-mood='composing']::before {
+  background: radial-gradient(
+    ellipse 70% 45% at 50% 92%,
+    color-mix(in srgb, #4ecaf5 38%, transparent),
+    transparent 70%
+  );
 }
-.app[data-mood='composing'] .wash-a {
-  background: color-mix(in srgb, #4ecaf5 42%, transparent);
-  opacity: 0.72;
-  animation-duration: 11s;
+.mood-layer[data-mood='composing'] .mb1 {
+  background: color-mix(in srgb, #4ecaf5 55%, transparent);
 }
-.app[data-mood='composing'] .wash-b {
-  background: color-mix(in srgb, #1aade6 34%, transparent);
-  opacity: 0.62;
-  animation-duration: 13s;
-}
-.app[data-mood='composing'] .wash-c {
-  background: color-mix(in srgb, #9ae8ff 50%, transparent);
-  opacity: 0.7;
-  animation-duration: 9s;
-  bottom: -4%;
-}
-.app[data-mood='composing'] .mood-veil {
-  opacity: 1;
-  background: radial-gradient(ellipse 70% 40% at 50% 100%, color-mix(in srgb, var(--sea) 16%, transparent), transparent 70%);
+.mood-layer[data-mood='composing'] .mb2 {
+  background: color-mix(in srgb, #1aade6 42%, transparent);
+  top: auto;
 }
 
-/* Ella piensa — sage apacible, drift lento */
-.app[data-mood='thinking'] .fx {
-  background:
-    radial-gradient(ellipse 75% 50% at 48% 42%, color-mix(in srgb, #8fbc8f 14%, transparent), transparent 60%),
-    var(--app-wash);
+.mood-layer[data-mood='thinking']::before {
+  background: radial-gradient(
+    ellipse 65% 50% at 48% 42%,
+    color-mix(in srgb, #8fbc8f 32%, transparent),
+    transparent 68%
+  );
 }
-.app[data-mood='thinking'] .wash-a {
-  background: color-mix(in srgb, #5a9e9a 36%, transparent);
-  opacity: 0.48;
-  animation-duration: 22s;
-  filter: blur(80px);
+.mood-layer[data-mood='thinking'] .mb1 {
+  background: color-mix(in srgb, #5a9e9a 48%, transparent);
+  left: 8%;
+  top: 22%;
 }
-.app[data-mood='thinking'] .wash-b {
+.mood-layer[data-mood='thinking'] .mb2 {
   background: color-mix(in srgb, #c9e8a8 40%, transparent);
-  opacity: 0.42;
-  animation-duration: 26s;
-}
-.app[data-mood='thinking'] .wash-c {
-  background: color-mix(in srgb, #2a6b72 28%, transparent);
-  opacity: 0.4;
-  animation-duration: 20s;
-}
-.app[data-mood='thinking'] .mood-veil {
-  opacity: 1;
-  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, #a8c97a 10%, transparent), transparent 55%);
+  right: 0%;
+  bottom: 18%;
 }
 
-/* Ella responde — verde mar, más energía */
-.app[data-mood='responding'] .fx {
-  background:
-    radial-gradient(ellipse 80% 52% at 42% 36%, color-mix(in srgb, #1fbfa0 18%, transparent), transparent 58%),
-    var(--app-wash);
+.mood-layer[data-mood='responding']::before {
+  background: radial-gradient(
+    ellipse 70% 48% at 38% 32%,
+    color-mix(in srgb, #1fbfa0 36%, transparent),
+    transparent 66%
+  );
 }
-.app[data-mood='responding'] .wash-a {
-  background: color-mix(in srgb, #1fbfa0 40%, transparent);
-  opacity: 0.68;
+.mood-layer[data-mood='responding'] .mb1 {
+  background: color-mix(in srgb, #1fbfa0 52%, transparent);
+  left: 4%;
+  top: 8%;
+}
+.mood-layer[data-mood='responding'] .mb2 {
+  background: color-mix(in srgb, #7dffd4 40%, transparent);
+  right: -8%;
+  bottom: 8%;
+}
+
+.app[data-mood='composing'] .mood-layer[data-mood='composing'],
+.app[data-mood='thinking'] .mood-layer[data-mood='thinking'],
+.app[data-mood='responding'] .mood-layer[data-mood='responding'] {
+  opacity: 1;
+  transform: scale(1);
+  filter: saturate(1.05);
+}
+.app[data-mood='composing'] .mood-layer[data-mood='composing'] .mood-blob,
+.app[data-mood='thinking'] .mood-layer[data-mood='thinking'] .mood-blob,
+.app[data-mood='responding'] .mood-layer[data-mood='responding'] .mood-blob {
+  transform: translate3d(0, 0, 0) scale(1);
+  animation: mood-breathe 5.5s ease-in-out infinite alternate;
+}
+.app[data-mood='thinking'] .mood-layer[data-mood='thinking'] .mood-blob {
   animation-duration: 8s;
 }
-.app[data-mood='responding'] .wash-b {
-  background: color-mix(in srgb, #7dffd4 36%, transparent);
-  opacity: 0.55;
-  animation-duration: 10s;
-}
-.app[data-mood='responding'] .wash-c {
-  background: color-mix(in srgb, #0d6b5c 32%, transparent);
-  opacity: 0.5;
-  animation-duration: 7s;
-}
-.app[data-mood='responding'] .mood-veil {
-  opacity: 1;
-  background: radial-gradient(ellipse 65% 45% at 35% 30%, color-mix(in srgb, #1fbfa0 14%, transparent), transparent 65%);
+.app[data-mood='responding'] .mood-layer[data-mood='responding'] .mood-blob {
+  animation-duration: 3.8s;
 }
 
-html[data-theme='dark'] .app[data-mood='composing'] .fx {
-  background:
-    radial-gradient(ellipse 90% 55% at 50% 88%, color-mix(in srgb, var(--sea) 28%, transparent), transparent 58%),
-    var(--app-wash);
+.app[data-mood='composing'] .wash {
+  opacity: 0.38;
+  transition-duration: 1s;
 }
-html[data-theme='dark'] .app[data-mood='thinking'] .fx {
-  background:
-    radial-gradient(ellipse 75% 50% at 48% 42%, color-mix(in srgb, #5a8a6a 22%, transparent), transparent 60%),
-    var(--app-wash);
+.app[data-mood='thinking'] .wash {
+  opacity: 0.28;
+  transition-duration: 1.1s;
 }
-html[data-theme='dark'] .app[data-mood='responding'] .fx {
-  background:
-    radial-gradient(ellipse 80% 52% at 42% 36%, color-mix(in srgb, #1fbfa0 26%, transparent), transparent 58%),
-    var(--app-wash);
+.app[data-mood='responding'] .wash {
+  opacity: 0.32;
+  transition-duration: 0.9s;
+}
+
+html[data-theme='dark'] .mood-layer[data-mood='composing']::before {
+  background: radial-gradient(
+    ellipse 70% 45% at 50% 92%,
+    color-mix(in srgb, #4ecaf5 48%, transparent),
+    transparent 70%
+  );
+}
+html[data-theme='dark'] .mood-layer[data-mood='thinking']::before {
+  background: radial-gradient(
+    ellipse 65% 50% at 48% 42%,
+    color-mix(in srgb, #5a8a6a 40%, transparent),
+    transparent 68%
+  );
+}
+html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
+  background: radial-gradient(
+    ellipse 70% 48% at 38% 32%,
+    color-mix(in srgb, #1fbfa0 46%, transparent),
+    transparent 66%
+  );
 }
 
 .scrim {
@@ -3233,7 +3286,9 @@ html[data-theme='dark'] .app[data-mood='responding'] .fx {
     0 2px 4px color-mix(in srgb, var(--sea-deep) 6%, transparent),
     0 8px 20px color-mix(in srgb, var(--sea-deep) 12%, transparent),
     var(--glass-shine);
-  transition: border-color 0.35s ease, box-shadow 0.35s ease;
+  transition: border-color 0.55s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    box-shadow 0.55s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    background 0.55s ease;
 }
 .composer:focus-within {
   border-color: var(--sea);
@@ -3503,12 +3558,14 @@ html[data-theme='dark'] .app[data-mood='responding'] .fx {
 }
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity var(--dur-med) var(--ease-out), transform var(--dur-med) var(--ease-out);
+  transition:
+    opacity 0.55s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform 0.65s var(--ease-spring, cubic-bezier(0.28, 1.15, 0.42, 1));
 }
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
-  transform: translateY(4px);
+  transform: translateY(8px) scale(0.98);
 }
 
 .hud-enter-active,
@@ -3601,6 +3658,14 @@ html[data-theme='dark'] .app[data-mood='responding'] .fx {
   }
   to {
     transform: translate3d(3%, -3%, 0) scale(1.05);
+  }
+}
+@keyframes mood-breathe {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(3%, -2%, 0) scale(1.08);
   }
 }
 @keyframes pulse-ring {
@@ -3994,8 +4059,14 @@ html[data-theme='dark'] .app[data-mood='responding'] .fx {
   .chip,
   .typing-wrap,
   .typing span,
-  .bubble-text[data-stream='true'] {
+  .bubble-text[data-stream='true'],
+  .mood-layer .mood-blob {
     animation: none;
+  }
+  .mood-layer {
+    transition: opacity 0.2s ease;
+    transform: none !important;
+    filter: none !important;
   }
   .composer textarea {
     transition: none !important;

@@ -45,6 +45,9 @@ function onStageActivate() {
     aria-label="Modo escucha"
   >
     <div class="wash" aria-hidden="true">
+      <span class="turn-wash" data-turn="listening" />
+      <span class="turn-wash" data-turn="thinking" />
+      <span class="turn-wash" data-turn="speaking" />
       <span class="blob b1" />
       <span class="blob b2" />
       <span class="blob b3" />
@@ -112,8 +115,6 @@ function onStageActivate() {
   --hud-c: #7ee0ff;
   --hud-glow: rgba(78, 202, 245, 0.35);
   --hud-bg0: #061018;
-  --hud-bg1: #0a1c28;
-  --hud-bg2: #07141c;
 
   position: fixed;
   inset: 0;
@@ -127,18 +128,18 @@ function onStageActivate() {
   color: #e8f4fb;
   overflow: hidden;
   background: var(--hud-bg0);
-  transition: color 0.55s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  transition:
+    color 0.7s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    background-color 0.9s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-/* ——— Fondos por fase ——— */
 .voice-hud[data-turn='listening'] {
   --hud-a: #0a7ea4;
   --hud-b: #1aade6;
   --hud-c: #9ae8ff;
   --hud-glow: rgba(90, 210, 255, 0.42);
   --hud-bg0: #041018;
-  --hud-bg1: #0b2432;
-  --hud-bg2: #071820;
+  color: #e8f4fb;
 }
 
 .voice-hud[data-turn='thinking'] {
@@ -147,8 +148,6 @@ function onStageActivate() {
   --hud-c: #c9e8a8;
   --hud-glow: rgba(180, 200, 120, 0.28);
   --hud-bg0: #0a1210;
-  --hud-bg1: #13241f;
-  --hud-bg2: #0c1614;
   color: #eef6ea;
 }
 
@@ -158,8 +157,6 @@ function onStageActivate() {
   --hud-c: #7dffd4;
   --hud-glow: rgba(80, 230, 190, 0.45);
   --hud-bg0: #041410;
-  --hud-bg1: #0c2a24;
-  --hud-bg2: #071a16;
   color: #e8fff8;
 }
 
@@ -168,10 +165,39 @@ function onStageActivate() {
   inset: 0;
   z-index: 0;
   pointer-events: none;
+}
+
+.turn-wash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: scale(1.04);
+  transition:
+    opacity 1s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform 1.15s var(--ease-spring, cubic-bezier(0.28, 1.15, 0.42, 1));
+  will-change: opacity, transform;
+}
+.turn-wash[data-turn='listening'] {
   background:
-    radial-gradient(ellipse 80% 55% at 50% 36%, color-mix(in srgb, var(--hud-b) 28%, transparent), transparent 62%),
-    linear-gradient(180deg, var(--hud-bg1) 0%, var(--hud-bg0) 52%, var(--hud-bg2) 100%);
-  transition: background 0.7s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+    radial-gradient(ellipse 80% 55% at 50% 36%, rgba(26, 173, 230, 0.32), transparent 62%),
+    linear-gradient(180deg, #0b2432 0%, #041018 52%, #071820 100%);
+}
+.turn-wash[data-turn='thinking'] {
+  background:
+    radial-gradient(ellipse 80% 55% at 50% 36%, rgba(90, 158, 154, 0.28), transparent 62%),
+    linear-gradient(180deg, #13241f 0%, #0a1210 52%, #0c1614 100%);
+}
+.turn-wash[data-turn='speaking'] {
+  background:
+    radial-gradient(ellipse 80% 55% at 50% 36%, rgba(31, 191, 160, 0.32), transparent 62%),
+    linear-gradient(180deg, #0c2a24 0%, #041410 52%, #071a16 100%);
+}
+
+.voice-hud[data-turn='listening'] .turn-wash[data-turn='listening'],
+.voice-hud[data-turn='thinking'] .turn-wash[data-turn='thinking'],
+.voice-hud[data-turn='speaking'] .turn-wash[data-turn='speaking'] {
+  opacity: 1;
+  transform: scale(1);
 }
 
 .blob {
@@ -180,6 +206,9 @@ function onStageActivate() {
   filter: blur(52px);
   opacity: 0.55;
   will-change: transform;
+  transition:
+    background 0.9s ease,
+    opacity 0.9s ease;
 }
 
 .b1 {
@@ -216,6 +245,7 @@ function onStageActivate() {
     radial-gradient(circle at 50% 42%, transparent 18%, rgba(0, 0, 0, 0.28) 72%),
     radial-gradient(circle at 50% 100%, rgba(0, 0, 0, 0.35), transparent 42%);
   opacity: 0.85;
+  transition: opacity 0.8s ease;
 }
 
 .stage,
@@ -656,6 +686,10 @@ function onStageActivate() {
   .think,
   .speak {
     transition: none;
+  }
+  .turn-wash {
+    transition: opacity 0.2s ease;
+    transform: none !important;
   }
 }
 </style>
