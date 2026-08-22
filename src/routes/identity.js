@@ -18,7 +18,7 @@ import { listReminders, markFired, wipeReminders } from '../reminders/store.js';
 import { trackSessionStart } from '../analytics/track.js';
 import { rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { trackSessionStart } from '../analytics/track.js';
+import { config } from '../config.js';
 
 const router = Router();
 
