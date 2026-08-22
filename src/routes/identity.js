@@ -6,6 +6,7 @@ import { issueSession, requireGaraSession } from '../identity/session.js';
 import {
   deleteUserAccount,
   listPublicLinks,
+  publicUser,
   registerUser,
   removeLink,
   upsertLink,
@@ -14,9 +15,10 @@ import {
 import { listConversations, replaceConversations } from '../conversations/store.js';
 import { getMemory, replaceMemory } from '../memory/store.js';
 import { listReminders, markFired, wipeReminders } from '../reminders/store.js';
+import { trackSessionStart } from '../analytics/track.js';
 import { rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { config } from '../config.js';
+import { trackSessionStart } from '../analytics/track.js';
 
 const router = Router();
 
@@ -38,6 +40,7 @@ router.post('/auth/register', async (req, res) => {
   try {
     const user = await registerUser(req.body || {});
     const token = issueSession(user);
+    trackSessionStart(user.id, 'register');
     res.status(201).json({
       token,
       user,
@@ -55,7 +58,8 @@ router.post('/auth/login', async (req, res) => {
     if (!user) {
       return res.status(401).json({ error: 'Credenciales de Gara incorrectas.', code: 'INVALID_CREDENTIALS' });
     }
-    const publicU = { id: user.id, name: user.name, email: user.email, createdAt: user.createdAt };
+    const publicU = publicUser(user);
+    trackSessionStart(user.id, 'login');
     res.json({
       token: issueSession(publicU),
       user: publicU,

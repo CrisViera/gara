@@ -10,6 +10,12 @@ import {
   unlinkApp,
 } from '../api/gara.js'
 import { setConversationOwner } from './useConversations.js'
+import {
+  userHasCapability,
+  userHasAnyAnalytics,
+  canAccessAnalyticsSection,
+  CAPABILITIES,
+} from '../lib/capabilities.js'
 
 const user = ref(null)
 const links = ref({})
@@ -78,6 +84,16 @@ export function useAuth() {
     return Boolean(links.value?.[appKey])
   }
 
+  function hasCapability(capability) {
+    return userHasCapability(user.value, capability)
+  }
+
+  function canAccessSection(section) {
+    return canAccessAnalyticsSection(user.value, section)
+  }
+
+  const canViewAnalytics = computed(() => userHasAnyAnalytics(user.value))
+
   return {
     user,
     links,
@@ -85,6 +101,9 @@ export function useAuth() {
     ready,
     restoring,
     isLoggedIn,
+    canViewAnalytics,
+    hasCapability,
+    canAccessSection,
     restore,
     login,
     register,
@@ -92,5 +111,6 @@ export function useAuth() {
     link,
     unlink,
     isLinked,
+    CAPABILITIES,
   }
 }

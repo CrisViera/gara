@@ -7,6 +7,8 @@ import { authStatus } from './auth/index.js';
 import chatRouter from './routes/chat.js';
 import identityRouter from './routes/identity.js';
 import downloadsRouter from './routes/downloads.js';
+import analyticsRouter from './routes/analytics.js';
+import mediaRouter from './routes/media.js';
 
 const app = express();
 app.use(cors());
@@ -24,7 +26,7 @@ app.use((err, _req, res, next) => {
 app.get('/health', async (_req, res) => {
   const apps = {};
   for (const [key, appCfg] of Object.entries(config.apps)) {
-    const base = String(appCfg.baseUrl || '');
+    const base = String(appCfg.apiBase || appCfg.baseUrl || '');
     let reach = 'skip';
     if (base && !base.includes('localhost') && !base.includes('127.0.0.1')) {
       try {
@@ -58,6 +60,8 @@ app.get('/health', async (_req, res) => {
 app.use('/api', identityRouter);
 app.use('/api', chatRouter);
 app.use('/api', downloadsRouter);
+app.use('/api', analyticsRouter);
+app.use('/api', mediaRouter);
 
 function listen(server, proto) {
   server.listen(config.port, '0.0.0.0', () => {

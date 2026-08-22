@@ -1,6 +1,7 @@
 import { config } from '../config.js';
-import { assertAppConfigured, getAppAuthHeaders } from '../auth/index.js';
 import { getIdentity } from '../identity/context.js';
+import { trackToolResult } from '../analytics/track.js';
+import { assertAppConfigured, getAppAuthHeaders } from '../auth/index.js';
 import { resolveLaunch } from '../identity/launch.js';
 import { toGramos, resolveAlimentoAndRegister } from './igymConsumo.js';
 import { findActiveEntrenamiento, resolveSerieAndRegister } from './igymSerie.js';
@@ -899,7 +900,28 @@ export async function executeTool(name, args) {
   if (!fn) {
     throw new Error(`Sin adaptador para ${name}`);
   }
-  return fn(args || {});
+  const started = Date.now();
+  const userId = getIdentity()?.user?.id || null;
+  try {
+    const result = await fn(args || {});
+    trackToolResult({
+      name,
+      userId,
+      durationMs: Date.now() - started,
+      ok: true,
+    });
+    return result;
+  } catch (err) {
+    trackToolResult({
+      name,
+      userId,
+      durationMs: Date.now() - started,
+      ok: false,
+      error: err.message,
+      code: err.code,
+    });
+    throw err;
+  }
 }
 
 export { toGramos };

@@ -6,6 +6,8 @@ import { config } from '../config.js';
 import { APP_KEYS } from './catalog.js';
 import { decryptSecret, encryptSecret } from './crypto.js';
 
+import { normalizeCapabilities } from './capabilities.js';
+
 const empty = { users: [], links: [] };
 
 function filePath() {
@@ -16,14 +18,22 @@ function load() {
   try {
     const raw = readFileSync(filePath(), 'utf8');
     const parsed = JSON.parse(raw);
+    const users = (Array.isArray(parsed.users) ? parsed.users : []).map((u) => ({
+      ...u,
+      capabilities: normalizeCapabilities(u.capabilities),
+    }));
     return {
-      users: Array.isArray(parsed.users) ? parsed.users : [],
+      users,
       links: Array.isArray(parsed.links) ? parsed.links : [],
     };
   } catch (err) {
     if (err.code === 'ENOENT') return { ...empty, users: [], links: [] };
     throw err;
   }
+}
+
+export function loadUsers() {
+  return load().users;
 }
 
 function save(data) {
@@ -41,7 +51,30 @@ export function publicUser(user) {
     name: user.name,
     email: user.email,
     createdAt: user.createdAt,
+    capabilities: normalizeCapabilities(user.capabilities),
   };
+}
+
+export function grantCapability(email, capability) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cap = String(capability || '').trim();
+  if (!cleanEmail || !cap) {
+    const err = new Error('Email y capability requeridos.');
+    err.status = 400;
+    throw err;
+  }
+  const data = load();
+  const user = data.users.find((u) => u.email === cleanEmail);
+  if (!user) {
+    const err = new Error('Usuario no encontrado.');
+    err.status = 404;
+    throw err;
+  }
+  const caps = normalizeCapabilities(user.capabilities);
+  if (!caps.includes(cap)) caps.push(cap);
+  user.capabilities = caps;
+  save(data);
+  return publicUser(user);
 }
 
 export function findUserByEmail(email) {
@@ -89,6 +122,7 @@ export async function registerUser({ name, email, password }) {
     email: cleanEmail,
     passwordHash: await bcrypt.hash(cleanPassword, 10),
     createdAt: Date.now(),
+    capabilities: [],
   };
   const data = load();
   data.users.push(user);

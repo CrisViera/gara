@@ -38,13 +38,12 @@ import {
 } from './context.js';
 import {
   attachmentFromTurn,
-  inferMediaConversionIntent,
-  inferYoutubeConversion,
   isFoodPhotoIntent,
-  parseConversionIntent,
 } from '../intent/mediaConvert.js';
 import { clearTurnContext, setTurnContext } from './turnContext.js';
-import { runMediaConversion } from '../adapters/mediatools.js';
+import { executeMediaConversionTurn, inferMediaQuick } from '../media/conversionTurn.js';
+import { recordEvent } from '../analytics/store.js';
+import { trackFastPath, trackLlmTurn, trackUndo } from '../analytics/track.js';
 
 /**
  * @typedef {object} PendingConfirmation
@@ -74,6 +73,16 @@ export async function handleTurn(input = {}) {
   input.onEvent?.({ type: 'phase', phase: 'Interpretando…' });
   try {
     const result = await runTurn({ ...input, attachment, onToken, onEvent: input.onEvent });
+    const identity = getIdentity();
+    recordEvent({
+      type: 'chat_turn',
+      userId: identity?.user?.id || null,
+      meta: {
+        hasAttachment: Boolean(attachment),
+        attachIntent: input.attachIntent || null,
+        tools: (result.actions || []).map((a) => a.tool || a.toolName).filter(Boolean),
+      },
+    });
     return deliverTurn(result, input.onEvent, streamState);
   } finally {
     clearTurnContext();
@@ -127,6 +136,8 @@ async function runTurn({
   fileName = null,
   fileMime = null,
   location = null,
+  attachIntent = null,
+  targetFormat = null,
 }) {
   refreshIdentityLinks();
   const identity = getIdentity();
@@ -138,52 +149,25 @@ async function runTurn({
   let userText = String(text || '').trim();
   const file = attachment || attachmentFromTurn({ image, fileName, fileMime });
 
-  const yt = inferYoutubeConversion(userText);
-  if (yt) {
-    onEvent?.({ type: 'phase', phase: 'Extrayendo audio…' });
-    return handleLocalAuto('mediatools_convert_youtube', yt, onEvent);
+  const mediaTurn = await executeMediaConversionTurn({
+    userText,
+    file,
+    userId,
+    onEvent,
+    attachIntent,
+  });
+  if (mediaTurn) {
+    trackFastPath(userId, 'media_conversion');
+    return mediaTurn;
   }
 
-  if (
-    file &&
-    !isFoodPhotoIntent(userText, file) &&
-    (inferMediaConversionIntent(userText) || !String(file.mime || '').startsWith('image/'))
-  ) {
-    const intent = parseConversionIntent(userText, file);
-    if (intent) {
-      onEvent?.({ type: 'phase', phase: 'Convirtiendo archivo…' });
-      try {
-        const result = await runMediaConversion(file, intent, userId);
-        const reply = result.dry_run
-          ? result.mensaje
-          : `Listo. Tienes ${result.filename} listo para descargar.`;
-        return {
-          reply,
-          pending: null,
-          actions: [{ status: 'executed', tool: 'mediatools_convert_file', result }],
-        };
-      } catch (err) {
-        return {
-          reply: `No pude convertirlo en Media Tools: ${err.message}. ¿Probamos otro formato o abres Media Tools?`,
-          pending: null,
-          actions: [
-            {
-              status: 'error',
-              tool: 'mediatools_convert_file',
-              error: err.message,
-              options: ['Abrir Media Tools', 'Reintentar'],
-            },
-          ],
-        };
-      }
-    }
-    if (!userText) {
-      return {
-        reply: 'He recibido el archivo. ¿A qué formato lo convierto? (mp3, pdf, webp, docx…)',
-        pending: null,
-        actions: [],
-      };
-    }
+  const mediaHint = inferMediaQuick(userText, file, { attachIntent });
+  if (mediaHint?.kind === 'needs_format') {
+    return {
+      reply: 'He recibido el archivo. Elige un formato (mp3, png, webp, pdf…) o dímelo en el mensaje.',
+      pending: null,
+      actions: [],
+    };
   }
 
   if (image && isFoodPhotoIntent(userText, file)) {
@@ -266,6 +250,11 @@ async function runTurn({
   }
 
   if (pending && isShortNegative(userText)) {
+    recordEvent({
+      type: 'action_cancelled',
+      userId,
+      meta: { tool: pending.toolName },
+    });
     return {
       reply: 'Vale, lo dejamos. ¿Qué más te apetece hacer?',
       pending: null,
@@ -282,6 +271,7 @@ async function runTurn({
       };
     }
     const undone = await undoAction(lastWrite);
+    trackUndo(userId, lastWrite.tool);
     return {
       reply: undone.mensaje || 'Listo, deshecho.',
       pending: null,
@@ -373,6 +363,7 @@ async function runTurn({
   try {
     onEvent?.({ type: 'phase', phase: 'Interpretando…' });
     plan = await planWithLlm(sliceHistory(messages, config.planHistoryLimit), { threadSummary });
+    trackLlmTurn(userId, { toolCalls: plan?.toolCalls?.length || 0 });
   } catch (err) {
     const conversational = await chatAsPerson(messages, { onToken });
     if (conversational) {
@@ -669,7 +660,11 @@ async function composeReply({
   return scrubFalseWriteClaims(local || 'Listo.', actions);
 }
 
-async function finalizeLocalTurn(local, { userText, history, onToken, onEvent }) {
+async function finalizeLocalTurn(local, { userText, history, onToken, onEvent, fastPath = 'local_auto' } = {}) {
+  const userId = getIdentity()?.user?.id || null;
+  trackFastPath(userId, fastPath, {
+    tool: local.actions?.[0]?.tool || local.actions?.[0]?.toolName || null,
+  });
   const actions = local.actions || [];
   const facts = factsFromActions(actions, local.pending);
   const reply = await composeReply({

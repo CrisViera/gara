@@ -27,6 +27,8 @@ import Onboarding from './components/Onboarding.vue'
 import ThreadHero from './components/ThreadHero.vue'
 import ToastHost from './components/ToastHost.vue'
 import VoiceListenOverlay from './components/VoiceListenOverlay.vue'
+import MediaAttachBar from './components/MediaAttachBar.vue'
+import AnalyticsDashboard from './components/AnalyticsDashboard.vue'
 import { compressImageForChat } from './lib/compressImage.js'
 import { useAuth } from './composables/useAuth.js'
 import { useConsent } from './composables/useConsent.js'
@@ -41,7 +43,8 @@ import { useVoice, voiceCapabilities } from './composables/useVoice.js'
 import { cookiesText, privacyText } from './legal/texts.js'
 
 const auth = useAuth()
-const { user, ready } = auth
+const { user, ready, canViewAnalytics } = auth
+const showAnalytics = ref(false)
 const geo = useLocation()
 const devicePrefs = useDevicePrefs()
 const feedback = useFeedback()
@@ -108,6 +111,9 @@ const renamingId = ref(null)
 const renameDraft = ref('')
 const pendingImage = ref(null)
 const pendingFile = ref(null)
+const dropActive = ref(false)
+const attachIntent = ref('convert')
+const targetFormat = ref('')
 const photoInputEl = ref(null)
 const cameraInputEl = ref(null)
 const fileInputEl = ref(null)
@@ -1052,6 +1058,22 @@ async function submit(text, opts = {}) {
     )
   }
 
+  const previewUrl =
+    pendingImage.value?.dataUrl ||
+    (pendingFile.value?.mime?.startsWith('image/') ? pendingFile.value.dataUrl : null)
+  const previewName = pendingImage.value?.name || pendingFile.value?.name || null
+  const previewMime = pendingFile.value?.mime || (pendingImage.value ? 'image/jpeg' : null)
+  const userMeta =
+    previewUrl || previewName
+      ? {
+          photo: Boolean(pendingImage.value),
+          attachment: Boolean(pendingFile.value),
+          previewUrl: previewUrl || undefined,
+          previewName: previewName || undefined,
+          previewMime: previewMime || undefined,
+        }
+      : undefined
+
   const msgId = crypto.randomUUID()
   const garaId = crypto.randomUUID()
   const nextMessages = [
@@ -1061,7 +1083,7 @@ async function submit(text, opts = {}) {
       role: 'user',
       text: content || (pendingFile.value ? pendingFile.value.name : 'Foto de comida'),
       at: Date.now(),
-      meta: pendingImage.value ? { photo: true } : pendingFile.value ? { attachment: true } : undefined,
+      meta: userMeta,
     },
   ]
   persistActive({
@@ -1076,6 +1098,8 @@ async function submit(text, opts = {}) {
   greetingChips.value = []
   attachOpen.value = false
   nextTick(resizeInput)
+  const sentAttachIntent = attachIntent.value
+  const sentTargetFormat = targetFormat.value || null
   let image = null
   let attachment = null
   if (pendingFile.value) {
@@ -1130,6 +1154,8 @@ async function submit(text, opts = {}) {
     attachment,
     fileName: attachment?.name || null,
     fileMime: attachment?.mime || null,
+    attachIntent: attachment || image ? sentAttachIntent : null,
+    targetFormat: sentTargetFormat,
     location: geo.payload(),
   }
 
@@ -1307,17 +1333,97 @@ function onChip(s) {
   submit(s)
 }
 
+const MAX_ATTACH_BYTES = 20 * 1024 * 1024
+
+function isImageAttachment(file) {
+  if (!file) return false
+  if (String(file.type || '').startsWith('image/')) return true
+  return /\.(jpe?g|png|webp|gif|avif|heic|heif)$/i.test(String(file.name || ''))
+}
+
+async function attachChatFile(file, { forConversion = false } = {}) {
+  if (!file) return
+  if (file.size > MAX_ATTACH_BYTES) {
+    feedback.warn('Máximo 20 MB por chat. Usa Media Tools para archivos más grandes.')
+    return
+  }
+  attachOpen.value = false
+  const wantsConvert =
+    forConversion ||
+    inferLocalConversionIntent(input.value) ||
+    (!isImageAttachment(file) && inferLocalConversionIntent(''))
+  if (isImageAttachment(file) && !wantsConvert) {
+    try {
+      pendingImage.value = await compressImageForChat(file, file.name)
+      pendingFile.value = null
+      attachIntent.value = 'food'
+      targetFormat.value = ''
+      feedback.soft('Foto lista')
+    } catch {
+      feedback.warn('No pude preparar la foto. Prueba con otra.')
+    }
+    return
+  }
+  try {
+    const dataUrl = await readFileAsDataUrl(file)
+    pendingFile.value = {
+      dataUrl,
+      name: file.name,
+      mime: file.type || 'application/octet-stream',
+    }
+    pendingImage.value = null
+    if (attachIntent.value !== 'food') attachIntent.value = 'convert'
+    feedback.soft(wantsConvert && isImageAttachment(file) ? 'Imagen lista para convertir' : 'Archivo listo')
+  } catch {
+    feedback.warn('No pude leer el archivo.')
+  }
+}
+
+function inferLocalConversionIntent(text = '') {
+  const t = String(text || '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+  return /convert|conviert|pasar a|pasa a|a mp3|a pdf|a png|a webp|a docx|formato|extrae.*audio/.test(t)
+}
+
+function hasFileDrag(e) {
+  return [...(e.dataTransfer?.types || [])].some((t) => t === 'Files' || t === 'application/x-moz-file')
+}
+
+function onChatDragEnter(e) {
+  if (!hasFileDrag(e) || sending.value) return
+  e.preventDefault()
+  dropActive.value = true
+}
+
+function onChatDragOver(e) {
+  if (!hasFileDrag(e) || sending.value) return
+  e.preventDefault()
+  e.dataTransfer.dropEffect = 'copy'
+}
+
+function onChatDragLeave(e) {
+  const root = e.currentTarget
+  if (root?.contains?.(e.relatedTarget)) return
+  dropActive.value = false
+}
+
+async function onChatDrop(e) {
+  e.preventDefault()
+  dropActive.value = false
+  if (sending.value) return
+  const file = e.dataTransfer?.files?.[0]
+  if (!file) return
+  await attachChatFile(file, { forConversion: inferLocalConversionIntent(input.value) })
+  nextTick(() => focusInput({ force: true }))
+}
+
 async function onPickPhoto(e) {
   const file = e.target.files?.[0]
   e.target.value = ''
   if (!file || !file.type.startsWith('image/')) return
-  try {
-    pendingImage.value = await compressImageForChat(file, file.name)
-    attachOpen.value = false
-    feedback.soft('Foto lista')
-  } catch {
-    feedback.warn('No pude preparar la foto. Prueba con otra.')
-  }
+  await attachChatFile(file)
 }
 
 function clearPhoto() {
@@ -1341,19 +1447,7 @@ async function onPickFile(e) {
   const file = e.target.files?.[0]
   e.target.value = ''
   if (!file) return
-  if (file.size > 20 * 1024 * 1024) {
-    feedback.warn('Máximo 20 MB por chat. Usa Media Tools para archivos más grandes.')
-    return
-  }
-  try {
-    const dataUrl = await readFileAsDataUrl(file)
-    pendingFile.value = { dataUrl, name: file.name, mime: file.type || 'application/octet-stream' }
-    pendingImage.value = null
-    attachOpen.value = false
-    feedback.soft('Archivo listo')
-  } catch {
-    feedback.warn('No pude leer el archivo.')
-  }
+  await attachChatFile(file)
 }
 
 function toggleMsgMenu(id) {
@@ -1908,6 +2002,21 @@ function formatTime(ts) {
 
         <div class="top-actions">
           <button
+            v-if="canViewAnalytics"
+            type="button"
+            class="ghost-save"
+            title="Analíticas"
+            aria-label="Analíticas"
+            @click="showAnalytics = true"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 8h2v-6H7v6zm0-4h2V7H7v2zm4 8h2v-8h-2v8zm0-6h2V7h-2v2zm4 6h2v-4h-2v4zm0-2h2V7h-2v2z"
+              />
+            </svg>
+          </button>
+          <button
             type="button"
             class="ghost-save"
             :data-on="voiceMode"
@@ -1936,7 +2045,30 @@ function formatTime(ts) {
         </div>
       </header>
 
-      <section class="stage">
+      <section
+        class="stage"
+        :data-drop-active="dropActive"
+        @dragenter.prevent="onChatDragEnter"
+        @dragover.prevent="onChatDragOver"
+        @dragleave="onChatDragLeave"
+        @drop.prevent="onChatDrop"
+      >
+        <Transition name="drop">
+          <div v-if="dropActive && !sending" class="drop-overlay" aria-hidden="true">
+            <div class="drop-overlay-card">
+              <span class="drop-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="40" height="40">
+                  <path
+                    fill="currentColor"
+                    d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"
+                  />
+                </svg>
+              </span>
+              <p class="drop-title">Suelta para adjuntar</p>
+              <span class="drop-sub">Imagen, vídeo o documento</span>
+            </div>
+          </div>
+        </Transition>
         <div ref="threadEl" class="thread" role="log">
           <ThreadHero
             v-if="isFreshThread"
@@ -1965,6 +2097,23 @@ function formatTime(ts) {
                 v-if="item.msg.meta?.dataBlock?.visuals?.length && item.msg.role === 'gara'"
                 :visuals="item.msg.meta.dataBlock.visuals"
               />
+              <div
+                v-if="item.msg.role === 'user' && item.msg.meta?.previewUrl"
+                class="bubble-attachment"
+              >
+                <img
+                  :src="item.msg.meta.previewUrl"
+                  :alt="item.msg.meta.previewName || 'Adjunto'"
+                  loading="lazy"
+                />
+              </div>
+              <div
+                v-else-if="item.msg.role === 'user' && item.msg.meta?.previewName && item.msg.meta?.attachment"
+                class="bubble-attachment file"
+              >
+                <span class="bubble-file-icon" aria-hidden="true">📎</span>
+                <span class="bubble-file-name">{{ item.msg.meta.previewName }}</span>
+              </div>
               <p
                 v-if="item.msg.text"
                 class="bubble-text"
@@ -2110,7 +2259,7 @@ function formatTime(ts) {
           </Transition>
         </div>
 
-        <div class="composer-dock">
+        <div class="composer-dock" :data-drop-active="dropActive">
           <p v-if="queued" class="queue-banner">
             {{
               queued === 1
@@ -2122,20 +2271,22 @@ function formatTime(ts) {
             </button>
           </p>
           <p v-if="voiceError && !voiceHudOpen" class="voice-error">{{ voiceError }}</p>
-          <div v-if="pendingFile" class="photo-preview file-preview">
-            <div class="file-icon" aria-hidden="true">📎</div>
-            <div class="photo-meta">
-              <p>{{ pendingFile.name }}</p>
-              <button type="button" class="photo-clear" @click="clearFile">Quitar</button>
+          <Transition name="attach">
+            <div v-if="pendingFile" key="file" class="photo-preview file-preview">
+              <div class="file-icon" aria-hidden="true">📎</div>
+              <div class="photo-meta">
+                <p>{{ pendingFile.name }}</p>
+                <button type="button" class="photo-clear" @click="clearFile">Quitar</button>
+              </div>
             </div>
-          </div>
-          <div v-else-if="pendingImage" class="photo-preview">
-            <img :src="pendingImage.dataUrl" alt="Foto para iGym" />
-            <div class="photo-meta">
-              <p>Foto para iGym</p>
-              <button type="button" class="photo-clear" @click="clearPhoto">Quitar</button>
+            <div v-else-if="pendingImage" key="photo" class="photo-preview">
+              <img :src="pendingImage.dataUrl" alt="Foto para iGym" />
+              <div class="photo-meta">
+                <p>Foto para iGym</p>
+                <button type="button" class="photo-clear" @click="clearPhoto">Quitar</button>
+              </div>
             </div>
-          </div>
+          </Transition>
           <div
             v-if="!voiceMode && messages.length > 2 && dockChips.length"
             class="dock-chips"
@@ -2152,7 +2303,13 @@ function formatTime(ts) {
               {{ s }}
             </button>
           </div>
-
+          <MediaAttachBar
+            v-if="pendingFile || pendingImage"
+            :file-name="pendingFile?.name || pendingImage?.name || 'Archivo'"
+            :is-image="Boolean(pendingImage || pendingFile?.mime?.startsWith('image/'))"
+            v-model:attachIntent="attachIntent"
+            v-model:targetFormat="targetFormat"
+          />
           <form
             class="composer"
             :data-speaking="speaking"
@@ -2330,6 +2487,7 @@ function formatTime(ts) {
       @export-data="downloadMyData"
       @delete-account="deleteMyAccount"
     />
+    <AnalyticsDashboard :open="showAnalytics" @close="showAnalytics = false" />
     <ToastHost />
   </div>
   <Transition name="lift">
@@ -3013,6 +3171,143 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   flex: 1 1 auto;
   min-height: 0;
   overflow: visible;
+  position: relative;
+}
+.stage[data-drop-active='true'] .thread {
+  transform: scale(0.992);
+  filter: saturate(0.92);
+}
+.stage[data-drop-active='true'] .composer {
+  border-color: color-mix(in srgb, var(--sea) 55%, var(--line));
+  background: color-mix(in srgb, var(--sea-soft) 72%, var(--surface));
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--sea) 28%, transparent),
+    0 8px 24px color-mix(in srgb, var(--sea) 18%, transparent);
+  animation: drop-composer-pulse 1.6s ease-in-out infinite;
+}
+.drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--sea-soft) 42%, transparent);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  border: 2px dashed color-mix(in srgb, var(--sea) 38%, var(--line));
+  border-radius: var(--radius-card);
+  animation: drop-overlay-in 0.28s var(--ease-spring) both;
+}
+.drop-overlay-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 1.1rem 1.35rem;
+  border-radius: calc(var(--radius-card) + 4px);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sea) 35%, var(--line));
+  box-shadow:
+    0 10px 28px color-mix(in srgb, var(--sea-deep) 14%, transparent),
+    var(--glass-shine);
+  animation: drop-card-float 2.2s ease-in-out infinite;
+}
+.drop-icon {
+  display: grid;
+  place-items: center;
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 999px;
+  color: var(--sea-deep);
+  background: color-mix(in srgb, var(--sea-soft) 90%, transparent);
+  animation: drop-icon-pop 0.45s var(--ease-spring) both;
+}
+.drop-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+.drop-sub {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.drop-enter-active,
+.drop-leave-active {
+  transition:
+    opacity 0.22s var(--ease-out),
+    transform 0.28s var(--ease-spring);
+}
+.drop-enter-from,
+.drop-leave-to {
+  opacity: 0;
+  transform: scale(0.985);
+}
+.attach-enter-active {
+  transition:
+    opacity 0.26s var(--ease-out),
+    transform 0.34s var(--ease-spring);
+}
+.attach-leave-active {
+  transition:
+    opacity 0.18s ease,
+    transform 0.22s ease;
+}
+.attach-enter-from {
+  opacity: 0;
+  transform: translateY(10px) scale(0.96);
+}
+.attach-leave-to {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.97);
+}
+.attach-move {
+  transition: transform 0.28s var(--ease-spring);
+}
+@keyframes drop-overlay-in {
+  from {
+    opacity: 0;
+    backdrop-filter: blur(0);
+  }
+  to {
+    opacity: 1;
+    backdrop-filter: blur(3px);
+  }
+}
+@keyframes drop-card-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes drop-icon-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes drop-composer-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--sea) 28%, transparent),
+      0 8px 24px color-mix(in srgb, var(--sea) 18%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--sea) 22%, transparent),
+      0 12px 28px color-mix(in srgb, var(--sea) 24%, transparent);
+  }
 }
 
 .thread {
@@ -3028,7 +3323,10 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   -ms-overflow-style: none;
-  transition: padding-bottom 0.32s var(--ease-out);
+  transition:
+    padding-bottom 0.32s var(--ease-out),
+    transform 0.32s var(--ease-spring),
+    filter 0.32s var(--ease-out);
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 0,
@@ -3069,6 +3367,45 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   overflow: visible;
   background: transparent;
   z-index: 3;
+}
+.composer-dock[data-drop-active='true'] .composer {
+  border-color: color-mix(in srgb, var(--sea) 55%, var(--line));
+}
+
+.photo-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0 0.15rem 0.4rem;
+}
+.photo-preview img {
+  width: 5.2rem;
+  height: 5.2rem;
+  object-fit: cover;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+  animation: attach-thumb-in 0.38s var(--ease-spring) both;
+}
+.file-preview .file-icon {
+  width: 3.2rem;
+  height: 3.2rem;
+  display: grid;
+  place-items: center;
+  font-size: 1.6rem;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--mist) 12%, transparent);
+  animation: attach-thumb-in 0.38s var(--ease-spring) both;
+}
+@keyframes attach-thumb-in {
+  from {
+    opacity: 0;
+    transform: scale(0.88) rotate(-4deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
 }
 .queue-banner {
   margin: 0;
@@ -3144,6 +3481,41 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   background: var(--sea-deep);
   color: #fff;
   border-bottom-right-radius: 0.35rem;
+}
+.bubble-attachment {
+  margin: 0 0 0.35rem;
+  animation: attach-thumb-in 0.38s var(--ease-spring) both;
+}
+.bubble-attachment img {
+  display: block;
+  width: min(14rem, 100%);
+  max-height: 14rem;
+  object-fit: cover;
+  border-radius: var(--radius-card);
+  border: 1px solid color-mix(in srgb, #fff 22%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--sea-deep) 28%, transparent);
+}
+.bubble-attachment.file {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, #fff 14%, var(--sea-deep));
+  border: 1px solid color-mix(in srgb, #fff 18%, transparent);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.bubble-file-icon {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.bubble-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 12rem;
 }
 .bubble[data-role='gara'] .bubble-text {
   background: var(--surface);
@@ -3441,29 +3813,6 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   color: color-mix(in srgb, #c4554a 70%, var(--ink));
   font-size: 0.82rem;
   text-align: center;
-}
-.photo-preview {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  padding: 0 0.15rem 0.4rem;
-}
-.photo-preview img {
-  width: 5.2rem;
-  height: 5.2rem;
-  object-fit: cover;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--line);
-}
-.file-preview .file-icon {
-  width: 3.2rem;
-  height: 3.2rem;
-  display: grid;
-  place-items: center;
-  font-size: 1.6rem;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--mist) 12%, transparent);
 }
 .photo-meta p {
   margin: 0;
@@ -4264,6 +4613,12 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   .action-btn.send.is-launching,
   .composer:focus-within,
   .composer[data-mood='responding'],
+  .stage[data-drop-active='true'] .composer,
+  .drop-overlay-card,
+  .drop-icon,
+  .drop-overlay,
+  .photo-preview img,
+  .file-preview .file-icon,
   .chip,
   .typing-wrap,
   .typing span,
@@ -4275,6 +4630,10 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
     transition: opacity 0.2s ease;
     transform: none !important;
     filter: none !important;
+  }
+  .stage[data-drop-active='true'] .thread {
+    transform: none;
+    filter: none;
   }
   .composer textarea {
     transition: none !important;

@@ -36,6 +36,22 @@ test('decorateAction crea tarjeta de emociones de lectura sin undo', () => {
   assert.match(action.card.items[0], /tristeza/);
 });
 
+test('decorateAction expone descarga y mime en Media Tools', () => {
+  const action = decorateAction({
+    status: 'executed',
+    tool: 'mediatools_convert_file',
+    result: {
+      mensaje: 'Conversión lista: foto.png.',
+      filename: 'foto.png',
+      mime: 'image/png',
+      downloadPath: '/api/downloads/abc',
+    },
+  });
+  assert.equal(action.card.type, 'media');
+  assert.equal(action.card.downloadUrl, '/api/downloads/abc');
+  assert.equal(action.card.downloadMime, 'image/png');
+});
+
 test('enrichPending añade etiqueta humana', () => {
   const pending = enrichPending({
     toolName: 'igym_register_consumo',

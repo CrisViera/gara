@@ -1,6 +1,11 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import DataVisuals from './DataVisuals.vue'
+import {
+  downloadAuthedFile,
+  fetchAuthedBlobUrl,
+  isImageDownload,
+} from '../lib/authedAsset.js'
 
 const props = defineProps({
   card: { type: Object, default: null },
@@ -12,6 +17,48 @@ const props = defineProps({
 const emit = defineEmits(['undo', 'confirm', 'option', 'apply-checks', 'location'])
 
 const checked = ref(new Set())
+const previewSrc = ref('')
+const previewError = ref(false)
+const downloading = ref(false)
+let previewObjectUrl = ''
+
+watch(
+  () => [props.card?.downloadUrl, props.card?.downloadMime, props.card?.downloadName],
+  async () => {
+    if (previewObjectUrl) {
+      URL.revokeObjectURL(previewObjectUrl)
+      previewObjectUrl = ''
+    }
+    previewSrc.value = ''
+    previewError.value = false
+    const card = props.card
+    if (!card?.downloadUrl || !isImageDownload(card)) return
+    try {
+      previewObjectUrl = await fetchAuthedBlobUrl(card.downloadUrl)
+      previewSrc.value = previewObjectUrl
+    } catch {
+      previewError.value = true
+    }
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl)
+})
+
+async function onDownloadClick(e) {
+  e.preventDefault()
+  if (!props.card?.downloadUrl || downloading.value) return
+  downloading.value = true
+  try {
+    await downloadAuthedFile(props.card.downloadUrl, props.card.downloadName || 'archivo')
+  } catch {
+    previewError.value = true
+  } finally {
+    downloading.value = false
+  }
+}
 
 function toggleCheck(key) {
   const next = new Set(checked.value)
@@ -26,6 +73,24 @@ function isChecked(key) {
 
 const checkedList = computed(() => [...checked.value])
 
+const expiryLabel = computed(() => {
+  const ts = props.card?.expiresAt
+  if (!ts) return ''
+  return new Date(ts).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })
+})
+
+const sizeLabel = computed(() => {
+  const card = props.card
+  if (!card?.outputSize && !card?.sourceSize) return ''
+  const fmt = (n) => {
+    if (n == null) return '—'
+    if (n < 1024) return `${n} B`
+    if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`
+  }
+  return `${fmt(card.sourceSize)} → ${fmt(card.outputSize)}`
+})
+
 function applyChecks() {
   if (!checkedList.value.length) return
   emit('apply-checks', checkedList.value)
@@ -39,6 +104,27 @@ function applyChecks() {
       <span class="title">{{ card.title }}</span>
     </header>
     <p v-if="card.body && card.type !== 'clarify' && !card.macros" class="body">{{ card.body }}</p>
+    <p v-if="card.errorHint" class="hint">{{ card.errorHint }}</p>
+
+    <div
+      v-if="card.type === 'media' && (card.sourcePreviewUrl || previewSrc)"
+      class="media-compare"
+    >
+      <figure v-if="card.sourcePreviewUrl" class="thumb before">
+        <figcaption>Original</figcaption>
+        <img :src="card.sourcePreviewUrl" alt="Original" loading="lazy" />
+      </figure>
+      <figure v-if="previewSrc" class="thumb after">
+        <figcaption>{{ (card.conversionFormat || 'Resultado').toString().toUpperCase() }}</figcaption>
+        <img :src="previewSrc" :alt="card.downloadName || 'Convertido'" loading="lazy" />
+      </figure>
+    </div>
+    <figure v-else-if="previewSrc" class="download-preview">
+      <img :src="previewSrc" :alt="card.downloadName || 'Vista previa'" loading="lazy" />
+    </figure>
+
+    <p v-if="sizeLabel" class="size-meta">{{ sizeLabel }}</p>
+    <p v-if="expiryLabel" class="expiry">Disponible hasta {{ expiryLabel }}</p>
 
     <DataVisuals v-if="card.visuals?.length" :visuals="card.visuals" compact />
 
@@ -101,13 +187,27 @@ function applyChecks() {
       <li v-for="(item, i) in card.items" :key="i">{{ item }}</li>
     </ul>
 
+    <figure v-if="previewSrc && card.type !== 'media'" class="download-preview standalone">
+      <img :src="previewSrc" :alt="card.downloadName || 'Vista previa'" loading="lazy" />
+    </figure>
+
+    <a
+      v-if="card.mediatoolsUrl && card.type === 'media'"
+      class="open"
+      :href="card.mediatoolsUrl"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Abrir en Media Tools
+    </a>
+
     <a
       v-if="card.downloadUrl"
       class="open download"
-      :href="card.downloadUrl"
-      download
+      href="#"
+      @click="onDownloadClick"
     >
-      Descargar {{ card.downloadName || 'archivo' }}
+      {{ downloading ? 'Descargando…' : `Descargar ${card.downloadName || 'archivo'}` }}
     </a>
     <a
       v-if="card.openUrl"
@@ -197,6 +297,45 @@ header {
   color: var(--ink-soft);
   white-space: pre-wrap;
 }
+.hint,
+.expiry,
+.size-meta {
+  margin: 0.35rem 0 0;
+  font-size: 0.78rem;
+  color: var(--mist);
+}
+.size-meta {
+  font-weight: 700;
+  color: var(--sea-deep);
+}
+.media-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.55rem;
+}
+.thumb {
+  margin: 0;
+}
+.thumb figcaption {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--mist);
+  margin-bottom: 0.25rem;
+}
+.thumb img {
+  display: block;
+  width: 100%;
+  max-height: 9rem;
+  object-fit: cover;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+}
+.thumb.after img {
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--sea-deep) 14%, transparent);
+}
 .items,
 .checks,
 .emotions {
@@ -209,6 +348,21 @@ header {
 .items {
   padding: 0 0 0 1rem;
   list-style: disc;
+}
+.download-preview {
+  margin: 0.55rem 0 0;
+  padding: 0;
+  animation: preview-in 0.38s var(--ease-spring, cubic-bezier(0.22, 1.35, 0.36, 1)) both;
+}
+.download-preview img {
+  display: block;
+  width: 100%;
+  max-width: 16rem;
+  max-height: 14rem;
+  object-fit: cover;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--sea-deep) 12%, transparent);
 }
 .emotions li,
 .checks li {
@@ -342,6 +496,16 @@ button.open {
   from {
     opacity: 0;
     transform: translateY(var(--enter-y, 14px)) scale(var(--enter-scale, 0.94));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes preview-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
   }
   to {
     opacity: 1;

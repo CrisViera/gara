@@ -24,10 +24,26 @@ function identityStore(req) {
 }
 
 function turnInput(body) {
-  const { message, text, history, pending, lastWrite, image, attachment, fileName, fileMime, location } =
-    body || {};
+  const {
+    message,
+    text,
+    history,
+    pending,
+    lastWrite,
+    image,
+    attachment,
+    fileName,
+    fileMime,
+    location,
+    attachIntent,
+    targetFormat,
+  } = body || {};
+  let userText = message ?? text ?? '';
+  if (targetFormat && !/\b(mp3|png|webp|pdf|docx|m4a|aac|ogg|flac|wav|jpg|jpeg|avif)\b/i.test(userText)) {
+    userText = userText ? `${userText} a ${targetFormat}` : `a ${targetFormat}`;
+  }
   return {
-    text: message ?? text ?? '',
+    text: userText,
     history: Array.isArray(history) ? history : [],
     pending: pending ?? null,
     lastWrite: lastWrite ?? null,
@@ -36,6 +52,8 @@ function turnInput(body) {
     fileName: fileName || attachment?.name || null,
     fileMime: fileMime || attachment?.mime || null,
     location: location || null,
+    attachIntent: attachIntent || null,
+    targetFormat: targetFormat || null,
   };
 }
 

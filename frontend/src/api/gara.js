@@ -282,3 +282,11 @@ export function tryOpenApps(opens) {
     return false
   }
 }
+
+export async function fetchMediaCapabilities() {
+  return request('/api/media/capabilities')
+}
+
+export async function fetchAnalyticsDashboard(days = 30) {
+  return request(`/api/analytics/dashboard?days=${days}`)
+}

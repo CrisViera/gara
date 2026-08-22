@@ -146,6 +146,16 @@ export function buildCard(action) {
   const visuals = visualsFromResult(result);
   const downloadUrl = result.downloadPath || null;
   const downloadName = result.filename || null;
+  const downloadMime = result.mime || null;
+  const expiresAt = result.expiresAt || null;
+  const sourcePreviewUrl = result.sourcePreviewUrl || null;
+  const sourceName = result.sourceName || null;
+  const outputSize = result.size ?? result.outputSize ?? null;
+  const sourceSize = result.sourceSize ?? null;
+  const conversionFormat = result.format || null;
+  const mediatoolsUrl = result.openUrl || result.mediatoolsUrl || null;
+  const errorCode = result.code || null;
+  const errorHint = result.hint || null;
 
   return {
     type,
@@ -169,6 +179,16 @@ export function buildCard(action) {
     visuals,
     downloadUrl,
     downloadName,
+    downloadMime,
+    expiresAt,
+    sourcePreviewUrl,
+    sourceName,
+    outputSize,
+    sourceSize,
+    conversionFormat,
+    mediatoolsUrl,
+    errorCode,
+    errorHint: result.hint || null,
     askLocation: result.type === 'location_request',
   };
 }

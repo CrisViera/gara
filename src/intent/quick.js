@@ -14,6 +14,7 @@ import { extractTaskQueries } from '../adapters/questlyTasks.js';
 import { inferDistanceSport, inferSwimStyle, parseMeters } from '../adapters/igymCardio.js';
 import { inferCreateWorkoutPlan } from '../adapters/igymRoutine.js';
 import { inferBacklogQuick } from '../adapters/backlog.js';
+import { inferYoutubeConversion } from './mediaConvert.js';
 
 /**
  * Acciones frecuentes que no necesitan pasar por el LLM.
@@ -271,6 +272,9 @@ export function inferQuickAction(text, mem, opts = {}) {
   if (!opts.hasLocation && inferLocationNeed(t)) {
     return { tool: 'request_location', args: {} };
   }
+
+  const yt = inferYoutubeConversion(text);
+  if (yt) return { tool: 'mediatools_convert_youtube', args: yt };
 
   return inferUsualIntent(text, mem);
 }

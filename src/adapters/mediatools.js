@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { config } from '../config.js';
+import { signDownloadToken } from '../downloads/token.js';
 
 const META_TTL_MS = 6 * 60 * 60 * 1000; // 6 h
 
@@ -81,6 +82,7 @@ function conversionsDir(userId) {
 export async function storeConversion(userId, buffer, meta) {
   const id = randomUUID();
   const dir = conversionsDir(userId);
+  const createdAt = Date.now();
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, `${id}.bin`), buffer);
   await writeFile(
@@ -88,16 +90,24 @@ export async function storeConversion(userId, buffer, meta) {
     JSON.stringify({
       filename: meta.filename,
       mime: meta.mime,
-      createdAt: Date.now(),
+      createdAt,
+      expiresAt: createdAt + META_TTL_MS,
       userId: String(userId || ''),
+      sourceName: meta.sourceName || null,
+      sourceMime: meta.sourceMime || null,
+      sourceSize: meta.sourceSize ?? null,
+      intentFormat: meta.intentFormat || null,
     }),
   );
+  const token = signDownloadToken(userId, id);
   return {
     id,
     filename: meta.filename,
     mime: meta.mime,
     size: buffer.length,
-    downloadPath: `/api/downloads/${id}`,
+    downloadPath: `/api/downloads/${id}?token=${encodeURIComponent(token)}`,
+    expiresAt: createdAt + META_TTL_MS,
+    mediatoolsUrl: config.apps.mediatools?.appUrl || null,
   };
 }
 
@@ -119,7 +129,7 @@ export async function readConversion(userId, id) {
   }
 }
 
-async function saveStreamResponse(res, userId) {
+async function saveStreamResponse(res, userId, extraMeta = {}) {
   const cd = res.headers.get('content-disposition') || '';
   const xf = res.headers.get('x-filename');
   let filename = decodeFilename(cd);
@@ -133,14 +143,16 @@ async function saveStreamResponse(res, userId) {
   filename = filename || 'convertido.bin';
   const mime = res.headers.get('content-type') || 'application/octet-stream';
   const buffer = Buffer.from(await res.arrayBuffer());
-  return storeConversion(userId, buffer, { filename, mime });
+  return storeConversion(userId, buffer, { filename, mime, ...extraMeta });
 }
 
 /**
  * @param {{ dataUrl?: string, buffer?: Buffer, name?: string, mime?: string }} file
  * @param {{ type: string, format?: string, kind?: string, operation?: string }} intent
+ * @param {string|null} userId
+ * @param {{ onPhase?: (phase: string) => void }} [opts]
  */
-export async function runMediaConversion(file, intent, userId) {
+export async function runMediaConversion(file, intent, userId, opts = {}) {
   if (config.dryRun) {
     return {
       type: 'media_conversion',
@@ -165,6 +177,8 @@ export async function runMediaConversion(file, intent, userId) {
   const base = apiBase();
   if (!base) throw new Error('Media Tools no configurado.');
 
+  opts.onPhase?.('Subiendo archivo…');
+
   const form = new FormData();
   form.append('file', new Blob([buffer], { type: mime }), name);
 
@@ -181,6 +195,8 @@ export async function runMediaConversion(file, intent, userId) {
     form.append('kind', intent.kind === 'audio' ? 'audio' : 'video');
   }
 
+  opts.onPhase?.('Convirtiendo en Media Tools…');
+
   const res = await fetch(endpoint, {
     method: 'POST',
     body: form,
@@ -191,7 +207,14 @@ export async function runMediaConversion(file, intent, userId) {
     throw new Error(await parseErrorResponse(res));
   }
 
-  const stored = await saveStreamResponse(res, userId);
+  opts.onPhase?.('Guardando resultado…');
+
+  const stored = await saveStreamResponse(res, userId, {
+    sourceName: name,
+    sourceMime: mime,
+    sourceSize: buffer.length,
+    intentFormat: intent.format || intent.operation || null,
+  });
   return {
     type: 'media_conversion',
     mensaje: `Conversión lista: ${stored.filename}.`,
@@ -199,7 +222,12 @@ export async function runMediaConversion(file, intent, userId) {
     mime: stored.mime,
     size: stored.size,
     downloadPath: stored.downloadPath,
+    expiresAt: stored.expiresAt,
+    mediatoolsUrl: stored.mediatoolsUrl,
     format: intent.format || intent.operation,
+    sourceName: name,
+    sourceMime: mime,
+    sourceSize: buffer.length,
   };
 }
 
@@ -226,7 +254,11 @@ export async function convertYoutubeAudio(url, format = 'mp3', userId) {
     throw new Error(await parseErrorResponse(res));
   }
 
-  const stored = await saveStreamResponse(res, userId);
+  const stored = await saveStreamResponse(res, userId, {
+    sourceName: url,
+    sourceMime: 'text/url',
+    intentFormat: format,
+  });
   return {
     type: 'media_conversion',
     mensaje: `Audio listo: ${stored.filename}.`,
@@ -234,6 +266,8 @@ export async function convertYoutubeAudio(url, format = 'mp3', userId) {
     mime: stored.mime,
     size: stored.size,
     downloadPath: stored.downloadPath,
+    expiresAt: stored.expiresAt,
+    mediatoolsUrl: stored.mediatoolsUrl,
     source: 'youtube',
     format,
   };
