@@ -2,6 +2,9 @@ import { readEvents } from './store.js';
 import { loadUsers } from '../identity/store.js';
 import { buildOpsMetrics, percentile } from './ops.js';
 import { ensureDailyAggregates } from './daily.js';
+import { buildComparison } from './compare.js';
+import { attachEventLabels, KPI_HELP } from './labels.js';
+import { mergeEventsByDay } from './series.js';
 import {
   canAccessAnalyticsSection,
   CAPABILITIES,
@@ -160,6 +163,20 @@ export function aggregateEvents(events, { userCount = 0, rangeDays = 30, sinceMs
     chatTurns,
   });
 
+  const funnel = {
+    steps: [
+      { id: 'chat', label: 'Turnos de chat', count: chatTurns },
+      { id: 'attempt', label: 'Conversiones intentadas', count: conversionTotal },
+      { id: 'ok', label: 'Conversiones correctas', count: conversionsOk },
+      { id: 'download', label: 'Descargas', count: downloads },
+    ],
+    rates: {
+      chatToAttempt: pct(conversionTotal, chatTurns),
+      attemptToOk: pct(conversionsOk, conversionTotal),
+      okToDownload: pct(downloads, conversionsOk),
+    },
+  };
+
   return {
     rangeDays,
     sinceMs,
@@ -189,9 +206,11 @@ export function aggregateEvents(events, { userCount = 0, rangeDays = 30, sinceMs
         .map(([date, set]) => ({ date, count: set.size })),
     },
     breakdown: {
-      byType: [...byType.entries()]
-        .map(([type, count]) => ({ type, count }))
-        .sort((a, b) => b.count - a.count),
+      byType: attachEventLabels(
+        [...byType.entries()]
+          .map(([type, count]) => ({ type, count }))
+          .sort((a, b) => b.count - a.count),
+      ),
       byFormat: [...byFormat.entries()]
         .map(([format, count]) => ({ format, count }))
         .sort((a, b) => b.count - a.count)
@@ -246,6 +265,7 @@ export function aggregateEvents(events, { userCount = 0, rangeDays = 30, sinceMs
         .slice(0, 10),
     },
     ops,
+    funnel,
     users: {
       dau,
       wau,
@@ -260,11 +280,24 @@ export function aggregateEvents(events, { userCount = 0, rangeDays = 30, sinceMs
 }
 
 export function buildAnalyticsDashboard({ days = 30, user = null } = {}) {
-  const sinceMs = Date.now() - days * 24 * 60 * 60 * 1000;
+  const msDay = 24 * 60 * 60 * 1000;
+  const sinceMs = Date.now() - days * msDay;
+  const prevSinceMs = sinceMs - days * msDay;
   const users = loadUsers();
   ensureDailyAggregates({ days, userCount: users.length });
+
   const events = readEvents({ sinceMs });
+  const prevEvents = readEvents({ sinceMs: prevSinceMs, untilMs: sinceMs - 1 });
   const full = aggregateEvents(events, { userCount: users.length, rangeDays: days, sinceMs });
+  const previous = aggregateEvents(prevEvents, {
+    userCount: users.length,
+    rangeDays: days,
+    sinceMs: prevSinceMs,
+  });
+
+  const comparison = buildComparison(full.totals, previous.totals);
+  const eventsByDay = mergeEventsByDay(full.series.eventsByDay, { days, userCount: users.length });
+  const empty = full.totals.events === 0;
 
   const access = {
     overview: canAccessAnalyticsSection(user, 'overview'),
@@ -278,6 +311,10 @@ export function buildAnalyticsDashboard({ days = 30, user = null } = {}) {
   const out = {
     rangeDays: days,
     generatedAt: full.generatedAt,
+    empty,
+    comparison,
+    funnel: full.funnel,
+    kpiHelp: KPI_HELP,
     access,
     capabilities: normalizeCapabilities(user?.capabilities),
   };
@@ -285,7 +322,10 @@ export function buildAnalyticsDashboard({ days = 30, user = null } = {}) {
   if (access.overview) {
     out.overview = {
       totals: full.totals,
-      series: full.series,
+      series: {
+        ...full.series,
+        eventsByDay,
+      },
       breakdown: {
         byType: full.breakdown.byType,
       },

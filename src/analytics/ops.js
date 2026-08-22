@@ -44,6 +44,8 @@ export function buildOpsMetrics({
       level: 'warning',
       code: 'LOW_CONVERSION_RATE',
       message: `Tasa de conversión baja (${convRate}%) en el periodo.`,
+      actionTab: 'media',
+      actionLabel: 'Ver conversiones',
     });
   }
 
@@ -52,7 +54,9 @@ export function buildOpsMetrics({
     alerts.push({
       level: 'warning',
       code: 'HIGH_TOOL_FAILURE',
-      message: `Muchos fallos de tools (${100 - toolRate}% error).`,
+      message: `Muchos fallos de herramientas (${100 - toolRate}% error).`,
+      actionTab: 'apps',
+      actionLabel: 'Ver herramientas',
     });
   }
 
@@ -63,6 +67,8 @@ export function buildOpsMetrics({
       level: 'critical',
       code: 'ERROR_SPIKE',
       message: `${recentFails} errores en la última hora.`,
+      actionTab: 'ops',
+      actionLabel: 'Ver errores',
     });
   }
 
@@ -70,7 +76,9 @@ export function buildOpsMetrics({
     alerts.push({
       level: 'info',
       code: 'NO_LLM_USAGE',
-      message: 'Hay actividad de chat pero ningún turno LLM registrado.',
+      message: 'Hay actividad de chat pero ningún turno con modelo registrado.',
+      actionTab: 'product',
+      actionLabel: 'Ver producto',
     });
   }
 

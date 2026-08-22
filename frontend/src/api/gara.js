@@ -290,3 +290,20 @@ export async function fetchMediaCapabilities() {
 export async function fetchAnalyticsDashboard(days = 30) {
   return request(`/api/analytics/dashboard?days=${days}`)
 }
+
+export async function exportAnalyticsCsv(days = 30) {
+  const res = await fetch(`/api/analytics/export?days=${days}`, {
+    headers: headers(),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(data.error || `Error ${res.status}`)
+  }
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `gara-analiticas-${days}d.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+}
