@@ -32,6 +32,12 @@ const igymAppUrl = process.env.IGYM_APP_URL || 'https://igym.cristianvieracruz.e
 const quefaltaAppUrl = process.env.QUEFALTA_APP_URL || 'https://quefalta.cristianvieracruz.es';
 const musametricaAppUrl = process.env.MUSAMETRICA_APP_URL || 'https://musametrica.cristianvieracruz.es';
 const questlyAppUrl = process.env.QUESTLY_APP_URL || 'https://questly.cristianvieracruz.es';
+const mediaToolsAppUrl =
+  process.env.MEDIA_TOOLS_APP_URL || 'https://mediatools.cristianvieracruz.es';
+const mediaToolsApiFallback =
+  process.env.NODE_ENV === 'production'
+    ? 'https://mediatools.cristianvieracruz.es/api'
+    : 'http://127.0.0.1:4321/api';
 
 export const config = {
   port: Number(process.env.PORT || 4050),
@@ -58,6 +64,8 @@ export const config = {
   jwtSecret: process.env.GARA_JWT_SECRET?.trim() || process.env.GARA_API_KEY?.trim() || 'gara-dev-jwt-change-me',
   identityVaultKey: process.env.GARA_VAULT_KEY?.trim() || '',
   identityFile: process.env.GARA_IDENTITY_FILE || join(process.cwd(), 'data', 'identity.json'),
+  conversionsDir: process.env.GARA_CONVERSIONS_DIR || join(process.cwd(), 'data', 'conversions'),
+  maxAttachmentBytes: Number(process.env.GARA_MAX_ATTACHMENT_BYTES || 20 * 1024 * 1024),
   tlsCert: process.env.GARA_TLS_CERT || '',
   tlsKey: process.env.GARA_TLS_KEY || '',
   apps: {
@@ -87,6 +95,10 @@ export const config = {
       baseUrl: resolveApiBase(process.env.QUESTLY_API_BASE, questlyAppUrl, 'http://localhost:8002/api'),
       token: process.env.QUESTLY_TOKEN || '',
       appUrl: questlyAppUrl,
+    },
+    mediatools: {
+      apiBase: resolveApiBase(process.env.MEDIA_TOOLS_API_BASE, mediaToolsAppUrl, mediaToolsApiFallback),
+      appUrl: mediaToolsAppUrl.replace(/\/$/, ''),
     },
   },
 };

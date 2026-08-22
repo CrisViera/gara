@@ -18,6 +18,7 @@ import {
 } from './api/gara.js'
 import AccountPanel from './components/AccountPanel.vue'
 import ActionCard from './components/ActionCard.vue'
+import DataVisuals from './components/DataVisuals.vue'
 import AuthScreen from './components/AuthScreen.vue'
 import BootSplash from './components/BootSplash.vue'
 import CookieBanner from './components/CookieBanner.vue'
@@ -106,8 +107,10 @@ const convQuery = ref('')
 const renamingId = ref(null)
 const renameDraft = ref('')
 const pendingImage = ref(null)
+const pendingFile = ref(null)
 const photoInputEl = ref(null)
 const cameraInputEl = ref(null)
+const fileInputEl = ref(null)
 const attachOpen = ref(false)
 const msgMenuId = ref(null)
 const expandedData = ref(null)
@@ -132,7 +135,9 @@ const conversations = ref(store.list())
 const active = computed(() => conversations.value.find((c) => c.id === activeId.value) || null)
 const messages = computed(() => active.value?.messages || [])
 const pending = computed(() => active.value?.pending || null)
-const canSend = computed(() => (input.value.trim().length > 0 || pendingImage.value) && !sending.value)
+const canSend = computed(
+  () => (input.value.trim().length > 0 || pendingImage.value || pendingFile.value) && !sending.value,
+)
 const displayName = computed(() => {
   const raw = String(user.value?.name || '').trim()
   const first = raw.split(/\s+/)[0] || ''
@@ -1035,7 +1040,7 @@ function toggleTts() {
 async function submit(text, opts = {}) {
   if (!active.value) return
   const content = String(text ?? input.value).trim()
-  if ((!content && !pendingImage.value) || sending.value) return
+  if ((!content && !pendingImage.value && !pendingFile.value) || sending.value) return
   const fromVoiceUi = Boolean(opts.fromVoice || voiceMode.value || voiceHudOpen.value)
   if (fromVoiceUi) {
     voiceHold.value = true
@@ -1054,9 +1059,9 @@ async function submit(text, opts = {}) {
     {
       id: msgId,
       role: 'user',
-      text: content || 'Foto de comida',
+      text: content || (pendingFile.value ? pendingFile.value.name : 'Foto de comida'),
       at: Date.now(),
-      meta: pendingImage.value ? { photo: true } : undefined,
+      meta: pendingImage.value ? { photo: true } : pendingFile.value ? { attachment: true } : undefined,
     },
   ]
   persistActive({
@@ -1071,11 +1076,28 @@ async function submit(text, opts = {}) {
   greetingChips.value = []
   attachOpen.value = false
   nextTick(resizeInput)
-  let image = pendingImage.value?.dataUrl || null
-  pendingImage.value = null
+  let image = null
+  let attachment = null
+  if (pendingFile.value) {
+    attachment = { ...pendingFile.value }
+    pendingFile.value = null
+    if (attachment.mime?.startsWith('image/')) {
+      image = attachment.dataUrl
+    }
+  } else if (pendingImage.value) {
+    image = pendingImage.value.dataUrl
+    attachment = {
+      dataUrl: pendingImage.value.dataUrl,
+      name: pendingImage.value.name || 'foto.jpg',
+      mime: 'image/jpeg',
+    }
+    pendingImage.value = null
+  }
   if (image && image.length > 900_000) {
     try {
-      image = (await compressImageForChat(image, 'foto.jpg')).dataUrl
+      const compressed = await compressImageForChat(image, attachment?.name || 'foto.jpg')
+      image = compressed.dataUrl
+      if (attachment) attachment = { ...attachment, dataUrl: compressed.dataUrl, name: compressed.name }
     } catch {
       /* keep original */
     }
@@ -1088,7 +1110,7 @@ async function submit(text, opts = {}) {
     feedback.haptic('light')
   }
   sending.value = true
-  streamPhase.value = image ? 'Mirando la foto…' : 'Pensando…'
+  streamPhase.value = attachment && !image ? 'Preparando conversión…' : image ? 'Mirando la foto…' : 'Pensando…'
 
   const history = nextMessages
     .filter((m) => m.role === 'user' || m.role === 'gara')
@@ -1105,6 +1127,9 @@ async function submit(text, opts = {}) {
     pending: active.value.pending,
     lastWrite: findLastWrite(nextMessages),
     image,
+    attachment,
+    fileName: attachment?.name || null,
+    fileMime: attachment?.mime || null,
     location: geo.payload(),
   }
 
@@ -1299,6 +1324,38 @@ function clearPhoto() {
   pendingImage.value = null
 }
 
+function clearFile() {
+  pendingFile.value = null
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(reader.error || new Error('No pude leer el archivo'))
+    reader.readAsDataURL(file)
+  })
+}
+
+async function onPickFile(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  if (file.size > 20 * 1024 * 1024) {
+    feedback.warn('Máximo 20 MB por chat. Usa Media Tools para archivos más grandes.')
+    return
+  }
+  try {
+    const dataUrl = await readFileAsDataUrl(file)
+    pendingFile.value = { dataUrl, name: file.name, mime: file.type || 'application/octet-stream' }
+    pendingImage.value = null
+    attachOpen.value = false
+    feedback.soft('Archivo listo')
+  } catch {
+    feedback.warn('No pude leer el archivo.')
+  }
+}
+
 function toggleMsgMenu(id) {
   msgMenuId.value = msgMenuId.value === id ? null : id
   attachOpen.value = false
@@ -1336,7 +1393,9 @@ function onCardOption(opt, msg, action) {
     return
   }
   if (label.startsWith('Abrir ')) {
-    const url = action?.card?.openUrl
+    const url =
+      action?.card?.openUrl ||
+      (label.includes('Media Tools') ? 'https://mediatools.cristianvieracruz.es' : null)
     if (url) window.open(url, '_blank', 'noopener,noreferrer')
     else {
       accountFocus.value = action?.card?.appKey || ''
@@ -1902,6 +1961,10 @@ function formatTime(ts) {
               :class="{ arriving: launchingId === item.msg.id }"
               v-show="!(item.msg.streaming && !item.msg.text && !(item.msg.meta?.actions || []).length)"
             >
+              <DataVisuals
+                v-if="item.msg.meta?.dataBlock?.visuals?.length && item.msg.role === 'gara'"
+                :visuals="item.msg.meta.dataBlock.visuals"
+              />
               <p
                 v-if="item.msg.text"
                 class="bubble-text"
@@ -2059,7 +2122,14 @@ function formatTime(ts) {
             </button>
           </p>
           <p v-if="voiceError && !voiceHudOpen" class="voice-error">{{ voiceError }}</p>
-          <div v-if="pendingImage" class="photo-preview">
+          <div v-if="pendingFile" class="photo-preview file-preview">
+            <div class="file-icon" aria-hidden="true">📎</div>
+            <div class="photo-meta">
+              <p>{{ pendingFile.name }}</p>
+              <button type="button" class="photo-clear" @click="clearFile">Quitar</button>
+            </div>
+          </div>
+          <div v-else-if="pendingImage" class="photo-preview">
             <img :src="pendingImage.dataUrl" alt="Foto para iGym" />
             <div class="photo-meta">
               <p>Foto para iGym</p>
@@ -2095,7 +2165,7 @@ function formatTime(ts) {
               ref="inputEl"
               v-model="input"
               rows="1"
-              :placeholder="listening ? 'Te escucho…' : voiceMode ? 'Habla o escribe…' : pendingImage ? 'Añade un detalle o envía la foto…' : 'Escríbeme o dicta…'"
+              :placeholder="listening ? 'Te escucho…' : voiceMode ? 'Habla o escribe…' : pendingFile ? 'Di el formato (mp3, pdf, webp…)…' : pendingImage ? 'Añade un detalle o envía la foto…' : 'Escríbeme o dicta…'"
               @keydown="onKeydown"
               @focus="composerFocused = true"
               @blur="onComposerBlur"
@@ -2117,9 +2187,33 @@ function formatTime(ts) {
                 capture="environment"
                 @change="onPickPhoto"
               />
+              <input
+                ref="fileInputEl"
+                class="sr-only"
+                type="file"
+                accept="audio/*,video/*,image/*,.pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.mp3,.mp4,.mov,.mkv,.wav,.flac"
+                @change="onPickFile"
+              />
               <div class="attach-wrap">
                 <Transition name="fan">
                   <div v-if="attachOpen" class="attach-fan" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      class="action-btn attach-opt"
+                      style="--i: 2"
+                      aria-label="Archivo para convertir"
+                      title="Convertir archivo"
+                      @pointerdown="keepComposerFocus"
+                      @click="fileInputEl?.click(); attachOpen = false"
+                    >
+                      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                        <path
+                          fill="currentColor"
+                          d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm-1 2 5 5h-5V4zM8 13h8v2H8v-2zm0 4h5v2H8v-2z"
+                        />
+                      </svg>
+                    </button>
                     <button
                       type="button"
                       role="menuitem"
@@ -3360,6 +3454,16 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   object-fit: cover;
   border-radius: var(--radius-card);
   border: 1px solid var(--line);
+}
+.file-preview .file-icon {
+  width: 3.2rem;
+  height: 3.2rem;
+  display: grid;
+  place-items: center;
+  font-size: 1.6rem;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--mist) 12%, transparent);
 }
 .photo-meta p {
   margin: 0;

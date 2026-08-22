@@ -21,6 +21,7 @@ import { enrichLocation, formatPlaceReply, sanitizeCoords } from '../location/pl
 import { inferUndo } from '../intent/undo.js';
 import { POLICY_MESSAGES } from '../policy/autonomy.js';
 import { decorateAction, emitReplyChunks, enrichPending } from '../present/cards.js';
+import { buildVisuals } from '../present/visuals.js';
 import { humanToolLabel, phaseLabel, toolApp } from '../present/labels.js';
 import { getMemory, learnFromUtterance, rememberFromAction, rememberThreadContext } from '../memory/store.js';
 import { describeFoodImage } from './vision.js';
@@ -35,6 +36,15 @@ import {
   sliceHistory,
   verifiedBlocksFromActions,
 } from './context.js';
+import {
+  attachmentFromTurn,
+  inferMediaConversionIntent,
+  inferYoutubeConversion,
+  isFoodPhotoIntent,
+  parseConversionIntent,
+} from '../intent/mediaConvert.js';
+import { clearTurnContext, setTurnContext } from './turnContext.js';
+import { runMediaConversion } from '../adapters/mediatools.js';
 
 /**
  * @typedef {object} PendingConfirmation
@@ -46,6 +56,13 @@ import {
  * Procesa un turno de chat de Gara (tono humano + tools internas).
  */
 export async function handleTurn(input = {}) {
+  clearTurnContext();
+  const attachment = attachmentFromTurn(input);
+  setTurnContext({
+    attachment,
+    fileName: input.fileName || null,
+    fileMime: input.fileMime || null,
+  });
   const streamState = { streamed: false };
   const onToken =
     typeof input.onEvent === 'function'
@@ -55,14 +72,19 @@ export async function handleTurn(input = {}) {
         }
       : undefined;
   input.onEvent?.({ type: 'phase', phase: 'Interpretando…' });
-  const result = await runTurn({ ...input, onToken, onEvent: input.onEvent });
-  return deliverTurn(result, input.onEvent, streamState);
+  try {
+    const result = await runTurn({ ...input, attachment, onToken, onEvent: input.onEvent });
+    return deliverTurn(result, input.onEvent, streamState);
+  } finally {
+    clearTurnContext();
+  }
 }
 
 async function deliverTurn(result, onEvent, streamState) {
   const actions = (result.actions || []).map(decorateAction);
   const pending = enrichPending(result.pending);
-  const out = { ...result, actions, pending };
+  const dataBlock = enrichDataBlock({ ...result, actions });
+  const out = { ...result, actions, pending, dataBlock };
   delete out._streamedReply;
   if (typeof onEvent === 'function') {
     for (const action of actions) {
@@ -79,7 +101,33 @@ async function deliverTurn(result, onEvent, streamState) {
   return out;
 }
 
-async function runTurn({ text, history = [], pending = null, lastWrite = null, onToken, onEvent, image = null, location = null }) {
+function enrichDataBlock(result) {
+  const base = result.dataBlock || dataBlockFromActions(result.actions || []);
+  const visuals = buildVisuals({
+    actions: result.actions || [],
+    reply: result.reply || '',
+    dataBlock: base,
+  });
+  if (!visuals.length && !base) return null;
+  return {
+    ...(base || { title: 'Datos', mensaje: '' }),
+    visuals,
+  };
+}
+
+async function runTurn({
+  text,
+  history = [],
+  pending = null,
+  lastWrite = null,
+  onToken,
+  onEvent,
+  image = null,
+  attachment = null,
+  fileName = null,
+  fileMime = null,
+  location = null,
+}) {
   refreshIdentityLinks();
   const identity = getIdentity();
   const userId = identity?.user?.id || null;
@@ -88,8 +136,57 @@ async function runTurn({ text, history = [], pending = null, lastWrite = null, o
     identity.location = (await enrichLocation(coords)) || coords;
   }
   let userText = String(text || '').trim();
+  const file = attachment || attachmentFromTurn({ image, fileName, fileMime });
 
-  if (image) {
+  const yt = inferYoutubeConversion(userText);
+  if (yt) {
+    onEvent?.({ type: 'phase', phase: 'Extrayendo audio…' });
+    return handleLocalAuto('mediatools_convert_youtube', yt, onEvent);
+  }
+
+  if (
+    file &&
+    !isFoodPhotoIntent(userText, file) &&
+    (inferMediaConversionIntent(userText) || !String(file.mime || '').startsWith('image/'))
+  ) {
+    const intent = parseConversionIntent(userText, file);
+    if (intent) {
+      onEvent?.({ type: 'phase', phase: 'Convirtiendo archivo…' });
+      try {
+        const result = await runMediaConversion(file, intent, userId);
+        const reply = result.dry_run
+          ? result.mensaje
+          : `Listo. Tienes ${result.filename} listo para descargar.`;
+        return {
+          reply,
+          pending: null,
+          actions: [{ status: 'executed', tool: 'mediatools_convert_file', result }],
+        };
+      } catch (err) {
+        return {
+          reply: `No pude convertirlo en Media Tools: ${err.message}. ¿Probamos otro formato o abres Media Tools?`,
+          pending: null,
+          actions: [
+            {
+              status: 'error',
+              tool: 'mediatools_convert_file',
+              error: err.message,
+              options: ['Abrir Media Tools', 'Reintentar'],
+            },
+          ],
+        };
+      }
+    }
+    if (!userText) {
+      return {
+        reply: 'He recibido el archivo. ¿A qué formato lo convierto? (mp3, pdf, webp, docx…)',
+        pending: null,
+        actions: [],
+      };
+    }
+  }
+
+  if (image && isFoodPhotoIntent(userText, file)) {
     onEvent?.({ type: 'phase', phase: 'Mirando la foto…' });
     const food = await describeFoodImage(image);
     if (food?.items?.length || food?.alimento) {
@@ -1041,6 +1138,10 @@ async function offlineHeuristic(userText) {
 
   if (/questly|tarea(s)? pendiente/.test(t)) {
     return handleLocalAuto('questly_list_pending_tasks', {});
+  }
+
+  if (/media tools|mediatools|convertir|conversi[oó]n de (audio|v[ií]deo|imagen|pdf)/.test(t)) {
+    return handleLocalAuto('mediatools_get_capabilities', {});
   }
 
   return {

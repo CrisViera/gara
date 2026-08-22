@@ -164,13 +164,15 @@ export function dataBlockFromActions(actions = []) {
     if (a.status !== 'executed') continue;
     const r = a.result || {};
     if (r.macros || (Array.isArray(r.meals) && r.meals.length) || r.mensaje) {
-      return {
+      const block = {
         title: 'Datos',
         mensaje: r.mensaje || r.message || '',
         macros: r.macros || null,
         meals: Array.isArray(r.meals) ? r.meals : null,
         items: Array.isArray(r.items) ? r.items.slice(0, 20) : null,
+        visuals: [],
       };
+      return block;
     }
   }
   return null;

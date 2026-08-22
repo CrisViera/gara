@@ -81,6 +81,9 @@ MUSAMETRICA_APP_URL=https://musametrica.cristianvieracruz.es
 
 QUESTLY_API_BASE=https://questly.cristianvieracruz.es/api
 QUESTLY_APP_URL=https://questly.cristianvieracruz.es
+
+MEDIA_TOOLS_API_BASE=https://mediatools.cristianvieracruz.es/api
+MEDIA_TOOLS_APP_URL=https://mediatools.cristianvieracruz.es
 ```
 
 ### Montar en Jenkins

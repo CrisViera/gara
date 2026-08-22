@@ -61,6 +61,9 @@ export const TOOL_LABELS = {
   gara_prepare_day: 'preparar el día',
   gara_set_habit: 'guardar un hábito',
   open_app: 'abrir una app',
+  mediatools_get_capabilities: 'consultar formatos de Media Tools',
+  mediatools_convert_youtube: 'extraer audio de YouTube',
+  mediatools_convert_file: 'convertir un archivo',
 };
 
 export const WRITE_TOOLS = new Set([
@@ -115,6 +118,7 @@ export function toolApp(name) {
   if (String(name || '').startsWith('quefalta_')) return 'QueFalta';
   if (String(name || '').startsWith('musametrica_')) return 'MusaMetrica';
   if (String(name || '').startsWith('questly_')) return 'Questly';
+  if (String(name || '').startsWith('mediatools_')) return 'Media Tools';
   return 'Gara';
 }
 
@@ -124,12 +128,14 @@ export function toolAppKey(name) {
   if (String(name || '').startsWith('quefalta_')) return 'quefalta';
   if (String(name || '').startsWith('musametrica_')) return 'musametrica';
   if (String(name || '').startsWith('questly_')) return 'questly';
+  if (String(name || '').startsWith('mediatools_')) return 'mediatools';
   return 'gara';
 }
 
 export function phaseLabel(toolName) {
   if (!toolName) return 'Pensando…';
   if (toolName === 'open_app') return 'Preparando el enlace…';
+  if (String(toolName || '').startsWith('mediatools_convert')) return 'Convirtiendo en Media Tools…';
   if (toolName === 'ask_clarification') return 'Pensando…';
   if (toolName === 'request_location') return 'Pidiendo ubicación…';
   const app = toolApp(toolName);

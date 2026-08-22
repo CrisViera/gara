@@ -1,5 +1,6 @@
 import { humanToolLabel, pickRemoteId, toolApp, toolAppKey, WRITE_TOOLS } from './labels.js';
 import { getAppCatalogEntry } from '../identity/catalog.js';
+import { visualsFromResult } from './visuals.js';
 
 function compactResult(result) {
   if (!result || typeof result !== 'object') return {};
@@ -36,6 +37,7 @@ function cardType(tool, action) {
   if (tool === 'quefalta_query_stock' || tool === 'quefalta_register_consumption' || tool === 'quefalta_add_to_pantry' || tool === 'quefalta_register_purchase' || tool === 'quefalta_query_menu' || tool === 'quefalta_query_price') return 'stock';
   if (tool === 'questly_list_pending_tasks' || tool === 'questly_complete_task' || tool === 'questly_list_history' || tool === 'questly_list_rewards' || tool === 'questly_redeem_reward' || tool === 'questly_create_task' || tool === 'questly_list_reviews' || tool === 'questly_review_item' || tool === 'questly_parent_plan') return 'tasks';
   if (tool === 'musametrica_list_recent_poems' || tool === 'musametrica_create_poem' || tool === 'musametrica_get_poem' || tool === 'musametrica_revise_poem') return 'poem';
+  if (String(tool || '').startsWith('mediatools_')) return 'media';
   if (tool === 'mindra_list_notes' || tool === 'mindra_create_note' || tool === 'mindra_thought_record' || tool === 'mindra_couple_task') return 'emotion';
   return 'generic';
 }
@@ -141,6 +143,9 @@ export function buildCard(action) {
         }
       : null;
   const macros = result.macros || null;
+  const visuals = visualsFromResult(result);
+  const downloadUrl = result.downloadPath || null;
+  const downloadName = result.filename || null;
 
   return {
     type,
@@ -161,6 +166,9 @@ export function buildCard(action) {
     checks,
     serie,
     macros,
+    visuals,
+    downloadUrl,
+    downloadName,
     askLocation: result.type === 'location_request',
   };
 }

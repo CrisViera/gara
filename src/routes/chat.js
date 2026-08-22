@@ -24,13 +24,17 @@ function identityStore(req) {
 }
 
 function turnInput(body) {
-  const { message, text, history, pending, lastWrite, image, location } = body || {};
+  const { message, text, history, pending, lastWrite, image, attachment, fileName, fileMime, location } =
+    body || {};
   return {
     text: message ?? text ?? '',
     history: Array.isArray(history) ? history : [],
     pending: pending ?? null,
     lastWrite: lastWrite ?? null,
-    image: image || null,
+    image: image || attachment?.dataUrl || null,
+    attachment: attachment || null,
+    fileName: fileName || attachment?.name || null,
+    fileMime: fileMime || attachment?.mime || null,
     location: location || null,
   };
 }

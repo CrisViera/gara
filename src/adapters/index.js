@@ -56,6 +56,13 @@ import {
   garaPrepareDay,
   garaSetHabit,
 } from './backlog.js';
+import {
+  convertYoutubeAudio,
+  fetchMediaHealth,
+  runMediaConversion,
+} from './mediatools.js';
+import { getTurnContext } from '../orchestrator/turnContext.js';
+import { parseConversionIntent } from '../intent/mediaConvert.js';
 
 export async function apiFetch(appKey, path, { method = 'GET', body, requireToken = true } = {}) {
   assertAppConfigured(appKey, { requireToken });
@@ -837,6 +844,53 @@ export const adapters = {
   },
   async gara_set_habit(args) {
     return garaSetHabit(args, { apiFetch, dryRun: config.dryRun });
+  },
+
+  async mediatools_get_capabilities() {
+    const data = await fetchMediaHealth();
+    const formats = [
+      ...(data.formats || []),
+      ...(data.imageFormats || []),
+      ...(data.documentOperations || []),
+    ].filter(Boolean);
+    return {
+      type: 'media_capabilities',
+      mensaje: data.mensaje || 'Media Tools disponible.',
+      formats: [...new Set(formats)],
+      libreOffice: data.libreOffice,
+      sharp: data.sharp,
+      dry_run: data.dry_run,
+    };
+  },
+
+  async mediatools_convert_youtube(args) {
+    const userId = getIdentity()?.user?.id;
+    return convertYoutubeAudio(String(args.url || '').trim(), args.format || 'mp3', userId);
+  },
+
+  async mediatools_convert_file(args) {
+    const userId = getIdentity()?.user?.id;
+    const file = getTurnContext().attachment;
+    if (!file) {
+      return {
+        type: 'media_conversion',
+        needs_context: true,
+        question: 'Adjunta el archivo en el chat y dime a qué formato lo quieres.',
+        options: ['Abrir Media Tools', 'MP3', 'PDF', 'WebP'],
+      };
+    }
+    const intent =
+      parseConversionIntent('', file) ||
+      (args.operation
+        ? { type: 'document', operation: args.operation }
+        : args.kind === 'image'
+          ? { type: 'image', format: args.format || 'webp' }
+          : args.kind === 'document'
+            ? { type: 'document', operation: args.operation || 'docx-to-pdf' }
+            : { type: 'file', format: args.format || 'mp3', kind: args.kind || 'video' });
+    if (args.format && intent.type === 'file') intent.format = args.format;
+    if (args.format && intent.type === 'image') intent.format = args.format;
+    return runMediaConversion(file, intent, userId);
   },
 };
 

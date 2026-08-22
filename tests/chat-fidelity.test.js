@@ -75,6 +75,7 @@ test('dataBlockFromActions expone mensaje y macros', () => {
   ]);
   assert.match(block.mensaje, /2009/);
   assert.equal(block.macros.kcal, 2009);
+  assert.ok(Array.isArray(block.visuals));
 });
 
 test('estimateTokens es positivo', () => {

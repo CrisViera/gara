@@ -66,7 +66,7 @@ export const TOOLS = [
       properties: {
         app: {
           type: 'string',
-          enum: ['mindra', 'igym', 'quefalta', 'musametrica', 'questly'],
+          enum: ['mindra', 'igym', 'quefalta', 'musametrica', 'questly', 'mediatools'],
           description: 'App a abrir. Emociones → mindra. Despensa/compra → quefalta. Gym → igym.',
         },
         screen: {
@@ -1242,6 +1242,54 @@ export const TOOLS = [
         categoria: { type: ['string', 'null'] },
       },
       required: ['action'],
+    },
+  },
+  {
+    name: 'mediatools_get_capabilities',
+    app: 'mediatools',
+    autonomy: 'auto',
+    description:
+      'Consulta qué conversiones admite Media Tools (audio, vídeo, imagen, Word↔PDF). «qué formatos puedes convertir».',
+    parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
+  },
+  {
+    name: 'mediatools_convert_youtube',
+    app: 'mediatools',
+    autonomy: 'auto',
+    description:
+      'Extrae audio de un enlace de YouTube a MP3 u otro formato (mp3, m4a, flac…). El usuario debe pegar la URL.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        url: { type: 'string', description: 'URL completa de YouTube' },
+        format: {
+          type: ['string', 'null'],
+          description: 'Salida: mp3, m4a, aac, ogg, opus, flac, wav. Por defecto mp3.',
+        },
+      },
+      required: ['url'],
+    },
+  },
+  {
+    name: 'mediatools_convert_file',
+    app: 'mediatools',
+    autonomy: 'auto',
+    description:
+      'Convierte el archivo que el usuario acaba de adjuntar en el chat. Solo si hay adjunto en este turno.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        format: { type: ['string', 'null'], description: 'mp3, webp, png, pdf, docx…' },
+        kind: { type: ['string', 'null'], enum: ['video', 'audio', 'image', 'document', null] },
+        operation: {
+          type: ['string', 'null'],
+          enum: ['docx-to-pdf', 'pdf-to-docx', null],
+          description: 'Solo documentos Word/PDF',
+        },
+      },
+      required: [],
     },
   },
   {

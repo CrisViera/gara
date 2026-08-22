@@ -2,6 +2,7 @@ export const ECOSYSTEM_APPS = [
   {
     key: 'mindra',
     label: 'Mindra',
+    linkRequired: true,
     loginPath: '/auth/login',
     identifierField: 'email',
     identifierLabel: 'Email de Mindra',
@@ -65,6 +66,15 @@ export const ECOSYSTEM_APPS = [
       home: '/',
     },
   },
+  {
+    key: 'mediatools',
+    label: 'Media Tools',
+    linkRequired: false,
+    defaultAppUrl: 'https://mediatools.cristianvieracruz.es',
+    screens: {
+      home: '/',
+    },
+  },
 ];
 
 export const APP_KEYS = ECOSYSTEM_APPS.map((a) => a.key);
@@ -102,6 +112,7 @@ export function describeLinkStatus(links = {}) {
   const linkedLabels = [];
   const unlinkedLabels = [];
   for (const app of ECOSYSTEM_APPS) {
+    if (app.linkRequired === false) continue;
     if (links[app.key]?.token) linkedLabels.push(app.label);
     else unlinkedLabels.push(app.label);
   }
@@ -119,11 +130,13 @@ export function normalizeScreen(appKey, screen) {
 }
 
 export function publicCatalog() {
-  return ECOSYSTEM_APPS.map(({ key, label, identifierField, identifierLabel, hint }) => ({
-    key,
-    label,
-    identifierField,
-    identifierLabel,
-    hint,
-  }));
+  return ECOSYSTEM_APPS.filter((a) => a.linkRequired !== false).map(
+    ({ key, label, identifierField, identifierLabel, hint }) => ({
+      key,
+      label,
+      identifierField,
+      identifierLabel,
+      hint,
+    }),
+  );
 }

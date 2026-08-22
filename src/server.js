@@ -6,10 +6,11 @@ import { config } from './config.js';
 import { authStatus } from './auth/index.js';
 import chatRouter from './routes/chat.js';
 import identityRouter from './routes/identity.js';
+import downloadsRouter from './routes/downloads.js';
 
 const app = express();
 app.use(cors());
-app.use(express.json({ limit: '12mb' }));
+app.use(express.json({ limit: '22mb' }));
 app.use((err, _req, res, next) => {
   if (err?.type === 'entity.too.large' || err?.status === 413) {
     return res.status(413).json({
@@ -56,6 +57,7 @@ app.get('/health', async (_req, res) => {
 
 app.use('/api', identityRouter);
 app.use('/api', chatRouter);
+app.use('/api', downloadsRouter);
 
 function listen(server, proto) {
   server.listen(config.port, '0.0.0.0', () => {

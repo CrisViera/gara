@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
+import DataVisuals from './DataVisuals.vue'
 
 const props = defineProps({
   card: { type: Object, default: null },
@@ -39,6 +40,8 @@ function applyChecks() {
     </header>
     <p v-if="card.body && card.type !== 'clarify' && !card.macros" class="body">{{ card.body }}</p>
 
+    <DataVisuals v-if="card.visuals?.length" :visuals="card.visuals" compact />
+
     <ul v-if="card.emotions?.length" class="emotions">
       <li v-for="(e, i) in card.emotions" :key="i">
         <span>{{ e.emotion }}</span>
@@ -48,7 +51,7 @@ function applyChecks() {
       </li>
     </ul>
 
-    <dl v-if="card.macros" class="macros">
+    <dl v-if="card.macros && !card.visuals?.length" class="macros">
       <div v-if="card.macros.kcal != null">
         <dt>kcal</dt>
         <dd>{{ card.macros.kcal }}<template v-if="card.macros.kcalObj"> / {{ card.macros.kcalObj }}</template></dd>
@@ -98,6 +101,14 @@ function applyChecks() {
       <li v-for="(item, i) in card.items" :key="i">{{ item }}</li>
     </ul>
 
+    <a
+      v-if="card.downloadUrl"
+      class="open download"
+      :href="card.downloadUrl"
+      download
+    >
+      Descargar {{ card.downloadName || 'archivo' }}
+    </a>
     <a
       v-if="card.openUrl"
       class="open"
