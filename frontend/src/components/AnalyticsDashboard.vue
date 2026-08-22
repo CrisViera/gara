@@ -622,7 +622,10 @@ function funnelWidth(count) {
   z-index: 120;
   background: color-mix(in srgb, var(--surface) 96%, transparent);
   backdrop-filter: blur(10px);
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  width: 100%;
+  max-width: 100%;
   padding: clamp(1rem, 2.5vw, 2rem) clamp(1rem, 3vw, 2.75rem) clamp(1.5rem, 3vw, 2.5rem);
   box-sizing: border-box;
 }
@@ -633,6 +636,8 @@ function funnelWidth(count) {
   align-items: flex-start;
   gap: 1.25rem;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   margin: 0 0 1.25rem;
 }
 
@@ -647,12 +652,19 @@ function funnelWidth(count) {
   font-size: clamp(0.9rem, 1.2vw, 1rem);
 }
 
+.head-copy {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .head-actions {
   display: flex;
   gap: 0.65rem;
   align-items: center;
   flex-wrap: wrap;
   justify-content: flex-end;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .range,
@@ -696,6 +708,8 @@ function funnelWidth(count) {
   flex-wrap: wrap;
   gap: 0.5rem;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   margin: 0 0 1.25rem;
 }
 
@@ -732,6 +746,8 @@ function funnelWidth(count) {
 
 .body {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: clamp(1rem, 2vw, 1.5rem);
@@ -739,19 +755,25 @@ function funnelWidth(count) {
 
 .panel-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: clamp(1rem, 2vw, 1.5rem);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .kpis {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
   gap: clamp(0.75rem, 1.5vw, 1.1rem);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .kpi {
   padding: clamp(1rem, 1.8vw, 1.35rem) clamp(1rem, 2vw, 1.5rem);
   min-height: clamp(5.5rem, 10vw, 7rem);
+  min-width: 0;
+  max-width: 100%;
   border: 1px solid var(--line);
   border-radius: calc(var(--radius-card) + 2px);
   background: var(--sea-soft);
@@ -775,6 +797,7 @@ function funnelWidth(count) {
   line-height: 1.35;
   color: var(--mist);
   letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
 }
 
 .kpi :deep(.anim-num),
@@ -784,12 +807,14 @@ function funnelWidth(count) {
   font-weight: 800;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .kpi-val {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  min-width: 0;
 }
 
 .hint {
@@ -812,6 +837,7 @@ function funnelWidth(count) {
   font-size: clamp(0.72rem, 1vw, 0.82rem);
   font-weight: 700;
   line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .delta.up {
@@ -852,18 +878,21 @@ function funnelWidth(count) {
 
 .funnel-step {
   display: grid;
-  grid-template-columns: minmax(7rem, 11rem) 1fr auto;
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.75rem;
+  min-width: 0;
 }
 
 .funnel-label {
   font-size: 0.88rem;
   color: var(--ink-soft);
+  overflow-wrap: anywhere;
 }
 
 .funnel-track {
   height: 1.35rem;
+  min-width: 0;
   border-radius: 0.5rem;
   background: color-mix(in srgb, var(--line) 55%, transparent);
   overflow: hidden;
@@ -880,12 +909,19 @@ function funnelWidth(count) {
   margin: 0.85rem 0 0;
   font-size: 0.82rem;
   color: var(--mist);
+  overflow-wrap: anywhere;
+  line-height: 1.45;
 }
 
 .chart-scroll {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
   padding-bottom: 0.35rem;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
 }
 
 .chart-scroll .bar-wrap {
@@ -916,6 +952,9 @@ function funnelWidth(count) {
   background: var(--surface);
   padding: clamp(1rem, 2vw, 1.5rem) clamp(1rem, 2.2vw, 1.65rem);
   transition: box-shadow 0.35s ease;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .panel:hover {
@@ -933,6 +972,9 @@ function funnelWidth(count) {
   align-items: flex-end;
   gap: clamp(0.35rem, 0.8vw, 0.65rem);
   min-height: clamp(10rem, 22vw, 16rem);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .bar-wrap {
@@ -968,6 +1010,8 @@ function funnelWidth(count) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   gap: clamp(1rem, 2vw, 1.5rem);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .list,
@@ -988,6 +1032,8 @@ function funnelWidth(count) {
   border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   font-size: clamp(0.88rem, 1.1vw, 0.98rem);
   transition: background 0.2s ease, padding-left 0.25s ease;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .list li:hover,
@@ -1327,8 +1373,23 @@ function funnelWidth(count) {
 }
 
 @media (max-width: 640px) {
+  .analytics-shell {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+
   .head {
     flex-direction: column;
+  }
+
+  .head-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .updated {
+    white-space: normal;
+    width: 100%;
   }
 
   .funnel-step {
@@ -1341,7 +1402,17 @@ function funnelWidth(count) {
   }
 
   .kpis {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
+  }
+
+  .chart-scroll .bar-wrap {
+    min-width: 1.35rem;
+  }
+
+  .alert-action {
+    white-space: normal;
+    margin-left: 0;
+    width: 100%;
   }
 }
 

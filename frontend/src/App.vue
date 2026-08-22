@@ -3430,6 +3430,10 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   align-items: stretch;
   gap: 0.4rem;
 }
+.bubble[data-role='gara']:has(.data-visuals) {
+  max-width: min(94%, 56rem);
+  min-width: min(100%, 20rem);
+}
 .bubble[data-role='user'] {
   align-self: flex-end;
 }
