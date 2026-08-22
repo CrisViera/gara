@@ -43,7 +43,7 @@ import { useVoice, voiceCapabilities } from './composables/useVoice.js'
 import { cookiesText, privacyText } from './legal/texts.js'
 
 const auth = useAuth()
-const { user, ready, canViewAnalytics } = auth
+const { user, ready } = auth
 const showAnalytics = ref(false)
 const geo = useLocation()
 const devicePrefs = useDevicePrefs()
@@ -2002,7 +2002,7 @@ function formatTime(ts) {
 
         <div class="top-actions">
           <button
-            v-if="canViewAnalytics"
+            v-if="auth.canViewAnalytics"
             type="button"
             class="ghost-save"
             title="Analíticas"

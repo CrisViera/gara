@@ -14,6 +14,7 @@ import {
   userHasCapability,
   userHasAnyAnalytics,
   canAccessAnalyticsSection,
+  normalizeCapabilities,
   CAPABILITIES,
 } from '../lib/capabilities.js'
 
@@ -23,11 +24,33 @@ const catalog = ref([])
 const ready = ref(false)
 const restoring = ref(false)
 
+function capabilitiesFromToken() {
+  try {
+    const token = getSessionToken()
+    if (!token) return []
+    const b64 = token.split('.')[1]
+    if (!b64) return []
+    const json = JSON.parse(atob(b64.replace(/-/g, '+').replace(/_/g, '/')))
+    return normalizeCapabilities(json.capabilities)
+  } catch {
+    return []
+  }
+}
+
+function normalizeSessionUser(raw) {
+  if (!raw) return null
+  let caps = normalizeCapabilities(raw.capabilities)
+  if (!caps.length) caps = capabilitiesFromToken()
+  return { ...raw, capabilities: caps }
+}
+
 function applySession(data) {
-  user.value = data?.user || null
+  user.value = normalizeSessionUser(data?.user || null)
   links.value = data?.links || {}
   setConversationOwner(user.value?.id || null)
 }
+
+const canViewAnalytics = computed(() => userHasAnyAnalytics(user.value))
 
 export function useAuth() {
   const isLoggedIn = computed(() => Boolean(user.value))
@@ -91,8 +114,6 @@ export function useAuth() {
   function canAccessSection(section) {
     return canAccessAnalyticsSection(user.value, section)
   }
-
-  const canViewAnalytics = computed(() => userHasAnyAnalytics(user.value))
 
   return {
     user,

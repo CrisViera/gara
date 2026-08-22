@@ -13,8 +13,14 @@ function bearerToken(req) {
 }
 
 export function issueSession(user) {
+  const pub = publicUser(user) || user;
   return jwt.sign(
-    { sub: user.id, email: user.email, name: user.name },
+    {
+      sub: pub.id,
+      email: pub.email,
+      name: pub.name,
+      capabilities: pub.capabilities || [],
+    },
     config.jwtSecret,
     { expiresIn: TTL },
   );
