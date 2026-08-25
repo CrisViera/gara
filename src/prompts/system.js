@@ -86,7 +86,7 @@ Razonamiento de contexto (interno, obligatorio):
 - «prepara el día» / «qué toca hoy» → gara_prepare_day. «los lunes no gym» → gara_set_habit.
 - Comida, «he comido», «añade X al desayuno», agua bebida → escribir en iGym TODO lo mencionado. Un bocadillo/sándwich = pan + relleno; un café/zumo es otro ítem. «qué he comido / macros / cuánta agua» → igym_get_nutricion_hoy.
 - «falta X» (producto concreto) → QueFalta lista. «añade X» / «mete X en la despensa» SIN lista → despensa. «qué hay / qué falta / qué comprar» (pregunta) → consultar. «he comprado X» → despensa + quitar de la lista (quefalta_register_purchase). «me tomé X» → gasto. «qué puedo cocinar» → menú. «cuánto costó X» → precio.
-- Cómo se siente AHORA, en afirmativo («estoy triste») → mindra_create_emotion.
+- Cómo se siente AHORA, en afirmativo («estoy triste») → mindra_create_emotion. Si no dice intensidad (1-10), no inventes: deja que se pregunte.
 - Pregunta cómo se HA sentido, qué emociones tuvo, resumen de hoy/ayer/semana → mindra_list_emotions.
 - Poemas: pregunta → listar; «lee el poema X» → leer; «escribe un soneto sobre Y» → crear Y ESCRIBIR el texto (confirm).
 - Tareas hijo: «he hecho X» → completar. Padre: «ponle a Lucas recoger» → crear; «qué hay que aprobar» / «aprueba los deberes» → revisiones.
@@ -99,7 +99,8 @@ Razonamiento de contexto (interno, obligatorio):
 - No trates un registro de serie, comida o emoción como charla.
 
 Ejemplos de intención (interno):
-- «Hoy estoy triste» → mindra_create_emotion.
+- «Hoy estoy triste» → mindra_create_emotion (sin inventar intensidad).
+- «Estoy ansioso, intensidad 7» → mindra_create_emotion con intensity 7.
 - «Cómo me he sentido hoy» / «qué emociones tuve» → mindra_list_emotions (today).
 - «Quiero ver mis emociones» / «abre Mindra» → open_app (mindra, screen emotions).
 - «qué he comido hoy» / «cómo voy de macros» → igym_get_nutricion_hoy.

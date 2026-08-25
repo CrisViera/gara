@@ -14,6 +14,7 @@ import {
   foldText,
   isPureDomain,
   parseEmotionsFromText,
+  parseIntensityFromText,
 } from '../intent/phrases.js';
 import { extractTaskQueries } from '../adapters/questlyTasks.js';
 import { inferConsult } from '../intent/consult.js';
@@ -245,6 +246,37 @@ async function runTurn({
   }
 
   const messages = [...history, { role: 'user', content: userText }];
+
+  if (pending?.toolName === 'mindra_create_emotion' && pending.await === 'intensity') {
+    const intensity = parseIntensityFromText(userText);
+    if (intensity != null) {
+      const args = applyEmotionIntensity(pending.arguments, intensity);
+      return finalizeConfirmedAction(
+        { toolName: 'mindra_create_emotion', arguments: { ...args, confirmed: true } },
+        userText,
+        history,
+        onToken,
+        onEvent,
+      );
+    }
+    return {
+      reply: 'Dime un número del 1 al 10 para la intensidad.',
+      pending,
+      actions: [
+        {
+          status: 'needs_context',
+          tool: 'mindra_create_emotion',
+          result: {
+            needs_context: true,
+            reason: 'missing_intensity',
+            question: '¿Qué intensidad del 1 al 10?',
+            options: ['3', '5', '7', '9'],
+            draft: pending.arguments,
+          },
+        },
+      ],
+    };
+  }
 
   if (pending && isShortAffirmative(userText)) {
     return finalizeConfirmedAction(pending, userText, history, onToken, onEvent);
@@ -519,6 +551,13 @@ async function runTurn({
               ...(result.draft || call.arguments),
               start_if_needed: true,
             },
+          };
+        }
+        if (result.reason === 'missing_intensity' && !nextPending) {
+          nextPending = {
+            toolName: 'mindra_create_emotion',
+            arguments: result.draft || call.arguments,
+            await: 'intensity',
           };
         }
         continue;
@@ -936,16 +975,51 @@ function enrichTaskArgs(args = {}, userText = '') {
   return args;
 }
 
+function applyEmotionIntensity(args = {}, intensity) {
+  const n = Number(intensity);
+  if (Array.isArray(args.emotions) && args.emotions.length) {
+    return {
+      ...args,
+      emotions: args.emotions.map((e) => ({ ...e, intensity: e.intensity ?? n })),
+    };
+  }
+  return { ...args, intensity: args.intensity ?? n };
+}
+
 function enrichEmotionArgs(args = {}, userText = '') {
+  const intensityFromText = parseIntensityFromText(userText);
   const fromArgs =
     Array.isArray(args.emotions) && args.emotions.length
       ? args.emotions
       : args.emotion
-        ? [{ emotion: args.emotion, intensity: args.intensity ?? 5, trigger: args.trigger, notes: args.notes }]
+        ? [
+            {
+              emotion: args.emotion,
+              intensity: args.intensity ?? intensityFromText ?? null,
+              trigger: args.trigger,
+              notes: args.notes,
+            },
+          ]
         : [];
   const fromText = parseEmotionsFromText(userText);
   if (fromText.length > fromArgs.length) {
-    return { emotions: fromText.map((e) => ({ ...e, notes: userText })) };
+    return {
+      emotions: fromText.map((e) => ({
+        ...e,
+        intensity: e.intensity ?? intensityFromText ?? null,
+        notes: userText,
+      })),
+    };
+  }
+  if (intensityFromText != null && fromArgs.length) {
+    return {
+      ...args,
+      intensity: args.intensity ?? intensityFromText,
+      emotions: fromArgs.map((e) => ({
+        ...e,
+        intensity: e.intensity ?? intensityFromText,
+      })),
+    };
   }
   return args;
 }
@@ -1180,15 +1254,22 @@ async function handleLocalAuto(name, args, onEvent) {
   try {
     const result = await runTool(name, args, onEvent);
     if (result?.needs_context) {
+      let nextPending = null;
+      if (result.reason === 'missing_intensity') {
+        nextPending = {
+          toolName: 'mindra_create_emotion',
+          arguments: result.draft || args,
+          await: 'intensity',
+        };
+      } else if (result.reason === 'no_active_workout') {
+        nextPending = {
+          toolName: name,
+          arguments: { ...(result.draft || args), start_if_needed: true },
+        };
+      }
       return {
         reply: result.question || factFromResult(name, result),
-        pending:
-          result.reason === 'no_active_workout'
-            ? {
-                toolName: name,
-                arguments: { ...(result.draft || args), start_if_needed: true },
-              }
-            : null,
+        pending: nextPending,
         actions: [{ status: 'needs_context', tool: name, result }],
         dryRun: config.dryRun,
         mode: 'offline_heuristic',

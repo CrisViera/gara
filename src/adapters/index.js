@@ -66,6 +66,7 @@ import {
 } from './mediatools.js';
 import { getTurnContext } from '../orchestrator/turnContext.js';
 import { parseConversionIntent } from '../intent/mediaConvert.js';
+import { parseIntensityFromText } from '../intent/phrases.js';
 
 export async function apiFetch(appKey, path, { method = 'GET', body, requireToken = true } = {}) {
   assertAppConfigured(appKey, { requireToken });
@@ -276,28 +277,76 @@ export const adapters = {
     const entries = Array.isArray(args.emotions) && args.emotions.length
       ? args.emotions
       : [{ emotion: args.emotion, intensity: args.intensity, trigger: args.trigger, notes: args.notes }];
+    const normalized = entries
+      .map((entry) => {
+        const emotion = String(entry.emotion || '').trim();
+        if (!emotion) return null;
+        let intensity =
+          entry.intensity != null && entry.intensity !== ''
+            ? Number(entry.intensity)
+            : null;
+        if (intensity == null) {
+          intensity = parseIntensityFromText(
+            [entry.notes, args.notes, args.descripcion].filter(Boolean).join(' '),
+          );
+        }
+        if (intensity != null && (!Number.isFinite(intensity) || intensity < 1 || intensity > 10)) {
+          intensity = null;
+        }
+        return {
+          emotion,
+          intensity,
+          trigger: entry.trigger ?? args.trigger ?? null,
+          notes: entry.notes ?? args.notes ?? null,
+        };
+      })
+      .filter(Boolean);
+
+    if (!normalized.length) {
+      return { mensaje: 'Dime cómo te sientes (triste, ansioso, calmado…).' };
+    }
+
+    const missingIntensity = normalized.some((e) => e.intensity == null);
+    if (missingIntensity) {
+      const names = normalized.map((e) => e.emotion);
+      const question =
+        names.length === 1
+          ? `¿Qué intensidad le das a «${names[0]}» del 1 al 10?`
+          : `¿Qué intensidad (1-10) para ${names.join(', ')}?`;
+      return {
+        needs_context: true,
+        reason: 'missing_intensity',
+        question,
+        options: ['3', '5', '7', '9'],
+        draft: { emotions: normalized },
+      };
+    }
+
     const created = [];
-    for (const entry of entries) {
+    for (const entry of normalized) {
       const row = await apiFetch('mindra', '/emotions', {
         method: 'POST',
         body: {
           emotion: entry.emotion,
-          intensity: entry.intensity ?? 5,
-          trigger: entry.trigger ?? args.trigger ?? null,
-          notes: entry.notes ?? args.notes ?? null,
+          intensity: entry.intensity,
+          trigger: entry.trigger ?? null,
+          notes: entry.notes ?? null,
         },
       });
       const emotion = entry.emotion || row?.emotion || row?.data?.emotion;
       const id = row?.id || row?.data?.id || row?.uuid;
-      created.push({ ...row, emotion, id });
+      created.push({ ...row, emotion, intensity: entry.intensity, id });
     }
     const names = created.map((c) => c.emotion).filter(Boolean);
     const ids = created.map((c) => c.id).filter(Boolean);
+    const detail = created
+      .map((c) => (c.intensity != null ? `${c.emotion} (${c.intensity}/10)` : c.emotion))
+      .filter(Boolean);
     return {
       ...created[0],
       id: ids[0] || null,
-      mensaje: names.length
-        ? orderedConfirm('He apuntado en Mindra', names)
+      mensaje: detail.length
+        ? orderedConfirm('He apuntado en Mindra', detail)
         : 'He apuntado cómo te sientes en Mindra.',
       _gara: { id: ids[0] || null, ids, emotion: names[0], emotions: names },
     };

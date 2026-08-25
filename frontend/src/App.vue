@@ -528,7 +528,16 @@ function resizeInput() {
 
 function onComposerBlur(e) {
   composerFocused.value = false
-  onInputBlur(e)
+  if (overlayBlocksComposer() || shouldAvoidAutoFocus()) return
+  const next = e.relatedTarget || lastPointerTarget
+  if (isInteractiveTarget(next)) return
+  setTimeout(() => {
+    if (overlayBlocksComposer() || shouldAvoidAutoFocus()) return
+    if (isInteractiveTarget(lastPointerTarget)) return
+    const active = document.activeElement
+    if (active && active !== document.body && active !== inputEl.value) return
+    focusInput()
+  }, 0)
 }
 
 onBeforeUnmount(() => {

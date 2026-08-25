@@ -169,11 +169,31 @@ const EMOTION_PATTERNS = [
   [/motivad|ilusionad/, 'motivación'],
 ];
 
+export function parseIntensityFromText(text) {
+  const t = foldText(text);
+  const raw = String(text || '').trim();
+  if (/^\d{1,2}$/.test(raw)) {
+    const n = Number(raw);
+    return n >= 1 && n <= 10 ? n : null;
+  }
+  const m =
+    t.match(/\bintensidad\s*(?:de\s*|[=:]\s*)?(\d{1,2})\b/) ||
+    t.match(/\bnivel\s*(?:de\s*|[=:]\s*)?(\d{1,2})\b/) ||
+    t.match(/\b(\d{1,2})\s*\/\s*10\b/) ||
+    t.match(/\bdel\s+1\s+al\s+10\s+(?:un\s+|una\s+)?(\d{1,2})\b/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return n >= 1 && n <= 10 ? n : null;
+}
+
 export function parseEmotionsFromText(text) {
   const t = foldText(text);
+  const intensity = parseIntensityFromText(text);
   const found = [];
   for (const [re, emotion] of EMOTION_PATTERNS) {
-    if (re.test(t)) found.push({ emotion, intensity: 5 });
+    if (re.test(t)) {
+      found.push(intensity != null ? { emotion, intensity } : { emotion });
+    }
   }
   return found;
 }

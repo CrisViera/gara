@@ -96,7 +96,8 @@ export const TOOLS = [
           type: 'integer',
           minimum: 1,
           maximum: 10,
-          description: 'Intensidad 1-10. Si no la indica, usa 5.',
+          description:
+            'Intensidad 1-10. Si el usuario NO la indica, NO inventes un 5: omite el campo para que Gara pregunte.',
         },
         trigger: { type: ['string', 'null'], description: 'Qué lo disparó, si se menciona' },
         notes: {
