@@ -83,14 +83,20 @@ onMounted(() => {
   position: relative;
   z-index: 1;
   opacity: 0;
-  transform: translateY(14px) scale(0.94);
+  transform: scale(0.16);
+  clip-path: circle(0% at 50% 50%);
+  filter: blur(8px);
   transition:
-    opacity 0.7s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
-    transform 0.85s var(--ease-spring, cubic-bezier(0.28, 1.2, 0.42, 1));
+    opacity 0.55s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform 0.85s var(--ease-spring, cubic-bezier(0.22, 1.25, 0.36, 1)),
+    clip-path 0.85s var(--ease-spring, cubic-bezier(0.22, 1.25, 0.36, 1)),
+    filter 0.55s ease;
 }
 .boot[data-ready='true'] .boot-mark {
   opacity: 1;
-  transform: none;
+  transform: scale(1);
+  clip-path: circle(160% at 50% 50%);
+  filter: none;
 }
 .boot-brand {
   margin: 0;
@@ -246,6 +252,8 @@ html[data-ui='material'] .orb {
   .boot-lead {
     transition: opacity 0.2s ease;
     transform: none;
+    clip-path: none;
+    filter: none;
   }
   .boot[data-ready='true'] .boot-mark,
   .boot[data-ready='true'] .boot-wave,

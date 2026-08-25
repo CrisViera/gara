@@ -3,7 +3,9 @@ import { inferReminderIntent } from '../reminders/parse.js';
 import {
   domainFlags,
   extractBoughtProducts,
+  extractListRemoveProducts,
   extractPantryAddProducts,
+  extractPantryProducts,
   extractShoppingProducts,
   foldText,
   isPureDomain,
@@ -22,10 +24,12 @@ import { inferYoutubeConversion } from './mediaConvert.js';
  */
 
 function isQuestion(t) {
-  return (
-    /^(dime|muestrame|ensename|consulta|resumen)\b/.test(t) ||
-    /\b(que|como|cuant[oa]s?|cual(es)?|cuanta)\b/.test(t)
-  );
+  if (/[?？]/.test(t)) return true;
+  if (/^(dime|muestrame|ensename|consulta|resumen|lee)\b/.test(t)) return true;
+  if (/^(que|como|cuant[oa]s?|cual(es)?|cuanta)\b/.test(t)) return true;
+  // «hay que comprar X» es orden, no pregunta
+  if (/\bhay que\b/.test(t)) return false;
+  return false;
 }
 
 function isOpenCue(t) {
@@ -156,15 +160,37 @@ function inferBought(text) {
   };
 }
 
+function inferListRemove(text) {
+  const t = foldText(text);
+  if (isQuestion(t) || isOpenCue(t)) return null;
+  const products = extractListRemoveProducts(text);
+  if (!products.length) return null;
+  return {
+    tool: 'quefalta_remove_from_list',
+    args: { items: products.map((producto) => ({ producto, cantidad: 1 })) },
+  };
+}
+
 function inferPantryAdd(text) {
   const t = foldText(text);
   if (isQuestion(t) || isOpenCue(t)) return null;
   const flags = domainFlags(text);
-  if (flags.food || flags.shopping || flags.bought) return null;
+  if (flags.food || flags.shopping || flags.bought || flags.listRemove) return null;
   const products = extractPantryAddProducts(text);
   if (!products.length) return null;
   return {
     tool: 'quefalta_add_to_pantry',
+    args: { items: products.map((producto) => ({ producto, cantidad: 1 })) },
+  };
+}
+
+function inferPantrySpend(text) {
+  const t = foldText(text);
+  if (isQuestion(t) || isOpenCue(t) || !isPureDomain(text, 'pantrySpend')) return null;
+  const products = extractPantryProducts(text);
+  if (!products.length) return null;
+  return {
+    tool: 'quefalta_register_consumption',
     args: { items: products.map((producto) => ({ producto, cantidad: 1 })) },
   };
 }
@@ -195,7 +221,6 @@ function inferQuestlyComplete(text) {
 function inferEmotion(text) {
   const t = foldText(text);
   if (isQuestion(t) || isOpenCue(t) || !isPureDomain(text, 'emotion')) return null;
-  if (/\b(que|como|cuant)\b/.test(t)) return null;
   const emotions = parseEmotionsFromText(text);
   if (!emotions.length) return null;
   if (emotions.length === 1) {
@@ -210,6 +235,37 @@ function inferEmotion(text) {
   };
 }
 
+function inferMindraNote(text) {
+  const t = foldText(text);
+  if (isQuestion(t) || isOpenCue(t)) return null;
+  // Si declara cómo se siente, es emoción (aunque diga «en Mindra»).
+  if (
+    parseEmotionsFromText(text).length &&
+    /(me siento|estoy |hoy estoy|hoy me siento|apunta que (estoy|me siento)|registra que (estoy|me siento))/.test(t) &&
+    !/\bnota\b/.test(t)
+  ) {
+    return null;
+  }
+  const noteCue =
+    /\bnota\b.{0,24}mindra|mindra.{0,24}\bnota\b|anota en (mindra|notas)|nota de mindra|crea(r)? (una )?nota|guarda (una )?nota|apunta (una )?nota/.test(
+      t,
+    );
+  if (!noteCue) return null;
+
+  let content = String(text || '').trim();
+  const m =
+    content.match(/(?:nota de mindra|anota en mindra|apunta en mindra|guarda en mindra|nota en mindra)\s*[:\-]?\s*(.+)$/i) ||
+    content.match(/(?:anota en notas|crea(?:r)? (?:una )?nota|apunta (?:una )?nota)\s*[:\-]?\s*(.+)$/i);
+  if (m?.[1]) content = m[1].trim();
+  if (content.length < 4) return null;
+
+  const title = content.slice(0, 60).replace(/\s+/g, ' ').trim() || 'Nota';
+  return {
+    tool: 'mindra_create_note',
+    args: { title, content },
+  };
+}
+
 /**
  * @param {string} text
  * @param {object} [mem]
@@ -219,7 +275,7 @@ export function inferQuickAction(text, mem, opts = {}) {
   const t = foldText(text);
   if (!t) return null;
 
-  if (isOpenCue(t) && isPureDomain(text, 'open')) {
+  if (isOpenCue(t)) {
     const launch = inferOpenTarget(t);
     if (launch) return { tool: 'open_app', args: launch };
   }
@@ -257,11 +313,20 @@ export function inferQuickAction(text, mem, opts = {}) {
   const bought = inferBought(text);
   if (bought) return bought;
 
+  const listRemove = inferListRemove(text);
+  if (listRemove) return listRemove;
+
+  const pantrySpend = inferPantrySpend(text);
+  if (pantrySpend) return pantrySpend;
+
   const pantry = inferPantryAdd(text);
   if (pantry) return pantry;
 
   const shopping = inferShoppingAdd(text);
   if (shopping) return shopping;
+
+  const note = inferMindraNote(text);
+  if (note) return note;
 
   const emotion = inferEmotion(text);
   if (emotion) return emotion;

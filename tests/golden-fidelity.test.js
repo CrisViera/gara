@@ -189,3 +189,17 @@ for (const c of SCRUB_CASES) {
     }
   });
 }
+
+test('scrub avisa claro si no se guardó en Mindra', () => {
+  const out = scrubFalseWriteClaims('Lo he apuntado en Mindra.', [
+    { status: 'executed', tool: 'mindra_list_emotions', result: { mensaje: 'No hay emociones hoy.' } },
+  ]);
+  assert.match(out, /No he podido guardarlo en Mindra/i);
+  assert.match(out, /Prefiero decírtelo claro/i);
+});
+
+test('scrub no deja Listo vacío sin acciones', () => {
+  const out = scrubFalseWriteClaims('Listo.', []);
+  assert.doesNotMatch(out, /^Listo\.?$/i);
+  assert.match(out, /apunto de verdad|qué quieres hacer/i);
+});

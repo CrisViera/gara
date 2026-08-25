@@ -60,6 +60,39 @@ const accountFocus = ref('')
 const store = useConversations()
 const sidebarOpen = ref(typeof window !== 'undefined' ? window.innerWidth >= 960 : true)
 const isCompact = ref(typeof window !== 'undefined' ? window.innerWidth < 960 : false)
+const appRoot = ref(null)
+const menuBtn = ref(null)
+
+function isGlassUi() {
+  return typeof document !== 'undefined' && document.documentElement.getAttribute('data-ui') === 'glass'
+}
+
+/** Origen de la burbuja de agua: centro del botón de las 3 líneas. */
+function syncBubbleOrigin() {
+  const root = appRoot.value
+  const btn = menuBtn.value
+  if (!root || !btn || !isCompact.value || !isGlassUi()) return
+  const br = btn.getBoundingClientRect()
+  const insetX = 8
+  const insetY = Math.max(8, Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('env(safe-area-inset-top)')) || 0)
+  // Coordenadas relativas al panel flotante (left/top del CSS glass)
+  const x = Math.max(16, br.left + br.width / 2 - insetX)
+  const y = Math.max(16, br.top + br.height / 2 - insetY)
+  root.style.setProperty('--bubble-x', `${Math.round(x)}px`)
+  root.style.setProperty('--bubble-y', `${Math.round(y)}px`)
+}
+
+async function toggleSidebar() {
+  if (!sidebarOpen.value) {
+    await nextTick()
+    syncBubbleOrigin()
+  }
+  sidebarOpen.value = !sidebarOpen.value
+  if (sidebarOpen.value) {
+    await nextTick()
+    syncBubbleOrigin()
+  }
+}
 const menuOpenId = ref(null)
 const swipeOpenId = ref(null)
 const swipeDragId = ref(null)
@@ -133,7 +166,6 @@ const memory = ref({
   briefingOn: true,
   notifyOn: true,
 })
-const greetingChips = ref([])
 let chatAbort = null
 let convSyncTimer = null
 
@@ -218,33 +250,6 @@ const isFreshThread = computed(() => {
   const hasUser = list.some((m) => m.role === 'user')
   return onlyGara && !hasUser
 })
-
-const suggestions = computed(() => {
-  if (greetingChips.value.length) return greetingChips.value
-  const hour = new Date().getHours()
-  const linked = new Set((apps.value || []).filter((a) => a.linked).map((a) => a.key))
-  const chips = []
-  if (!linked.size) return ['Vincular Mindra', 'Vincular iGym', 'Vincular QueFalta']
-  if (hour < 12) {
-    if (linked.has('igym')) chips.push('¿Qué he comido hoy?', 'Anota un vaso de agua')
-    if (linked.has('mindra')) chips.push('Hoy me encuentro triste')
-  } else if (hour < 20) {
-    if (linked.has('igym')) chips.push('¿Qué entrené hoy?')
-    if (linked.has('quefalta')) chips.push('¿Qué falta?')
-  } else if (linked.has('mindra')) {
-    chips.push('Cómo me he sentido hoy')
-  }
-  if (linked.has('quefalta') && memory.value?.usualProducts?.length) {
-    chips.push('Añade lo de siempre a la lista')
-  }
-  if (linked.has('igym') && memory.value?.lastSerie?.ejercicio) {
-    chips.push('Apunta la serie de siempre')
-  }
-  if (linked.has('questly')) chips.push('Tareas pendientes en Questly')
-  return chips.slice(0, 5)
-})
-
-const dockChips = computed(() => suggestions.value.slice(0, 2))
 
 function formatDayLabel(ts) {
   const d = new Date(ts)
@@ -393,6 +398,7 @@ onMounted(async () => {
     isCompact.value = window.innerWidth < 960
     if (!isCompact.value) sidebarOpen.value = true
     if (!isCompact.value) closeConvUi()
+    nextTick(syncBubbleOrigin)
   }
   onResize()
   window.addEventListener('resize', onResize)
@@ -469,7 +475,7 @@ function composerHeld() {
 function isInteractiveTarget(el) {
   return Boolean(
     el?.closest?.(
-      'button, a, input, select, label, [role="button"], [role="menuitem"], [role="menu"], .sidebar, .overlay, .onboard, .msg-more, .attach-wrap, .topbar, .scrim, .suggestions, .dock-chips, .thread-confirm, .confirm, .voice-hud, .chip, .account-panel',
+      'button, a, input, select, label, [role="button"], [role="menuitem"], [role="menu"], .sidebar, .overlay, .onboard, .msg-more, .attach-wrap, .topbar, .scrim, .thread-confirm, .confirm, .voice-hud, .account-panel',
     ),
   )
 }
@@ -736,7 +742,6 @@ async function hydrateGreeting() {
         ...conv.messages.slice(1),
       ],
     })
-    greetingChips.value = g.chips || []
   } catch {
     /* keep welcome estático */
   }
@@ -1095,7 +1100,6 @@ async function submit(text, opts = {}) {
   })
   input.value = ''
   liveTranscript.value = ''
-  greetingChips.value = []
   attachOpen.value = false
   nextTick(resizeInput)
   const sentAttachIntent = attachIntent.value
@@ -1316,21 +1320,6 @@ function editUserMessage(m) {
 function isLastUser(m) {
   const last = [...messages.value].reverse().find((x) => x.role === 'user')
   return last?.id === m.id && !sending.value
-}
-
-function onChip(s) {
-  const link = /^Vincular (.+)$/.exec(s)
-  if (link) {
-    const app = apps.value.find((a) => a.label === link[1])
-    openAccount(app?.key || '')
-    return
-  }
-  if (s.includes('…')) {
-    input.value = s.replace('…', '')
-    nextTick(() => focusInput({ force: true }))
-    return
-  }
-  submit(s)
 }
 
 const MAX_ATTACH_BYTES = 20 * 1024 * 1024
@@ -1812,6 +1801,7 @@ function formatTime(ts) {
   <BootSplash v-else-if="!ready" />
   <div
     v-else
+    ref="appRoot"
     class="app"
     :data-sidebar="sidebarOpen ? 'open' : 'closed'"
     :data-voice="voiceMode"
@@ -1853,6 +1843,49 @@ function formatTime(ts) {
           ✕
         </button>
         <button type="button" class="new-btn" @click="newChat">+ Nueva</button>
+        <div class="side-tools">
+          <button
+            v-if="auth.canViewAnalytics"
+            type="button"
+            class="ghost-save"
+            title="Analíticas"
+            aria-label="Analíticas"
+            @click="showAnalytics = true"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 8h2v-6H7v6zm0-4h2V7H7v2zm4 8h2v-8h-2v8zm0-6h2V7h-2v2zm4 6h2v-4h-2v4zm0-2h2V7h-2v2z"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="ghost-save"
+            :data-on="voiceMode"
+            :aria-pressed="voiceMode"
+            :disabled="!voiceCaps.supported"
+            :title="voiceMode ? 'Salir del modo voz' : 'Modo voz manos libres'"
+            :aria-label="voiceMode ? 'Salir del modo voz' : 'Modo voz manos libres'"
+            @click="toggleVoiceMode()"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M12 3a4 4 0 0 1 4 4v1.5a4 4 0 1 1-8 0V7a4 4 0 0 1 4-4zm7 8.5a1 1 0 1 0-2 0 5 5 0 0 1-10 0 1 1 0 1 0-2 0 7 7 0 0 0 6 6.93V21h2v-2.57A7 7 0 0 0 19 11.5z"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="ghost-save account-btn"
+            title="Cuenta y apps vinculadas"
+            aria-label="Cuenta"
+            @click="openAccount()"
+          >
+            {{ user?.name?.[0]?.toUpperCase() || '•' }}
+          </button>
+        </div>
       </div>
 
       <p class="side-label">Conversaciones</p>
@@ -1958,14 +1991,14 @@ function formatTime(ts) {
     </aside>
 
     <div class="main">
-      <header class="topbar">
+      <header v-if="isCompact || !sidebarOpen" class="topbar">
         <button
-          v-if="isCompact || !sidebarOpen"
+          ref="menuBtn"
           type="button"
           class="menu-btn"
           :aria-expanded="sidebarOpen"
           :aria-label="sidebarOpen ? 'Cerrar conversaciones' : 'Abrir conversaciones'"
-          @click="sidebarOpen = !sidebarOpen"
+          @click="toggleSidebar"
         >
           <svg v-if="!sidebarOpen" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
             <path
@@ -1974,75 +2007,7 @@ function formatTime(ts) {
             />
           </svg>
           <span v-else aria-hidden="true">✕</span>
-          <span class="menu-label">{{ sidebarOpen ? 'Cerrar' : 'Chats' }}</span>
         </button>
-
-        <div class="brand-block">
-          <h1 class="wordmark">Gara</h1>
-          <input
-            v-if="active && renamingId === active.id && !sidebarOpen"
-            v-model="renameDraft"
-            class="rename-input chat-rename"
-            maxlength="80"
-            aria-label="Nombre de la conversación"
-            @keydown.enter.prevent="commitRename"
-            @keydown.esc.prevent="cancelRename"
-            @blur="commitRename"
-          />
-          <button
-            v-else-if="active"
-            type="button"
-            class="chat-name"
-            title="Cambiar el nombre de esta conversación"
-            @click="startRename(active)"
-          >
-            {{ active.title }}
-          </button>
-        </div>
-
-        <div class="top-actions">
-          <button
-            v-if="auth.canViewAnalytics"
-            type="button"
-            class="ghost-save"
-            title="Analíticas"
-            aria-label="Analíticas"
-            @click="showAnalytics = true"
-          >
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 8h2v-6H7v6zm0-4h2V7H7v2zm4 8h2v-8h-2v8zm0-6h2V7h-2v2zm4 6h2v-4h-2v4zm0-2h2V7h-2v2z"
-              />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="ghost-save"
-            :data-on="voiceMode"
-            :aria-pressed="voiceMode"
-            :disabled="!voiceCaps.supported"
-            :title="voiceMode ? 'Salir del modo voz' : 'Modo voz manos libres'"
-            :aria-label="voiceMode ? 'Salir del modo voz' : 'Modo voz manos libres'"
-            @click="toggleVoiceMode()"
-          >
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M12 3a4 4 0 0 1 4 4v1.5a4 4 0 1 1-8 0V7a4 4 0 0 1 4-4zm7 8.5a1 1 0 1 0-2 0 5 5 0 0 1-10 0 1 1 0 1 0-2 0 7 7 0 0 0 6 6.93V21h2v-2.57A7 7 0 0 0 19 11.5z"
-              />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="ghost-save account-btn"
-            title="Cuenta y apps vinculadas"
-            aria-label="Cuenta"
-            @click="openAccount()"
-          >
-            {{ user?.name?.[0]?.toUpperCase() || '•' }}
-          </button>
-        </div>
       </header>
 
       <section
@@ -2239,24 +2204,6 @@ function formatTime(ts) {
             </div>
           </Transition>
 
-          <Transition name="fade">
-            <div
-              v-if="messages.length <= 2 && !voiceMode && suggestions.length"
-              class="suggestions"
-              :data-hidden="Boolean(launchingId)"
-            >
-              <button
-                v-for="s in suggestions"
-                :key="s"
-                type="button"
-                class="chip"
-                :disabled="sending || Boolean(launchingId)"
-                @click="onChip(s)"
-              >
-                {{ s }}
-              </button>
-            </div>
-          </Transition>
         </div>
 
         <div class="composer-dock" :data-drop-active="dropActive">
@@ -2287,22 +2234,6 @@ function formatTime(ts) {
               </div>
             </div>
           </Transition>
-          <div
-            v-if="!voiceMode && messages.length > 2 && dockChips.length"
-            class="dock-chips"
-            :data-hidden="Boolean(launchingId)"
-          >
-            <button
-              v-for="s in dockChips"
-              :key="s"
-              type="button"
-              class="chip"
-              :disabled="sending || Boolean(launchingId)"
-              @click="onChip(s)"
-            >
-              {{ s }}
-            </button>
-          </div>
           <MediaAttachBar
             v-if="pendingFile || pendingImage"
             :file-name="pendingFile?.name || pendingImage?.name || 'Archivo'"
@@ -2629,17 +2560,17 @@ function formatTime(ts) {
 .mood-layer[data-mood='thinking']::before {
   background: radial-gradient(
     ellipse 65% 50% at 48% 42%,
-    color-mix(in srgb, #8fbc8f 32%, transparent),
+    color-mix(in srgb, var(--sea) 22%, transparent),
     transparent 68%
   );
 }
 .mood-layer[data-mood='thinking'] .mb1 {
-  background: color-mix(in srgb, #5a9e9a 48%, transparent);
+  background: color-mix(in srgb, var(--sea) 36%, transparent);
   left: 8%;
   top: 22%;
 }
 .mood-layer[data-mood='thinking'] .mb2 {
-  background: color-mix(in srgb, #c9e8a8 40%, transparent);
+  background: color-mix(in srgb, #7dd3f0 28%, transparent);
   right: 0%;
   bottom: 18%;
 }
@@ -2647,17 +2578,17 @@ function formatTime(ts) {
 .mood-layer[data-mood='responding']::before {
   background: radial-gradient(
     ellipse 70% 48% at 38% 32%,
-    color-mix(in srgb, #1fbfa0 36%, transparent),
+    color-mix(in srgb, var(--sea) 26%, transparent),
     transparent 66%
   );
 }
 .mood-layer[data-mood='responding'] .mb1 {
-  background: color-mix(in srgb, #1fbfa0 52%, transparent);
+  background: color-mix(in srgb, var(--sea) 40%, transparent);
   left: 4%;
   top: 8%;
 }
 .mood-layer[data-mood='responding'] .mb2 {
-  background: color-mix(in srgb, #7dffd4 40%, transparent);
+  background: color-mix(in srgb, #9adcf5 32%, transparent);
   right: -8%;
   bottom: 8%;
 }
@@ -2705,14 +2636,14 @@ html[data-theme='dark'] .mood-layer[data-mood='composing']::before {
 html[data-theme='dark'] .mood-layer[data-mood='thinking']::before {
   background: radial-gradient(
     ellipse 65% 50% at 48% 42%,
-    color-mix(in srgb, #5a8a6a 40%, transparent),
+    color-mix(in srgb, var(--sea) 34%, transparent),
     transparent 68%
   );
 }
 html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   background: radial-gradient(
     ellipse 70% 48% at 38% 32%,
-    color-mix(in srgb, #1fbfa0 46%, transparent),
+    color-mix(in srgb, var(--sea) 38%, transparent),
     transparent 66%
   );
 }
@@ -2744,8 +2675,17 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   align-items: center;
 }
 
+.side-tools {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
 .new-btn {
   flex: 1;
+  min-width: 0;
   border: 0;
   border-radius: var(--radius-btn);
   padding: 0.7rem 0.95rem;
@@ -2789,17 +2729,15 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
+  width: 2.5rem;
   min-width: 2.5rem;
   height: 2.5rem;
-  padding: 0 0.75rem;
+  padding: 0;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--sea-deep);
   border-radius: var(--radius-btn);
   cursor: pointer;
-  font-weight: 700;
-  font-size: 0.82rem;
   flex-shrink: 0;
   box-shadow: 0 4px 12px rgba(74, 150, 192, 0.1);
   touch-action: manipulation;
@@ -2832,36 +2770,20 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   background: var(--sea-soft);
 }
 
-.top-actions {
-  display: flex;
-  gap: 0.35rem;
-  align-items: center;
-  flex-shrink: 0;
-}
-
 .topbar {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: flex-start;
   flex-shrink: 0;
   margin-bottom: 0.45rem;
-  padding-bottom: 0.35rem;
+  padding-bottom: 0;
   z-index: 2;
+  width: fit-content;
+  max-width: 100%;
 }
 
 .topbar .menu-btn {
-  grid-column: 1;
   justify-self: start;
-}
-
-.topbar .brand-block {
-  grid-column: 2;
-}
-
-.topbar .top-actions {
-  grid-column: 3;
-  justify-self: end;
 }
 
 .side-label {
@@ -3237,32 +3159,55 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 }
 .drop-enter-active,
 .drop-leave-active {
-  transition:
-    opacity 0.22s var(--ease-out),
-    transform 0.28s var(--ease-spring);
+  transition: opacity 0.28s var(--ease-out);
 }
 .drop-enter-from,
 .drop-leave-to {
   opacity: 0;
-  transform: scale(0.985);
+}
+.drop-enter-active .drop-overlay-card,
+.drop-leave-active .drop-overlay-card {
+  transition:
+    transform 0.58s cubic-bezier(0.22, 1.25, 0.36, 1),
+    clip-path 0.58s cubic-bezier(0.22, 1.25, 0.36, 1),
+    opacity 0.34s ease,
+    filter 0.34s ease,
+    border-radius 0.48s cubic-bezier(0.28, 1.2, 0.42, 1);
+}
+.drop-enter-from .drop-overlay-card,
+.drop-leave-to .drop-overlay-card {
+  opacity: 0;
+  transform: scale(0.12);
+  clip-path: circle(0% at 50% 50%);
+  border-radius: 999px;
+  filter: blur(8px);
 }
 .attach-enter-active {
   transition:
-    opacity 0.26s var(--ease-out),
-    transform 0.34s var(--ease-spring);
+    opacity 0.3s var(--ease-out),
+    transform 0.55s cubic-bezier(0.22, 1.25, 0.36, 1),
+    clip-path 0.55s cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 0.3s ease;
 }
 .attach-leave-active {
   transition:
-    opacity 0.18s ease,
-    transform 0.22s ease;
+    opacity 0.22s ease,
+    transform 0.4s cubic-bezier(0.22, 1.25, 0.36, 1),
+    clip-path 0.4s cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 0.22s ease;
 }
 .attach-enter-from {
   opacity: 0;
-  transform: translateY(10px) scale(0.96);
+  transform: scale(0.14);
+  clip-path: circle(0% at 50% 100%);
+  filter: blur(5px);
+  border-radius: 999px;
 }
 .attach-leave-to {
   opacity: 0;
-  transform: translateY(-6px) scale(0.97);
+  transform: scale(0.2);
+  clip-path: circle(0% at 50% 0%);
+  filter: blur(4px);
 }
 .attach-move {
   transition: transform 0.28s var(--ease-spring);
@@ -3532,18 +3477,18 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   opacity: 0.7;
 }
 .bubble-text[data-stream='true'] {
-  border-color: color-mix(in srgb, #1fbfa0 42%, var(--line));
+  border-color: color-mix(in srgb, var(--sea) 38%, var(--line));
   box-shadow:
     var(--shadow),
-    0 0 0 1px color-mix(in srgb, #1fbfa0 16%, transparent),
-    0 10px 28px color-mix(in srgb, #1fbfa0 14%, transparent);
-  animation: respond-glow 1.6s ease-in-out infinite;
+    0 0 0 1px color-mix(in srgb, var(--sea) 14%, transparent),
+    0 10px 28px color-mix(in srgb, var(--sea) 10%, transparent);
+  animation: respond-glow 2.2s ease-in-out infinite;
 }
 .bubble-text[data-stream='true']::after {
   content: '▍';
   display: inline-block;
   margin-left: 0.12em;
-  color: #1fbfa0;
+  color: var(--sea);
   animation: caret 0.85s steps(1) infinite;
 }
 .cards {
@@ -3668,105 +3613,51 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   display: flex;
   align-items: center;
   gap: 0.55rem;
-  padding: 0.35rem 0.55rem;
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, #8fbc8f 12%, var(--surface));
-  border: 1px solid color-mix(in srgb, #5a9e9a 22%, var(--line));
+  padding: 0.45rem 0.75rem 0.45rem 0.65rem;
+  border-radius: var(--radius-bubble, 1.15rem);
+  background: var(--bar-bg);
+  border: 0.5px solid var(--bar-border);
+  box-shadow: var(--shadow), var(--glass-shine);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   align-self: flex-start;
   max-width: min(86%, 22rem);
-  animation: think-wrap 2.8s ease-in-out infinite;
+  animation: think-wrap 3.6s ease-in-out infinite;
 }
 .stop-link {
   border: 0;
   background: none;
-  color: #c4554a;
-  font-weight: 700;
-  font-size: 0.82rem;
+  color: color-mix(in srgb, var(--mist) 70%, #c4554a);
+  font-weight: 600;
+  font-size: 0.78rem;
   cursor: pointer;
   padding: 0.15rem 0.2rem;
+  letter-spacing: 0.01em;
 }
 .phase-copy {
   margin: 0;
   font-size: 0.82rem;
-  font-weight: 700;
-  color: color-mix(in srgb, #2a6b72 55%, var(--ink-soft));
+  font-weight: 600;
+  color: var(--ink-soft);
+  letter-spacing: 0.01em;
 }
 .typing {
   display: flex;
-  gap: 0.35rem;
-  padding: 0.35rem;
+  gap: 0.28rem;
+  padding: 0.2rem 0.1rem;
 }
 .typing span {
-  width: 0.4rem;
-  height: 0.4rem;
+  width: 0.34rem;
+  height: 0.34rem;
   border-radius: 50%;
-  background: #5a9e9a;
-  animation: think-dot 1.35s infinite ease-in-out;
+  background: var(--sea);
+  animation: think-dot 1.4s infinite ease-in-out;
 }
 .typing span:nth-child(2) {
   animation-delay: 0.18s;
 }
 .typing span:nth-child(3) {
   animation-delay: 0.36s;
-}
-
-.suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.45rem;
-  padding-top: 0.35rem;
-  transition: opacity var(--dur-med) var(--ease-out), transform var(--dur-med) var(--ease-out);
-}
-.suggestions[data-hidden='true'] {
-  opacity: 0;
-  transform: translateY(6px);
-  pointer-events: none;
-}
-.dock-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  padding: 0 0.15rem 0.15rem;
-  transition: opacity var(--dur-med) var(--ease-out), transform var(--dur-med) var(--ease-out);
-}
-.dock-chips[data-hidden='true'] {
-  opacity: 0;
-  transform: translateY(6px);
-  pointer-events: none;
-}
-.chip {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink-soft);
-  border-radius: var(--radius-btn);
-  padding: 0.55rem 0.9rem;
-  font-size: 0.88rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: transform var(--dur-fast) var(--ease-spring), border-color var(--dur-fast) ease, background var(--dur-fast) ease, color var(--dur-fast) ease;
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--sea) 10%, transparent);
-  animation: pop-in var(--dur-enter) var(--ease-spring) both;
-  touch-action: manipulation;
-}
-.dock-chips .chip:nth-child(1),
-.suggestions .chip:nth-child(1) { animation-delay: 0.02s; }
-.dock-chips .chip:nth-child(2),
-.suggestions .chip:nth-child(2) { animation-delay: 0.07s; }
-.dock-chips .chip:nth-child(3),
-.suggestions .chip:nth-child(3) { animation-delay: 0.12s; }
-.dock-chips .chip:nth-child(4),
-.suggestions .chip:nth-child(4) { animation-delay: 0.17s; }
-.dock-chips .chip:nth-child(5),
-.suggestions .chip:nth-child(5) { animation-delay: 0.22s; }
-.chip:active:not(:disabled) {
-  transform: scale(var(--press-scale));
-  border-color: color-mix(in srgb, var(--sea) 55%, var(--line));
-  background: var(--sea-soft);
-  color: var(--ink);
-}
-.chip:disabled {
-  opacity: 0.5;
 }
 
 .thread-confirm {
@@ -3779,7 +3670,8 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   border-radius: var(--radius-card);
   border: 1px solid color-mix(in srgb, var(--sea) 35%, var(--line));
   background: color-mix(in srgb, var(--sea-soft) 80%, var(--surface));
-  animation: pop-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: bubble-confirm-in 0.52s cubic-bezier(0.22, 1.25, 0.36, 1) both;
+  overflow: hidden;
 }
 .thread-confirm p {
   margin: 0;
@@ -3859,18 +3751,20 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   animation-name: composer-border-compose;
 }
 .composer[data-mood='thinking'] {
-  border-color: color-mix(in srgb, #5a9e9a 55%, var(--line));
+  border-color: color-mix(in srgb, var(--sea) 45%, var(--line));
   box-shadow:
-    0 4px 14px color-mix(in srgb, #5a9e9a 12%, transparent),
-    0 0 0 2px color-mix(in srgb, #8fbc8f 14%, transparent);
+    0 4px 14px color-mix(in srgb, var(--sea) 10%, transparent),
+    0 0 0 2px color-mix(in srgb, var(--sea-soft) 55%, transparent),
+    var(--glass-shine);
   animation: none;
 }
 .composer[data-mood='responding'] {
-  border-color: color-mix(in srgb, #1fbfa0 58%, var(--line));
+  border-color: color-mix(in srgb, var(--sea) 55%, var(--line));
   box-shadow:
-    0 4px 16px color-mix(in srgb, #1fbfa0 16%, transparent),
-    0 0 0 3px color-mix(in srgb, #7dffd4 18%, transparent);
-  animation: composer-border-respond 1.4s ease-in-out infinite;
+    0 4px 16px color-mix(in srgb, var(--sea) 14%, transparent),
+    0 0 0 2px color-mix(in srgb, var(--sea) 12%, transparent),
+    var(--glass-shine);
+  animation: composer-border-respond 2.2s ease-in-out infinite;
 }
 .composer textarea {
   position: relative;
@@ -4120,13 +4014,17 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 .fade-enter-active,
 .fade-leave-active {
   transition:
-    opacity 0.55s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
-    transform 0.65s var(--ease-spring, cubic-bezier(0.28, 1.15, 0.42, 1));
+    opacity 0.34s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform 0.55s cubic-bezier(0.22, 1.25, 0.36, 1),
+    clip-path 0.55s cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 0.34s ease;
 }
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
-  transform: translateY(8px) scale(0.98);
+  transform: scale(0.2);
+  clip-path: circle(0% at 8% 50%);
+  filter: blur(5px);
 }
 
 .hud-enter-active,
@@ -4205,11 +4103,29 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 @keyframes pop-in {
   from {
     opacity: 0;
-    transform: translateY(var(--enter-y)) scale(var(--enter-scale));
+    transform: scale(0.2);
+    filter: blur(4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: scale(1);
+    filter: none;
+  }
+}
+@keyframes bubble-confirm-in {
+  from {
+    opacity: 0;
+    transform: scale(0.16);
+    clip-path: circle(0% at 50% 50%);
+    filter: blur(7px);
+    border-radius: 999px;
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    clip-path: circle(160% at 50% 50%);
+    filter: none;
+    border-radius: var(--radius-card);
   }
 }
 
@@ -4280,21 +4196,25 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 @keyframes think-dot {
   0%,
   100% {
-    transform: translateY(0) scale(0.9);
-    opacity: 0.35;
+    transform: translateY(0) scale(0.85);
+    opacity: 0.3;
   }
   50% {
-    transform: translateY(-0.22rem) scale(1.08);
-    opacity: 1;
+    transform: translateY(-0.16rem) scale(1);
+    opacity: 0.9;
   }
 }
 @keyframes think-wrap {
   0%,
   100% {
-    border-color: color-mix(in srgb, #5a9e9a 22%, var(--line));
+    transform: scale(1);
+    box-shadow: var(--shadow), var(--glass-shine);
   }
   50% {
-    border-color: color-mix(in srgb, #8fbc8f 45%, var(--line));
+    transform: scale(1.015);
+    box-shadow:
+      0 6px 18px color-mix(in srgb, var(--sea) 12%, transparent),
+      var(--glass-shine);
   }
 }
 @keyframes respond-glow {
@@ -4302,14 +4222,14 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   100% {
     box-shadow:
       var(--shadow),
-      0 0 0 1px color-mix(in srgb, #1fbfa0 14%, transparent),
-      0 8px 24px color-mix(in srgb, #1fbfa0 10%, transparent);
+      0 0 0 1px color-mix(in srgb, var(--sea) 12%, transparent),
+      0 8px 24px color-mix(in srgb, var(--sea) 8%, transparent);
   }
   50% {
     box-shadow:
       var(--shadow),
-      0 0 0 2px color-mix(in srgb, #1fbfa0 28%, transparent),
-      0 12px 32px color-mix(in srgb, #1fbfa0 18%, transparent);
+      0 0 0 2px color-mix(in srgb, var(--sea) 22%, transparent),
+      0 12px 32px color-mix(in srgb, var(--sea) 14%, transparent);
   }
 }
 @keyframes composer-border-compose {
@@ -4332,16 +4252,18 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 @keyframes composer-border-respond {
   0%,
   100% {
-    border-color: color-mix(in srgb, #1fbfa0 65%, var(--line));
+    border-color: color-mix(in srgb, var(--sea) 55%, var(--line));
     box-shadow:
-      0 3px 10px color-mix(in srgb, #1fbfa0 14%, transparent),
-      0 0 0 3px color-mix(in srgb, #7dffd4 16%, transparent);
+      0 3px 10px color-mix(in srgb, var(--sea) 12%, transparent),
+      0 0 0 2px color-mix(in srgb, var(--sea) 10%, transparent),
+      var(--glass-shine);
   }
   50% {
-    border-color: #1fbfa0;
+    border-color: var(--sea);
     box-shadow:
-      0 5px 16px color-mix(in srgb, #1fbfa0 22%, transparent),
-      0 0 0 5px color-mix(in srgb, #7dffd4 24%, transparent);
+      0 5px 16px color-mix(in srgb, var(--sea) 18%, transparent),
+      0 0 0 3px color-mix(in srgb, var(--sea) 16%, transparent),
+      var(--glass-shine);
   }
 }
 
@@ -4419,7 +4341,6 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   .menu-btn,
   .icon-btn,
   .ghost-save,
-  .chip,
   .action-btn,
   .btn {
     min-height: 2.6rem;
@@ -4439,12 +4360,6 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   .new-btn:hover {
     transform: translateY(-1px);
     background: var(--sea);
-  }
-  .chip:hover:not(:disabled) {
-    transform: translateY(-2px);
-    border-color: var(--sea);
-    color: var(--ink);
-    background: var(--sea-soft);
   }
   .menu-btn:hover,
   .icon-btn:hover,
@@ -4466,12 +4381,6 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   }
   .app-pill:hover {
     background: var(--sea-soft);
-  }
-  .chip:hover:not(:disabled) {
-    transform: translateY(-1px);
-    border-color: rgba(107, 176, 214, 0.5);
-    background: var(--sea-soft);
-    color: var(--ink);
   }
   .open-app:hover {
     background: var(--sea-soft);
@@ -4513,29 +4422,23 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 
   .topbar {
     align-items: center;
-    margin-bottom: 0.25rem;
-    padding-bottom: 0.25rem;
+    margin-bottom: 0.35rem;
+    padding-bottom: 0;
   }
 
   .tagline {
     display: none;
   }
 
-  .wordmark {
-    font-size: 1.4rem;
-  }
-
-  .brand-block {
-    text-align: center;
-  }
-
   .menu-btn {
-    padding: 0 0.7rem;
+    width: 2.6rem;
+    min-width: 2.6rem;
     height: 2.6rem;
   }
 
-  .menu-label {
-    display: inline;
+  .side-tools .ghost-save {
+    width: 2.35rem;
+    height: 2.35rem;
   }
 
   .stage {
@@ -4547,15 +4450,6 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
     gap: 0.4rem;
     padding-top: 0.25rem;
     padding-bottom: max(0.3rem, var(--safe-bottom));
-  }
-
-  .suggestions {
-    gap: 0.35rem;
-  }
-
-  .chip {
-    font-size: 0.8rem;
-    padding: 0.48rem 0.75rem;
   }
 
   .bubble {
@@ -4583,10 +4477,6 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 
 /* Móvil muy estrecho: composer sigue en fila */
 @media (max-width: 380px) {
-  .menu-label {
-    display: none;
-  }
-
   .composer textarea {
     font-size: 0.95rem;
   }
@@ -4605,10 +4495,6 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   .app[data-sidebar='closed'] .sidebar {
     display: none;
   }
-
-  .menu-label {
-    display: inline;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4623,7 +4509,6 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   .drop-overlay,
   .photo-preview img,
   .file-preview .file-icon,
-  .chip,
   .typing-wrap,
   .typing span,
   .bubble-text[data-stream='true'],

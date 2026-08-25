@@ -20,7 +20,15 @@ test('inferConsult lee en todas las apps y no escribe', () => {
   assert.equal(inferConsult('qué poemas tengo')?.tool, 'musametrica_list_recent_poems');
   assert.equal(inferConsult('qué tareas hay')?.tool, 'questly_list_pending_tasks');
   assert.equal(inferConsult('qué puedo cocinar')?.tool, 'quefalta_query_menu');
+  assert.equal(inferConsult('ideas para cenar')?.tool, 'quefalta_query_menu');
+  assert.equal(inferConsult('dime qué falta')?.tool, 'quefalta_query_shopping_list');
+  assert.equal(inferConsult('consulta la lista')?.tool, 'quefalta_query_shopping_list');
+  assert.equal(inferConsult('qué queda en la nevera')?.tool, 'quefalta_query_stock');
+  assert.equal(inferConsult('stock bajo')?.tool, 'quefalta_query_stock');
+  assert.equal(inferConsult('qué ceno con lo que hay')?.tool, 'quefalta_kitchen_action');
+  assert.equal(inferConsult('tareas pendientes en Questly')?.tool, 'questly_list_pending_tasks');
   assert.equal(inferConsult('cuánto costó la leche')?.tool, 'quefalta_query_price');
+  assert.equal(inferConsult('hay que comprar arroz'), null);
   assert.equal(inferConsult('qué notas tengo')?.tool, 'mindra_list_notes');
   assert.equal(inferConsult('qué premios hay')?.tool, 'questly_list_rewards');
   assert.equal(inferConsult('qué sonetos tengo')?.args?.category, 'soneto');

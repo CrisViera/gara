@@ -31,6 +31,10 @@ function firstNonEmpty(...lists) {
 }
 
 export function extractTaskQueries(text) {
+  const t = foldText(text);
+  if (/tareas? pendientes|pendientes en questly|que tareas/.test(t) && !/(?:he|hemos) (?:hecho|terminado|completado)/.test(t)) {
+    return [];
+  }
   const raw = firstNonEmpty(
     extractAfterCue(text, /(?:ya )?(?:he|hemos) (?:hecho|terminado|completado|acabado)\s+(.+)/),
     extractAfterCue(text, /(?:completa|completar|marca|marcar)(?:me)?(?: como hecha?s?)?\s+(.+)/),

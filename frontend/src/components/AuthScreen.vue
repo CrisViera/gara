@@ -492,21 +492,29 @@ input:focus {
 @keyframes card-in {
   from {
     opacity: 0;
-    transform: translateY(22px) scale(0.97);
+    transform: scale(0.14);
+    clip-path: circle(0% at 50% 60%);
+    filter: blur(10px);
+    border-radius: 999px;
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: scale(1);
+    clip-path: circle(160% at 50% 60%);
+    filter: none;
+    border-radius: 1.4rem;
   }
 }
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: scale(0.88);
+    filter: blur(4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: scale(1);
+    filter: none;
   }
 }
 @keyframes drift {

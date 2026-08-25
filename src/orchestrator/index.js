@@ -11,6 +11,7 @@ import {
   extractPantryAddProducts,
   extractPantryProducts,
   extractShoppingProducts,
+  foldText,
   isPureDomain,
   parseEmotionsFromText,
 } from '../intent/phrases.js';
@@ -295,6 +296,19 @@ async function runTurn({
       return finalizeLocalTurn(local, { userText, history, onToken, onEvent });
     }
 
+    const clearList = /vac[ií]a(r)? (la )?lista/.test(foldText(userText));
+    const clearPantry = /vac[ií]a(r)? (la )?(despensa|nevera|inventario)/.test(foldText(userText));
+    if (clearList || clearPantry) {
+      const toolName = clearList ? 'quefalta_clear_shopping_list' : 'quefalta_clear_pantry';
+      const summary = clearList ? 'Vaciar toda la lista de la compra' : 'Vaciar toda la despensa';
+      return {
+        reply: POLICY_MESSAGES.needs_confirmation(toolName, summary),
+        pending: { toolName, arguments: { confirmed: false } },
+        actions: [{ status: 'pending_confirmation', toolName, tool: toolName }],
+        dryRun: config.dryRun,
+      };
+    }
+
     // Clima / dónde estoy: respuesta directa si hay zona; si no, pedir permiso.
     // No dejamos que el LLM diga «no tengo acceso a tiempo real».
     if (inferLocationNeed(userText)) {
@@ -388,12 +402,12 @@ async function runTurn({
 
   // Solo charla (qué haces, saludos, etc.)
   if (!plan.toolCalls.length) {
-    // El modelo a veces dice «lo he apuntado» sin tool: fuerza el registro real.
+    // El modelo a veces dice «lo he apuntado» sin tool: fuerza la acción real.
     if (!pending) {
       const forced = inferQuickAction(userText, getMemory(userId), {
         hasLocation: Boolean(getIdentity()?.location?.lat),
       });
-      if (forced?.tool === 'igym_register_consumo') {
+      if (forced?.tool) {
         const local = await handleLocalAuto(forced.tool, forced.args, onEvent);
         return finalizeLocalTurn(local, { userText, history, onToken, onEvent });
       }
@@ -642,8 +656,11 @@ async function composeReply({
   if (preferLocal && local) {
     return scrubFalseWriteClaims(local, actions);
   }
+  const fallback =
+    local ||
+    'Dime qué quieres hacer y lo gestiono en tus apps. Si era guardar algo, dímelo otra vez y lo apunto de verdad.';
   if (!config.groqApiKey) {
-    return scrubFalseWriteClaims(local || 'Listo.', actions);
+    return scrubFalseWriteClaims(fallback, actions);
   }
 
   onEvent?.({ type: 'phase', phase: 'Escribiendo…' });
@@ -657,7 +674,7 @@ async function composeReply({
     onToken,
   });
   if (spoken) return scrubFalseWriteClaims(spoken, actions);
-  return scrubFalseWriteClaims(local || 'Listo.', actions);
+  return scrubFalseWriteClaims(fallback, actions);
 }
 
 async function finalizeLocalTurn(local, { userText, history, onToken, onEvent, fastPath = 'local_auto' } = {}) {

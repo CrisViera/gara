@@ -113,11 +113,13 @@ const emit = defineEmits(['action'])
 @keyframes hero-in {
   from {
     opacity: 0;
-    transform: translateY(var(--enter-y, 12px));
+    transform: scale(0.88);
+    filter: blur(5px);
   }
   to {
     opacity: 1;
     transform: none;
+    filter: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

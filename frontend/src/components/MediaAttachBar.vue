@@ -145,11 +145,15 @@ function setIntent(intent) {
 @keyframes bar-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: scale(0.2);
+    clip-path: circle(0% at 50% 100%);
+    filter: blur(5px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: scale(1);
+    clip-path: circle(160% at 50% 100%);
+    filter: none;
   }
 }
 </style>

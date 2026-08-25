@@ -24,11 +24,20 @@ function parseClock(t) {
 
 export function parseReminder(text) {
   const t = foldText(text);
-  if (!/(recuerdame|avisame|notificame|pon(me)? un aviso)\b/.test(t)) return null;
-  if (/^(que )?recordatorios|que avisos tengo/.test(t)) return { list: true };
+  if (
+    /^(que )?(recordatorios|avisos)( tengo| hay)?$/.test(t) ||
+    /\b(que|mis|muestra(me)?|lista( de)?) (recordatorios|avisos)\b/.test(t) ||
+    /recordatorios tengo|avisos tengo/.test(t)
+  ) {
+    return { list: true };
+  }
 
-  const cancel = t.match(/cancela(?:r)? (?:el )?(?:recordatorio|aviso)(?: de)? (.+)/);
-  if (cancel?.[1]) return { cancel: cancel[1].trim() };
+  const cancel = t.match(/cancela(?:r)? (?:el |la |los |las )?(?:recordatorio|aviso|recordatorios|avisos)(?: de| del| de la)?\s*(.*)$/);
+  if (cancel) {
+    return { cancel: (cancel[1] || '').trim() || 'aviso' };
+  }
+
+  if (!/(recuerdame|avisame|notificame|pon(me)? un aviso)\b/.test(t)) return null;
 
   const rest = stripCue(t);
   if (!rest) return null;

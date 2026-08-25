@@ -43,19 +43,45 @@ html[data-ui='glass'] #app .conv-item[data-active='true'] {
 }
 
 html[data-ui='glass'] #app .topbar {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  margin-bottom: 0.55rem;
+  box-shadow: none;
+  width: fit-content;
+}
+
+html[data-ui='glass'] #app .menu-btn {
+  width: 2.65rem;
+  height: 2.65rem;
+  min-width: 2.65rem;
+  border-radius: 999px;
   background: var(--bar-bg);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
   border: 0.5px solid var(--bar-border);
-  border-radius: var(--radius);
-  padding: 0.4rem 0.45rem;
-  box-shadow: var(--glass-shine);
-  margin-bottom: 0.5rem;
+  box-shadow: var(--shadow), var(--glass-shine);
 }
 
-html[data-ui='glass'] #app .composer {
-  border-radius: var(--radius-composer) !important;
-  border-width: 0.5px;
+html[data-ui='glass'] #app .typing-wrap {
+  background: var(--bar-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 0.5px solid var(--bar-border);
+  border-radius: var(--radius-bubble);
+  box-shadow: var(--shadow), var(--glass-shine);
+}
+
+html[data-ui='glass'] #app .typing span {
+  background: var(--sea);
+}
+
+html[data-ui='glass'] #app .phase-copy {
+  color: var(--ink-soft);
+  font-weight: 500;
 }
 
 html[data-ui='glass'] #app .bubble[data-role='gara'] .bubble-text,
@@ -352,28 +378,134 @@ html[data-ui='glass'] #app .msg-leave-active {
 html[data-ui='glass'] #app .msg-enter-from {
   filter: none;
   opacity: 0;
+  transform: translateY(10px) scale(0.92);
 }
 
 html[data-ui='glass'] #app .msg-enter-to,
 html[data-ui='glass'] #app .msg-enter-active {
   filter: none;
+  transform: none;
 }
 
-html[data-ui='glass'] #app .sheet-enter-from :deep(.sheet),
-html[data-ui='glass'] #app .sheet-leave-to :deep(.sheet),
-html[data-ui='glass'] #app .onboard-enter-from :deep(.sheet),
-html[data-ui='glass'] #app .onboard-leave-to :deep(.sheet) {
-  transform: translateY(108%) scale(0.96);
+html[data-ui='glass'] #app .sheet-enter-from .sheet,
+html[data-ui='glass'] #app .sheet-leave-to .sheet,
+html[data-ui='glass'] #app .onboard-enter-from .sheet,
+html[data-ui='glass'] #app .onboard-leave-to .sheet {
+  transform: scale(0.12) !important;
+  clip-path: circle(0% at 50% 100%);
+  border-radius: 999px !important;
+  opacity: 0;
+  filter: blur(8px);
+}
+
+html[data-ui='glass'] #app .sheet-enter-active .sheet,
+html[data-ui='glass'] #app .sheet-leave-active .sheet,
+html[data-ui='glass'] #app .onboard-enter-active .sheet,
+html[data-ui='glass'] #app .onboard-leave-active .sheet {
+  transition:
+    transform 0.62s cubic-bezier(0.22, 1.25, 0.36, 1),
+    clip-path 0.62s cubic-bezier(0.22, 1.25, 0.36, 1),
+    opacity 0.38s ease,
+    filter 0.4s ease,
+    border-radius 0.5s cubic-bezier(0.28, 1.2, 0.42, 1) !important;
+}
+
+html[data-ui='glass'] #app .sheet-enter-to .sheet,
+html[data-ui='glass'] #app .onboard-enter-to .sheet,
+html[data-ui='glass'] #app .sheet-enter-active .sheet,
+html[data-ui='glass'] #app .onboard-enter-active .sheet {
+  transform: scale(1) !important;
+  clip-path: circle(160% at 50% 100%);
+  border-radius: var(--radius-card) !important;
+  opacity: 1;
+  filter: none;
 }
 
 html[data-ui='glass'] #app .panel {
-  transition: transform var(--dur-slow) var(--ease-spring);
+  transition:
+    transform 0.62s cubic-bezier(0.22, 1.25, 0.36, 1),
+    clip-path 0.62s cubic-bezier(0.22, 1.25, 0.36, 1),
+    opacity 0.38s ease,
+    border-radius 0.5s cubic-bezier(0.28, 1.2, 0.42, 1) !important;
+  transform-origin: 100% 8%;
+  clip-path: circle(160% at 100% 8%);
+}
+
+html[data-ui='glass'] #app .account-enter-from .panel,
+html[data-ui='glass'] #app .account-leave-to .panel {
+  transform: scale(0.14) !important;
+  clip-path: circle(0px at 100% 8%) !important;
+  border-radius: 999px !important;
+  opacity: 0;
+}
+
+html[data-ui='glass'] #app .account-enter-to .panel,
+html[data-ui='glass'] #app .account-enter-active .panel {
+  transform: scale(1) !important;
+  clip-path: circle(160% at 100% 8%);
+  opacity: 1;
+}
+
+@media (max-width: 640px) {
+  html[data-ui='glass'] #app .panel {
+    transform-origin: 50% 100%;
+    clip-path: circle(160% at 50% 100%);
+    border-radius: 1.85rem 1.85rem 1.1rem 1.1rem;
+  }
+
+  html[data-ui='glass'] #app .account-enter-from .panel,
+  html[data-ui='glass'] #app .account-leave-to .panel {
+    transform: scale(0.12) !important;
+    clip-path: circle(0px at 50% 100%) !important;
+    border-radius: 999px !important;
+  }
+
+  html[data-ui='glass'] #app .account-enter-to .panel,
+  html[data-ui='glass'] #app .account-enter-active .panel {
+    clip-path: circle(160% at 50% 100%);
+  }
+}
+
+html[data-ui='glass'] #app .pop-enter-from,
+html[data-ui='glass'] #app .pop-leave-to {
+  opacity: 0;
+  transform: scale(0.2);
+  clip-path: circle(0% at 85% 0%);
+  filter: blur(4px);
+}
+
+html[data-ui='glass'] #app .pop-enter-active,
+html[data-ui='glass'] #app .pop-leave-active {
+  transition:
+    opacity 0.32s ease,
+    transform 0.48s cubic-bezier(0.22, 1.25, 0.36, 1),
+    clip-path 0.48s cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 0.32s ease !important;
 }
 
 html[data-ui='glass'] #app .chip,
-html[data-ui='glass'] #app .card {
+html[data-ui='glass'] #app .card,
+html[data-ui='glass'] #app .thread-confirm,
+html[data-ui='glass'] #app .queue-banner {
   animation-duration: var(--dur-enter);
   animation-timing-function: var(--ease-spring);
+}
+
+html[data-ui='glass'] #app .analytics-shell-enter-from,
+html[data-ui='glass'] #app .analytics-shell-leave-to {
+  opacity: 0;
+  transform: scale(0.16);
+  clip-path: circle(0% at 50% 0%);
+  filter: blur(8px);
+}
+
+html[data-ui='glass'] #app .analytics-shell-enter-active,
+html[data-ui='glass'] #app .analytics-shell-leave-active {
+  transition:
+    opacity 0.36s ease,
+    transform 0.58s cubic-bezier(0.22, 1.25, 0.36, 1),
+    clip-path 0.58s cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 0.36s ease !important;
 }
 
 html[data-ui='glass'] #app .composer:focus-within {
@@ -417,11 +549,372 @@ html[data-ui='material'] #app .msg-enter-from {
   filter: none;
 }
 
-html[data-ui='material'] #app .sheet-enter-from :deep(.sheet),
-html[data-ui='material'] #app .sheet-leave-to :deep(.sheet),
-html[data-ui='material'] #app .onboard-enter-from :deep(.sheet),
-html[data-ui='material'] #app .onboard-leave-to :deep(.sheet) {
+html[data-ui='material'] #app .sheet-enter-from .sheet,
+html[data-ui='material'] #app .sheet-leave-to .sheet {
   transform: translateY(100%);
+}
+
+html[data-ui='material'] #app .onboard-enter-from .sheet,
+html[data-ui='material'] #app .onboard-leave-to .sheet {
+  transform: translateY(18px) scale(0.97);
+}
+
+html[data-ui='glass'] #app .lift-enter-from,
+html[data-ui='glass'] #app .lift-leave-to {
+  opacity: 0;
+  transform: scale(0.2);
+  clip-path: circle(0% at 50% 100%);
+  filter: blur(6px);
+}
+
+html[data-ui='glass'] #app .lift-enter-active,
+html[data-ui='glass'] #app .lift-leave-active {
+  transition:
+    opacity 0.34s ease,
+    transform 0.55s cubic-bezier(0.22, 1.25, 0.36, 1),
+    clip-path 0.55s cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 0.34s ease !important;
+}
+
+html[data-ui='glass'] #app .hud-enter-from,
+html[data-ui='glass'] #app .hud-leave-to {
+  opacity: 0;
+  transform: scale(0.55);
+  filter: blur(8px);
+}
+
+html[data-ui='glass'] #app .hud-enter-active,
+html[data-ui='glass'] #app .hud-leave-active {
+  transition:
+    opacity 0.32s ease,
+    transform 0.5s cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 0.32s ease !important;
+}
+
+html[data-ui='glass'] #app .conv-menu,
+html[data-ui='glass'] #app .msg-menu {
+  overflow: hidden;
+  transform-origin: top right;
+}
+
+/* ——— Burbuja en el resto de la UI glass ——— */
+
+@keyframes bubble-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.18);
+    clip-path: circle(0% at 50% 50%);
+    filter: blur(8px);
+    border-radius: 999px;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    clip-path: circle(160% at 50% 50%);
+    filter: none;
+    border-radius: var(--radius-card);
+  }
+}
+
+@keyframes bubble-pop-in-pill {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+    clip-path: circle(0% at 50% 100%);
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    clip-path: circle(160% at 50% 100%);
+    filter: none;
+  }
+}
+
+@keyframes auth-bubble-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.14);
+    clip-path: circle(0% at 50% 60%);
+    filter: blur(10px);
+    border-radius: 999px;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    clip-path: circle(160% at 50% 60%);
+    filter: none;
+    border-radius: var(--radius-card, 1.4rem);
+  }
+}
+
+html[data-ui='glass'] #app .toast-enter-from,
+html[data-ui='glass'] #app .toast-leave-to {
+  opacity: 0;
+  transform: scale(0.18) !important;
+  clip-path: circle(0% at 50% 100%);
+  filter: blur(6px);
+}
+
+html[data-ui='glass'] #app .toast-enter-active,
+html[data-ui='glass'] #app .toast-leave-active {
+  transition:
+    opacity 0.32s ease,
+    transform 0.52s cubic-bezier(0.22, 1.25, 0.36, 1),
+    clip-path 0.52s cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 0.32s ease !important;
+}
+
+html[data-ui='glass'] #app .toast {
+  overflow: hidden;
+}
+
+html[data-ui='glass'] #app .fade-enter-from,
+html[data-ui='glass'] #app .fade-leave-to {
+  opacity: 0;
+  transform: scale(0.18) !important;
+  clip-path: circle(0% at 8% 50%);
+  filter: blur(6px);
+}
+
+html[data-ui='glass'] #app .fade-enter-active,
+html[data-ui='glass'] #app .fade-leave-active {
+  transition:
+    opacity 0.34s ease,
+    transform 0.55s cubic-bezier(0.22, 1.25, 0.36, 1),
+    clip-path 0.55s cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 0.34s ease !important;
+}
+
+html[data-ui='glass'] #app .typing-wrap {
+  transform-origin: left center;
+  overflow: hidden;
+}
+
+html[data-ui='glass'] #app .attach-enter-from {
+  opacity: 0;
+  transform: scale(0.14) !important;
+  clip-path: circle(0% at 50% 100%);
+  filter: blur(6px);
+  border-radius: 999px;
+}
+
+html[data-ui='glass'] #app .attach-leave-to {
+  opacity: 0;
+  transform: scale(0.2) !important;
+  clip-path: circle(0% at 50% 0%);
+  filter: blur(4px);
+}
+
+html[data-ui='glass'] #app .attach-enter-active,
+html[data-ui='glass'] #app .attach-leave-active {
+  transition:
+    opacity 0.3s ease,
+    transform 0.55s cubic-bezier(0.22, 1.25, 0.36, 1),
+    clip-path 0.55s cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 0.3s ease,
+    border-radius 0.45s cubic-bezier(0.28, 1.2, 0.42, 1) !important;
+}
+
+html[data-ui='glass'] #app .photo-preview,
+html[data-ui='glass'] #app .file-preview {
+  overflow: hidden;
+  transform-origin: 50% 100%;
+}
+
+html[data-ui='glass'] #app .drop-enter-from,
+html[data-ui='glass'] #app .drop-leave-to {
+  opacity: 0;
+}
+
+html[data-ui='glass'] #app .drop-enter-from .drop-overlay-card,
+html[data-ui='glass'] #app .drop-leave-to .drop-overlay-card {
+  transform: scale(0.12) !important;
+  clip-path: circle(0% at 50% 50%);
+  border-radius: 999px;
+  opacity: 0;
+  filter: blur(8px);
+}
+
+html[data-ui='glass'] #app .drop-enter-active .drop-overlay-card,
+html[data-ui='glass'] #app .drop-leave-active .drop-overlay-card {
+  transition:
+    transform 0.58s cubic-bezier(0.22, 1.25, 0.36, 1),
+    clip-path 0.58s cubic-bezier(0.22, 1.25, 0.36, 1),
+    opacity 0.34s ease,
+    filter 0.34s ease,
+    border-radius 0.48s cubic-bezier(0.28, 1.2, 0.42, 1) !important;
+}
+
+html[data-ui='glass'] #app .drop-enter-to .drop-overlay-card,
+html[data-ui='glass'] #app .drop-enter-active .drop-overlay-card {
+  transform: scale(1) !important;
+  clip-path: circle(160% at 50% 50%);
+  border-radius: var(--radius-card);
+  opacity: 1;
+  filter: none;
+}
+
+html[data-ui='glass'] #app .drop-overlay-card {
+  animation: none !important;
+}
+
+html[data-ui='glass'] #app .cards .card {
+  animation-name: bubble-pop-in !important;
+  animation-duration: 0.58s !important;
+  animation-timing-function: cubic-bezier(0.22, 1.25, 0.36, 1) !important;
+  overflow: hidden;
+}
+
+html[data-ui='glass'] #app .thread-confirm {
+  animation-name: bubble-pop-in !important;
+  animation-duration: 0.52s !important;
+  animation-timing-function: cubic-bezier(0.22, 1.25, 0.36, 1) !important;
+  overflow: hidden;
+}
+
+html[data-ui='glass'] #app .queue-banner {
+  animation: bubble-pop-in-pill 0.5s cubic-bezier(0.22, 1.25, 0.36, 1) both;
+  overflow: hidden;
+  transform-origin: 50% 100%;
+}
+
+html[data-ui='glass'] #app .media-bar {
+  animation-name: bubble-pop-in-pill !important;
+  animation-duration: 0.5s !important;
+  animation-timing-function: cubic-bezier(0.22, 1.25, 0.36, 1) !important;
+  overflow: hidden;
+  transform-origin: 50% 100%;
+}
+
+html[data-ui='glass'] #app .step-enter-from,
+html[data-ui='glass'] #app .step-leave-to {
+  opacity: 0;
+  transform: scale(0.82) !important;
+  filter: blur(5px);
+}
+
+html[data-ui='glass'] #app .step-enter-active,
+html[data-ui='glass'] #app .step-leave-active {
+  transition:
+    opacity 0.3s ease,
+    transform 0.48s cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 0.3s ease !important;
+}
+
+html[data-ui='glass'] #app .copy-enter-from,
+html[data-ui='glass'] #app .copy-leave-to {
+  opacity: 0;
+  transform: scale(0.88) translateY(6px) !important;
+  filter: blur(4px);
+}
+
+html[data-ui='glass'] #app .copy-enter-active,
+html[data-ui='glass'] #app .copy-leave-active {
+  transition:
+    opacity 0.28s ease,
+    transform 0.42s cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 0.28s ease !important;
+}
+
+html[data-ui='glass'] #app .field-enter-from,
+html[data-ui='glass'] #app .field-leave-to {
+  opacity: 0;
+  transform: scale(0.9) translateY(-4px) !important;
+  filter: blur(3px);
+}
+
+html[data-ui='glass'] #app .gate .card {
+  animation-name: auth-bubble-in !important;
+  animation-duration: 0.72s !important;
+  animation-timing-function: cubic-bezier(0.22, 1.25, 0.36, 1) !important;
+  overflow: hidden;
+}
+
+html[data-ui='glass'] #app .gate .card > h1,
+html[data-ui='glass'] #app .gate .lead {
+  animation-name: bubble-pop-in-pill !important;
+  animation-duration: 0.55s !important;
+  animation-timing-function: cubic-bezier(0.22, 1.25, 0.36, 1) !important;
+}
+
+@keyframes bubble-pop-in-soft {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: none;
+  }
+}
+
+html[data-ui='glass'] #app .thread-hero {
+  animation-name: bubble-pop-in-soft !important;
+  animation-duration: 0.58s !important;
+  animation-timing-function: cubic-bezier(0.22, 1.25, 0.36, 1) !important;
+  overflow: visible;
+}
+
+html[data-ui='glass'] #app .boot-mark {
+  opacity: 0;
+  transform: scale(0.16) !important;
+  clip-path: circle(0% at 50% 50%);
+  filter: blur(8px);
+  transition:
+    opacity 0.55s ease,
+    transform 0.85s cubic-bezier(0.22, 1.25, 0.36, 1),
+    clip-path 0.85s cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 0.55s ease !important;
+}
+
+html[data-ui='glass'] #app .boot[data-ready='true'] .boot-mark {
+  opacity: 1;
+  transform: scale(1) !important;
+  clip-path: circle(160% at 50% 50%);
+  filter: none;
+}
+
+html[data-ui='glass'] #app .boot-wave,
+html[data-ui='glass'] #app .boot-lead {
+  transition:
+    opacity 0.45s ease 0.28s,
+    transform 0.62s cubic-bezier(0.22, 1.25, 0.36, 1) 0.28s !important;
+}
+
+html[data-ui='glass'] #app .boot[data-ready='false'] .boot-wave,
+html[data-ui='glass'] #app .boot[data-ready='false'] .boot-lead {
+  transform: scale(0.6) !important;
+  filter: blur(4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui='glass'] #app .toast-enter-from,
+  html[data-ui='glass'] #app .toast-leave-to,
+  html[data-ui='glass'] #app .fade-enter-from,
+  html[data-ui='glass'] #app .fade-leave-to,
+  html[data-ui='glass'] #app .attach-enter-from,
+  html[data-ui='glass'] #app .attach-leave-to,
+  html[data-ui='glass'] #app .drop-enter-from .drop-overlay-card,
+  html[data-ui='glass'] #app .drop-leave-to .drop-overlay-card,
+  html[data-ui='glass'] #app .step-enter-from,
+  html[data-ui='glass'] #app .step-leave-to,
+  html[data-ui='glass'] #app .copy-enter-from,
+  html[data-ui='glass'] #app .copy-leave-to,
+  html[data-ui='glass'] #app .boot-mark {
+    clip-path: none !important;
+    filter: none !important;
+    transform: none !important;
+  }
+  html[data-ui='glass'] #app .cards .card,
+  html[data-ui='glass'] #app .thread-confirm,
+  html[data-ui='glass'] #app .queue-banner,
+  html[data-ui='glass'] #app .media-bar,
+  html[data-ui='glass'] #app .gate .card {
+    animation: none !important;
+  }
 }
 
 html[data-ui='material'] #app .panel {
@@ -472,5 +965,91 @@ html[data-ui='glass'] #app .fan-leave-active .attach-opt {
   html[data-ui='glass'] #app .action-btn.send.is-launching,
   html[data-ui='material'] #app .action-btn.send.is-launching {
     animation: none;
+  }
+}
+
+/* ——— Sidebar: burbuja de agua desde el menú (solo glass + overlay) ——— */
+@media (max-width: 959px) {
+  html[data-ui='glass'] #app .app {
+    --bubble-x: 1.65rem;
+    --bubble-y: 1.65rem;
+  }
+
+  html[data-ui='glass'] #app .app .sidebar {
+    top: max(0.45rem, env(safe-area-inset-top, 0px));
+    left: 0.5rem;
+    bottom: max(0.45rem, env(safe-area-inset-bottom, 0px));
+    right: auto;
+    width: min(86vw, 340px);
+    height: auto;
+    max-height: none;
+    border: 0.5px solid var(--bar-border);
+    border-radius: 1.85rem;
+    box-shadow:
+      var(--glass-shine),
+      0 18px 48px rgba(16, 42, 58, 0.18),
+      0 0 0 1px color-mix(in srgb, #7dd3f0 18%, transparent);
+    transform: none !important;
+    transform-origin: var(--bubble-x) var(--bubble-y);
+    clip-path: circle(160% at var(--bubble-x) var(--bubble-y));
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    overflow: hidden;
+    transition:
+      clip-path 0.62s cubic-bezier(0.22, 1.25, 0.36, 1),
+      opacity 0.38s cubic-bezier(0.25, 0.1, 0.25, 1),
+      transform 0.62s cubic-bezier(0.22, 1.25, 0.36, 1),
+      visibility 0.62s,
+      border-radius 0.5s cubic-bezier(0.28, 1.2, 0.42, 1),
+      box-shadow 0.45s ease;
+    will-change: clip-path, opacity, transform;
+  }
+
+  html[data-ui='glass'] #app .app[data-sidebar='closed'] .sidebar {
+    display: flex;
+    clip-path: circle(0px at var(--bubble-x) var(--bubble-y));
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: scale(0.18) !important;
+    border-radius: 999px;
+    box-shadow: none;
+  }
+
+  html[data-ui='glass'] #app .app[data-sidebar='open'] .sidebar {
+    transform: scale(1) !important;
+  }
+
+  /* Contenido: surge un poco después, como la gota al expandirse */
+  html[data-ui='glass'] #app .app .sidebar > * {
+    transition: opacity 0.28s ease 0.12s, filter 0.35s ease;
+  }
+  html[data-ui='glass'] #app .app[data-sidebar='closed'] .sidebar > * {
+    opacity: 0;
+    filter: blur(6px);
+    transition-delay: 0s;
+  }
+
+  html[data-ui='glass'] #app .scrim {
+    background: rgba(18, 40, 55, 0.18);
+    backdrop-filter: blur(10px) saturate(1.35);
+    -webkit-backdrop-filter: blur(10px) saturate(1.35);
+  }
+}
+
+@media (max-width: 959px) and (prefers-reduced-motion: reduce) {
+  html[data-ui='glass'] #app .app .sidebar,
+  html[data-ui='glass'] #app .app[data-sidebar='closed'] .sidebar,
+  html[data-ui='glass'] #app .app .sidebar > * {
+    transition: none !important;
+    filter: none !important;
+    transform: none !important;
+    clip-path: none !important;
+    border-radius: 1.85rem !important;
+  }
+  html[data-ui='glass'] #app .app[data-sidebar='closed'] .sidebar {
+    opacity: 0;
+    visibility: hidden;
   }
 }

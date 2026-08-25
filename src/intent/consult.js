@@ -3,10 +3,11 @@ import { inferPoemCategory } from '../adapters/musametricaPoems.js';
 import { extractStockQueryProducts, foldText } from './phrases.js';
 
 function isQuestion(t) {
-  return (
-    /^(dime|muestrame|ensename|consulta|resumen|lee)\b/.test(t) ||
-    /\b(que|como|cuant[oa]s?|cual(es)?|cuanta)\b/.test(t)
-  );
+  if (/[?？]/.test(t)) return true;
+  if (/^(dime|muestrame|ensename|consulta|resumen|lee)\b/.test(t)) return true;
+  if (/^(que|como|cuant[oa]s?|cual(es)?|cuanta)\b/.test(t)) return true;
+  if (/\bhay que\b/.test(t)) return false;
+  return false;
 }
 
 function isOpenApp(t) {
@@ -65,20 +66,33 @@ export function inferConsult(text) {
     return { tool: 'questly_list_history', args: {} };
   }
 
-  if (isQuestion(t) && /questly|tarea/.test(t) && !/\bcomplet/.test(t)) {
+  if (
+    (isQuestion(t) || /tareas pendientes|pendientes en questly|\bpendientes\b.*\bquestly\b/.test(t)) &&
+    /questly|tarea/.test(t) &&
+    !/\bcomplet|he hecho|he terminado|he acabado|marca(?:r)? (?:como )?hecha/.test(t)
+  ) {
     return { tool: 'questly_list_pending_tasks', args: {} };
   }
 
   if (
     isQuestion(t) &&
-    (/lista( de la)? compra|que (tengo que |debo )?comprar|que me falta\b/.test(t) ||
-      /^que falta\b/.test(t) ||
-      /que hay en la lista/.test(t))
+    (/lista( de la)? compra|\bque me falta\b|\bque falta\b/.test(t) ||
+      /que hay en la lista/.test(t) ||
+      /^(dime|muestrame|ensename|consulta|resumen)\b.*\blista\b/.test(t) ||
+      /\bque (tengo que |debo )?comprar\s*$/.test(t)) &&
+    !/\bhay que comprar\b/.test(t)
   ) {
     return { tool: 'quefalta_query_shopping_list', args: {} };
   }
 
-  if (isQuestion(t) && /cocinar|cenar|menu|ideas para (comer|cenar|comer)/.test(t)) {
+  if (
+    (isQuestion(t) && /cocinar|cenar|menu|ideas para (comer|cenar)|que ceno/.test(t)) ||
+    /^ideas para (comer|cenar|cocinar)/.test(t) ||
+    /ceno con lo que hay|cena con lo que hay/.test(t)
+  ) {
+    if (/con lo que hay|despensa|nevera|lista/.test(t)) {
+      return { tool: 'quefalta_kitchen_action', args: { action: 'cook_and_list', descripcion: text } };
+    }
     return { tool: 'quefalta_query_menu', args: {} };
   }
 
@@ -95,7 +109,7 @@ export function inferConsult(text) {
   const products = extractStockQueryProducts(text).filter(
     (p) => !/^(hoy|ayer|en|la|el|un|una)$/.test(p),
   );
-  if (products.length && /despensa|stock|hay|queda/.test(t) && !/lista|comprar/.test(t)) {
+  if (products.length && /despensa|stock|hay|queda|nevera/.test(t) && !/lista|comprar|ceno|cenar|cocinar|menu|ideas para/.test(t)) {
     if (products.length === 1) {
       return {
         tool: 'quefalta_query_stock',
@@ -108,7 +122,11 @@ export function inferConsult(text) {
     };
   }
 
-  if (isQuestion(t) && /despensa|stock|que hay/.test(t) && !/lista|comprar/.test(t)) {
+  if (
+    (isQuestion(t) || /^(stock|inventario)\b/.test(t)) &&
+    /despensa|stock|nevera|inventario|que hay|que queda/.test(t) &&
+    !/lista|comprar|ceno|cenar|cocinar|menu|ideas para/.test(t)
+  ) {
     const bajo = /bajo|poco|acab/.test(t);
     return {
       tool: 'quefalta_query_stock',

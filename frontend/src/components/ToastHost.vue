@@ -59,16 +59,20 @@ const { toasts, dismiss } = useFeedback()
   border-color: color-mix(in srgb, #c4554a 35%, var(--line));
   color: color-mix(in srgb, #c4554a 50%, var(--ink));
 }
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translateY(10px) scale(0.2);
+  clip-path: circle(0% at 50% 100%);
+  filter: blur(4px);
+}
 .toast-enter-active,
 .toast-leave-active {
   transition:
     opacity var(--dur-med, 0.32s) var(--ease-out),
-    transform var(--dur-med, 0.32s) var(--ease-spring);
-}
-.toast-enter-from,
-.toast-leave-to {
-  opacity: 0;
-  transform: translateY(10px) scale(0.96);
+    transform 0.5s var(--ease-spring, cubic-bezier(0.22, 1.25, 0.36, 1)),
+    clip-path 0.5s var(--ease-spring, cubic-bezier(0.22, 1.25, 0.36, 1)),
+    filter 0.32s ease;
 }
 @media (prefers-reduced-motion: reduce) {
   .toast-enter-active,
@@ -78,6 +82,8 @@ const { toasts, dismiss } = useFeedback()
   .toast-enter-from,
   .toast-leave-to {
     transform: none;
+    clip-path: none;
+    filter: none;
   }
 }
 </style>

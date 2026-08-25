@@ -440,12 +440,16 @@ input {
 }
 .step-enter-active,
 .step-leave-active {
-  transition: opacity 0.28s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    opacity 0.3s ease,
+    transform 0.48s cubic-bezier(0.22, 1.25, 0.36, 1),
+    filter 0.3s ease;
 }
 .step-enter-from,
 .step-leave-to {
   opacity: 0;
-  transform: translateY(8px);
+  transform: scale(0.86);
+  filter: blur(4px);
 }
 @keyframes veil-in {
   from {

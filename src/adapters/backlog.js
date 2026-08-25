@@ -713,7 +713,7 @@ export async function garaSetHabit(args, { apiFetch, dryRun }) {
 export function inferBacklogQuick(text) {
   const t = foldText(text);
   if (!t) return null;
-  if (/que ceno|cena con lo que hay|que puedo cocinar/.test(t) && /lista|falta|nevera|despensa|hay/.test(t)) {
+  if (/que ceno|cena con lo que hay|que puedo cocinar/.test(t) && /lista|falta|nevera|despensa|\bhay\b/.test(t)) {
     return { tool: 'quefalta_kitchen_action', args: { action: 'cook_and_list', descripcion: text } };
   }
   if (/faltan \d+ g.*prote|pico.*prote|snack.*prote/.test(t)) {
@@ -756,6 +756,25 @@ export function inferBacklogQuick(text) {
   }
   if (/prepara el dia|que toca hoy|estamos en el coche/.test(t)) {
     return { tool: 'gara_prepare_day', args: {} };
+  }
+  if (/escribe (un |una )?(soneto|romance|oda|elegia|poema)|haz(me)? (un |una )?(soneto|romance|poema)/.test(t)) {
+    const category = /soneto/.test(t)
+      ? 'soneto'
+      : /romance/.test(t)
+        ? 'romance'
+        : /oda/.test(t)
+          ? 'oda'
+          : /elegia/.test(t)
+            ? 'elegia'
+            : 'libre';
+    const topic =
+      t.match(/(?:sobre|de|acerca de)\s+(.+)$/)?.[1]?.trim() ||
+      t.replace(/escribe (un |una )?(soneto|romance|oda|elegia|poema)|haz(me)? (un |una )?(soneto|romance|poema)/, '').trim() ||
+      'tema libre';
+    return {
+      tool: 'musametrica_create_poem',
+      args: { category, title: topic.slice(0, 60), topic, content: '' },
+    };
   }
   if (/los? (lunes|martes|miercoles|jueves|viernes|sabado|domingo) no (voy|entreno)/.test(t)) {
     const dia = t.match(/(lunes|martes|miercoles|jueves|viernes|sabado|domingo)/)?.[1];

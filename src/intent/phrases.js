@@ -36,13 +36,14 @@ export function domainFlags(text) {
     );
   return {
     food:
-      /(?:me )?he comido|desayun|almorz|cen[eé]|bocadillo|sandwich|tostada|\bal desayuno\b|\ba la cena\b|\bal almuerzo\b|\bplato de\b|\bvaso de (?!agua)\b/.test(
+      ((/(?:me )?he comido|desayun|almorz|cen[eé]|bocadillo|sandwich|tostada|\bal desayuno\b|\ba la cena\b|\bal almuerzo\b|\bplato de\b|\bvaso de (?!agua)\b/.test(
         t,
       ) ||
-      (/anota|anade|apunta|registra/.test(t) &&
-        /queso|yogur|avena|huevo|fruta|cafe\b|miel|pollo|arroz|pasta|ensalada|macarron|fanta|cocacola|coca cola|refresco/.test(
-          t,
-        )),
+        (/anota|anade|apunta|registra/.test(t) &&
+          /queso|yogur|avena|huevo|fruta|cafe\b|miel|pollo|arroz|pasta|ensalada|macarron|fanta|cocacola|coca cola|refresco/.test(
+            t,
+          ))) &&
+        !/(despensa|nevera|inventario|lista)/.test(t)),
     water: /\bagua\b/.test(t) && /(vaso|botella|ml|litro|bebe|bebi|apunta|anota|^agua$)/.test(t),
     creatine: /\bcreatina\b/.test(t),
     workoutEnd,
@@ -52,13 +53,19 @@ export function domainFlags(text) {
       /(\d+\s*(km|m\b)|kilometros)/.test(t),
     metrics: /\bpeso\b/.test(t) && /\d+/.test(t) && !/press|muerto/.test(t),
     shopping:
-      /(?:me )?faltan?\b|a la lista|en la lista|hay que comprar|compra(?:r)? /.test(t) &&
+      /\bfaltan?\b|\b(?:a|en) la lista\b|hay que comprar|compra(?:r)? /.test(t) &&
       !/he comprado/.test(t),
     bought: /he comprado|marca(?:r)? .+ comprad/.test(t),
+    listRemove: /quita(?:r)? .+ de la lista|saca(?:r)? .+ de la lista/.test(t),
     pantry:
-      /(?:despensa|nevera|inventario)/.test(t) && /(?:anade|mete|pon|guarda)/.test(t),
-    pantrySpend: /me tome|de la despensa|gasta(r)? despensa/.test(t),
-    emotion: /triste|ansios|estres|feliz|enojad|enfad|agotad|cansad|me siento|estoy (mal|bien|fatal)/.test(t),
+      /(?:despensa|nevera|inventario|stock)/.test(t) && /(?:anade|mete|pon|guarda)/.test(t),
+    pantrySpend:
+      /(?:me tome|me he tomado|gasta(?:mos)?|use|he usado)\b/.test(t) &&
+      (/despensa|nevera|inventario|stock/.test(t) || /me tome|me he tomado/.test(t)),
+    emotion:
+      /triste|ansios|estres|feliz|alegre|alegria|enojad|enfad|agotad|cansad|content[oa]|aliviad|preocupad|motivad|ilusionad|frustrad|nervios|me siento|estoy (mal|bien|fatal|genial|horrible)/.test(
+        t,
+      ),
     workout:
       /\d+\s*(reps?|repeticiones)|\d+\s*[x×]\s*\d+|press|sentadilla|peso muerto|dominadas?|curl\b/.test(
         t,
@@ -93,7 +100,7 @@ function firstNonEmpty(...lists) {
 export function extractShoppingProducts(text) {
   return firstNonEmpty(
     extractAfterCue(text, /(?:me )?faltan?\s+(.+)/),
-    extractAfterCue(text, /(?:anade|pon|apunta|mete)(?:r)?\s+(.+?)\s+(?:a(?:l)?(?: la)? lista|en la lista)/),
+    extractAfterCue(text, /(?:anade|pon|apunta|mete)(?:r)?\s+(.+?)\s+(?:a(?:l)?(?: la)? lista|\ben la lista\b)/),
     extractAfterCue(text, /(?:hay que |acu[eé]rdate de )?compra(?:r)?\s+(.+)/),
   ).filter((p) => !/^(lo de siempre|eso|esto)$/.test(p));
 }
@@ -102,6 +109,11 @@ export function extractBoughtProducts(text) {
   return firstNonEmpty(
     extractAfterCue(text, /he comprado\s+(.+)/),
     extractAfterCue(text, /marca(?:r)?\s+(.+)\s+(?:como )?comprad/),
+  );
+}
+
+export function extractListRemoveProducts(text) {
+  return firstNonEmpty(
     extractAfterCue(text, /quita(?:r)?\s+(.+)\s+de la lista/),
     extractAfterCue(text, /saca(?:r)?\s+(.+)\s+de la lista/),
   );
@@ -112,7 +124,7 @@ export function extractPantryAddProducts(text) {
   const explicit = firstNonEmpty(
     extractAfterCue(
       text,
-      /(?:anade|mete|pon|guarda)(?:r)?\s+(.+?)\s+(?:en|a) (?:la )?(?:despensa|nevera|inventario|stock)/,
+      /(?:anade|mete|pon|guarda)(?:r)?\s+(.+?)\s+(?:en|a) (?:la |el )?(?:despensa|nevera|inventario|stock)/,
     ),
     extractAfterCue(text, /(?:he llegado con|traigo|hemos comprado y guardo)\s+(.+)/),
   );
@@ -124,13 +136,16 @@ export function extractPantryAddProducts(text) {
 
 export function extractStockQueryProducts(text) {
   const t = foldText(text);
-  if (/^(que |cuanto |cuanta )?hay( de)?( en (la )?(despensa|casa|nevera|stock))?$/.test(t)) {
+  if (/^(que |cuanto |cuanta )?hay( de)?( en (la |el )?(despensa|casa|nevera|stock))?$/.test(t)) {
+    return [];
+  }
+  if (/^(que )?queda(n)?( en (la |el )?(despensa|casa|nevera|stock))?$/.test(t)) {
     return [];
   }
   return firstNonEmpty(
     extractAfterCue(
       text,
-      /(?:hay|queda(?:n)?|tengo|tenemos)(?: de)?\s+(.+?)(?:\s+en (?:la )?(?:despensa|casa|nevera|stock)|$)/,
+      /(?:hay|queda(?:n)?|tengo|tenemos)(?: de)?\s+(.+?)(?:\s+en (?:la |el )?(?:despensa|casa|nevera|stock)|$)/,
     ),
   ).filter((p) => !/\b(despensa|nevera|inventario|stock|casa)\b/.test(p));
 }
@@ -144,11 +159,14 @@ export function extractPantryProducts(text) {
 
 const EMOTION_PATTERNS = [
   [/trist/, 'tristeza'],
-  [/ansios/, 'ansiedad'],
+  [/ansios|nervios/, 'ansiedad'],
   [/estres/, 'estrés'],
-  [/feliz|alegre|alegria/, 'alegría'],
-  [/enojad|enfad/, 'enfado'],
+  [/feliz|alegre|alegria|content[oa]|genial/, 'alegría'],
+  [/enojad|enfad|frustrad/, 'enfado'],
   [/agotad|cansad/, 'cansancio'],
+  [/aliviad/, 'alivio'],
+  [/preocupad/, 'preocupación'],
+  [/motivad|ilusionad/, 'motivación'],
 ];
 
 export function parseEmotionsFromText(text) {

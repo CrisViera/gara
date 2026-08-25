@@ -35,6 +35,12 @@ test('inferQuickAction crea el aviso', () => {
   assert.equal(hit.args.hour, 10);
 });
 
+test('lista y cancela recordatorios sin confundir creatina', () => {
+  assert.equal(inferQuickAction('qué recordatorios tengo')?.tool, 'gara_list_reminders');
+  assert.equal(inferQuickAction('cancela el aviso de creatina')?.tool, 'gara_cancel_reminder');
+  assert.notEqual(inferQuickAction('cancela el aviso de creatina')?.tool, 'igym_register_creatine');
+});
+
 test('no trata un hábito como aviso', () => {
   assert.equal(parseReminder('Siempre desayuno avena'), null);
 });

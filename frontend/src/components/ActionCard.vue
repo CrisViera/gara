@@ -495,21 +495,29 @@ button.open {
 @keyframes card-in {
   from {
     opacity: 0;
-    transform: translateY(var(--enter-y, 14px)) scale(var(--enter-scale, 0.94));
+    transform: scale(0.18);
+    clip-path: circle(0% at 50% 50%);
+    filter: blur(8px);
+    border-radius: 999px;
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: scale(1);
+    clip-path: circle(160% at 50% 50%);
+    filter: none;
+    border-radius: var(--radius-card);
   }
 }
 @keyframes preview-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.96);
+    transform: scale(0.2);
+    filter: blur(5px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: scale(1);
+    filter: none;
   }
 }
 @media (hover: hover) and (pointer: fine) {
