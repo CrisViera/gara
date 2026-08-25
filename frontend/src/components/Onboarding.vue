@@ -80,8 +80,8 @@ async function enableLocation() {
   error.value = ''
   locBusy.value = true
   try {
-    await geo.ensure({ force: true })
-    patch({ locationOn: true })
+    await geo.ensure({ interactive: true, force: true })
+    patch({ locationOn: true, lastLocation: geo.snapshot() })
     feedback.success('Ubicación lista')
   } catch (err) {
     error.value = err.message || 'No pude activar la ubicación'

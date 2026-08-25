@@ -3,12 +3,15 @@ import { useDevicePrefs, syncPermissionState } from './useDevicePrefs.js'
 
 const KEY = 'gara.geo'
 const MAX_AGE_MS = 45 * 60 * 1000
+/** Edad máxima para reutilizar coords en chat sin volver a abrir el diálogo del SO. */
+const SOFT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
 const status = ref('idle')
 const place = ref(null)
 const error = ref('')
 let hydrated = false
 let watchingPerm = false
+let inFlight = null
 
 function readCache() {
   try {
@@ -16,7 +19,7 @@ function readCache() {
     const lat = Number(raw?.lat)
     const lon = Number(raw?.lon)
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null
-    return { lat, lon, accuracy: raw.accuracy, at: raw.at }
+    return { lat, lon, accuracy: raw.accuracy, at: Number(raw.at) || Date.now() }
   } catch {
     return null
   }
@@ -34,6 +37,18 @@ function applyCached(cached, asGranted = true) {
   if (!cached) return
   place.value = cached
   if (asGranted) status.value = 'granted'
+}
+
+async function queryPermission() {
+  if (typeof navigator === 'undefined' || !navigator.permissions?.query) return 'unknown'
+  try {
+    const s = await navigator.permissions.query({ name: 'geolocation' })
+    if (s.state === 'granted' || s.state === 'denied' || s.state === 'prompt') return s.state
+    return 'unknown'
+  } catch {
+    /* Safari / iOS a menudo no soporta geolocation en Permissions API */
+    return 'unknown'
+  }
 }
 
 function hydrate() {
@@ -67,6 +82,12 @@ function watchPermission() {
   )
 }
 
+function getCurrentPosition(options) {
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, options)
+  })
+}
+
 export function useLocation() {
   hydrate()
   const { prefs, patch } = useDevicePrefs()
@@ -78,30 +99,58 @@ export function useLocation() {
     return { lat: p.lat, lon: p.lon, accuracy: p.accuracy || null }
   }
 
-  /** Usa caché o refresca sin forzar diálogo si el SO ya dio permiso. */
-  async function ensure({ force = false } = {}) {
-    error.value = ''
-    const cached = place.value || readCache()
-    const freshEnough =
-      cached?.at && Date.now() - Number(cached.at) < MAX_AGE_MS
-    if (!force && cached && (freshEnough || prefs.value.locationOn)) {
-      applyCached(cached, true)
-      patch({ locationOn: true })
-      if (!freshEnough) refreshQuiet().catch(() => {})
-      return cached
+  /** Restaura coords desde memoria remota sin tocar el GPS. */
+  function restoreSnapshot(snap) {
+    const lat = Number(snap?.lat)
+    const lon = Number(snap?.lon)
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null
+    const next = {
+      lat,
+      lon,
+      accuracy: snap.accuracy ?? null,
+      at: Number(snap.at) || Date.now(),
     }
-    return request()
+    place.value = next
+    writeCache(next)
+    status.value = 'granted'
+    if (!prefs.value.locationOn) patch({ locationOn: true })
+    return next
   }
 
-  async function refreshQuiet() {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) return null
+  function snapshot() {
+    const p = place.value || readCache()
+    if (!p) return null
+    return { lat: p.lat, lon: p.lon, accuracy: p.accuracy || null, at: p.at || Date.now() }
+  }
+
+  /**
+   * Solo refresca GPS si el SO ya concedió permiso (nunca abre el diálogo).
+   * En iOS usamos maximumAge: Infinity para devolver la última fijación conocida.
+   */
+  async function refreshIfGranted() {
+    error.value = ''
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return place.value || readCache()
+    if (typeof window !== 'undefined' && window.isSecureContext === false) {
+      return place.value || readCache()
+    }
+    const perm = await queryPermission()
+    if (perm === 'denied') {
+      status.value = 'denied'
+      return place.value || readCache()
+    }
+    if (perm === 'prompt') {
+      /* No pedir: iOS volvería a mostrar el modal en cada entrada. */
+      return place.value || readCache()
+    }
+    /* granted | unknown — unknown solo si el usuario ya activó locationOn antes */
+    if (perm === 'unknown' && !prefs.value.locationOn && status.value !== 'granted') {
+      return place.value || readCache()
+    }
     try {
-      const pos = await new Promise((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: false,
-          timeout: 10000,
-          maximumAge: MAX_AGE_MS,
-        })
+      const pos = await getCurrentPosition({
+        enableHighAccuracy: false,
+        timeout: 8000,
+        maximumAge: Infinity,
       })
       const next = {
         lat: pos.coords.latitude,
@@ -112,11 +161,45 @@ export function useLocation() {
       place.value = next
       writeCache(next)
       status.value = 'granted'
-      patch({ locationOn: true })
+      patch({ locationOn: true, lastLocation: next })
       return next
     } catch {
-      return place.value
+      return place.value || readCache()
     }
+  }
+
+  /**
+   * @param {{ interactive?: boolean, force?: boolean }} [opts]
+   * interactive/force=false → nunca abre el diálogo del sistema (arranque / auto).
+   * interactive=true → el usuario pulsó Permitir.
+   */
+  async function ensure({ interactive = false, force = false } = {}) {
+    error.value = ''
+    const cached = place.value || readCache()
+    const softOk =
+      cached?.at && Date.now() - Number(cached.at) < SOFT_MAX_AGE_MS
+
+    if (!interactive && !force) {
+      if (cached) {
+        applyCached(cached, true)
+        if (prefs.value.locationOn) patch({ locationOn: true })
+        /* Refresco silencioso solo si el SO ya otorgó; no bloquea. */
+        refreshIfGranted().catch(() => {})
+        return cached
+      }
+      if (prefs.value.locationOn || status.value === 'granted') {
+        return refreshIfGranted()
+      }
+      return null
+    }
+
+    if (!force && cached && softOk && prefs.value.locationOn) {
+      applyCached(cached, true)
+      refreshIfGranted().catch(() => {})
+      return cached
+    }
+
+    return request()
   }
 
   async function request() {
@@ -132,43 +215,49 @@ export function useLocation() {
         'El teléfono solo comparte ubicación en una página segura (HTTPS o localhost).'
       throw new Error(error.value)
     }
+
     const cached = place.value || readCache()
-    if (cached && prefs.value.locationOn) {
-      applyCached(cached, true)
-      refreshQuiet().catch(() => {})
-      return cached
+    const perm = await queryPermission()
+    if (perm === 'granted' || (perm === 'unknown' && prefs.value.locationOn && cached)) {
+      const quiet = await refreshIfGranted()
+      if (quiet) return quiet
     }
+
+    if (inFlight) return inFlight
     status.value = 'asking'
-    try {
-      const pos = await new Promise((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
+    inFlight = (async () => {
+      try {
+        const pos = await getCurrentPosition({
           enableHighAccuracy: false,
-          timeout: 14000,
+          timeout: 16000,
           maximumAge: MAX_AGE_MS,
         })
-      })
-      const next = {
-        lat: pos.coords.latitude,
-        lon: pos.coords.longitude,
-        accuracy: pos.coords.accuracy,
-        at: Date.now(),
+        const next = {
+          lat: pos.coords.latitude,
+          lon: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+          at: Date.now(),
+        }
+        place.value = next
+        writeCache(next)
+        status.value = 'granted'
+        patch({ locationOn: true, lastLocation: next })
+        return next
+      } catch (err) {
+        const code = err?.code
+        status.value = code === 1 ? 'denied' : 'error'
+        error.value =
+          code === 1
+            ? 'Has denegado la ubicación. En iPhone: Ajustes → Safari (o Gara) → Ubicación → Permitir.'
+            : code === 3
+              ? 'La ubicación tardó demasiado. Inténtalo otra vez.'
+              : err?.message || 'No pude leer la ubicación'
+        throw new Error(error.value)
+      } finally {
+        inFlight = null
       }
-      place.value = next
-      writeCache(next)
-      status.value = 'granted'
-      patch({ locationOn: true })
-      return next
-    } catch (err) {
-      const code = err?.code
-      status.value = code === 1 ? 'denied' : 'error'
-      error.value =
-        code === 1
-          ? 'Has denegado la ubicación. Puedes activarla en Ajustes del navegador.'
-          : code === 3
-            ? 'La ubicación tardó demasiado. Inténtalo otra vez.'
-            : err?.message || 'No pude leer la ubicación'
-      throw new Error(error.value)
-    }
+    })()
+    return inFlight
   }
 
   function clear() {
@@ -183,5 +272,16 @@ export function useLocation() {
     }
   }
 
-  return { status, place, error, request, ensure, clear, payload, refreshQuiet }
+  return {
+    status,
+    place,
+    error,
+    request,
+    ensure,
+    clear,
+    payload,
+    refreshIfGranted,
+    restoreSnapshot,
+    snapshot,
+  }
 }

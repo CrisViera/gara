@@ -377,9 +377,8 @@ onMounted(async () => {
     hydrateGreeting()
     schedule.start(() => ({ memory: memory.value, name: displayName.value }))
   }
-  if (devicePrefs.prefs.value.locationOn || geo.payload()) {
-    geo.ensure({ force: false }).catch(() => {})
-  }
+  /* Restaurar ubicación sin abrir el diálogo de iOS/Android. */
+  restoreDeviceLocation()
   queued.value = outbox.list().length
   const shared = await consumeShareTarget()
   if (shared?.text) input.value = shared.text
@@ -721,6 +720,8 @@ function finishOnboarding(payload) {
     }
   }
   showOnboarding.value = false
+  persistLocationSnapshot()
+  saveDevicePrefs()
   feedback.haptic('success')
   if (payload?.openAccount) {
     const map = { mindra: 'mindra', igym: 'igym', quefalta: 'quefalta', musametrica: 'musametrica', questly: 'questly' }
@@ -818,6 +819,10 @@ async function hydrateRemoteData() {
     ])
     if (mem?.memory) memory.value = mem.memory
     if (mem?.memory) devicePrefs.hydrateFromMemory(mem.memory)
+    if (mem?.memory?.lastLocation) geo.restoreSnapshot(mem.memory.lastLocation)
+    else if (devicePrefs.prefs.value.lastLocation) {
+      geo.restoreSnapshot(devicePrefs.prefs.value.lastLocation)
+    }
     if (remote?.conversations?.length) {
       store.replaceAll(mergeConversationLists(store.list(), remote.conversations))
     }
@@ -1039,7 +1044,8 @@ function onVoiceHudBarge() {
 
 async function onAllowLocation() {
   try {
-    await geo.ensure({ force: false })
+    await geo.ensure({ interactive: true })
+    persistLocationSnapshot()
     const lastAsk = [...messages.value]
       .reverse()
       .find((m) => m.role === 'user' && /tiempo|clima|dónde|donde|ubicaci|cerca|temperatura|llueve|calor|frío|frio/i.test(m.text || ''))
@@ -1049,7 +1055,27 @@ async function onAllowLocation() {
   }
 }
 
+function restoreDeviceLocation() {
+  const fromPrefs = devicePrefs.prefs.value.lastLocation
+  if (fromPrefs) geo.restoreSnapshot(fromPrefs)
+  /* Silencioso: caché / permiso ya concedido. Nunca dispara el modal del SO. */
+  geo.ensure({ interactive: false }).catch(() => {})
+}
+
+function persistLocationSnapshot() {
+  const snap = geo.snapshot()
+  if (!snap) return
+  devicePrefs.patch({ locationOn: true, lastLocation: snap })
+  persistMemoryPatch({
+    ...devicePrefs.toMemoryPatch(),
+    lastLocation: snap,
+    locationOn: true,
+  })
+}
+
 function saveDevicePrefs() {
+  const snap = geo.snapshot()
+  if (snap) devicePrefs.patch({ lastLocation: snap })
   persistMemoryPatch(devicePrefs.toMemoryPatch())
 }
 
@@ -1622,9 +1648,21 @@ function applyChatResult(garaId, result) {
   const asksLoc = (result.actions || []).some(
     (a) => a.result?.askLocation || a.result?.type === 'location_request',
   )
-  if (asksLoc && (devicePrefs.prefs.value.locationOn || geo.payload())) {
-    nextTick(() => {
-      onAllowLocation().catch(() => {})
+  if (asksLoc) {
+    nextTick(async () => {
+      try {
+        /* Si ya hay coords o permiso previo, reutiliza sin modal. */
+        await geo.ensure({ interactive: false })
+        if (geo.payload()) {
+          persistLocationSnapshot()
+          const lastAsk = [...messages.value]
+            .reverse()
+            .find((m) => m.role === 'user' && /tiempo|clima|dónde|donde|ubicaci|cerca|temperatura|llueve|calor|frío|frio/i.test(m.text || ''))
+          if (lastAsk?.text) await submit(lastAsk.text)
+        }
+      } catch {
+        /* Deja el botón «Permitir ubicación» de la card. */
+      }
     })
   }
 }

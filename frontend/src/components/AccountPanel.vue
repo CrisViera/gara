@@ -104,7 +104,8 @@ async function toggleLocation() {
     return
   }
   try {
-    await geo.ensure({ force: true })
+    await geo.ensure({ interactive: true, force: true })
+    patch({ locationOn: true, lastLocation: geo.snapshot() })
     persistDevice()
   } catch (err) {
     error.value = err.message || 'No pude usar la ubicación'

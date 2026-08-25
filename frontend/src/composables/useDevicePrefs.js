@@ -14,6 +14,8 @@ const defaults = () => ({
   lang: 'es-ES',
   /** 'right' = diestro, 'left' = zurdo */
   handedness: 'right',
+  /** Última ubicación conocida (también en servidor) para no repreguntar en iOS. */
+  lastLocation: null,
 })
 
 function normalizeHandedness(v) {
@@ -42,9 +44,23 @@ function read() {
       cameraOn: Boolean(raw.cameraOn),
       ttsOn: raw.ttsOn !== false,
       handedness: normalizeHandedness(raw.handedness),
+      lastLocation: sanitizeLocalLocation(raw.lastLocation),
     }
   } catch {
     return defaults()
+  }
+}
+
+function sanitizeLocalLocation(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const lat = Number(raw.lat)
+  const lon = Number(raw.lon)
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null
+  return {
+    lat,
+    lon,
+    accuracy: Number.isFinite(Number(raw.accuracy)) ? Number(raw.accuracy) : null,
+    at: Number(raw.at) || Date.now(),
   }
 }
 
@@ -71,6 +87,10 @@ export function useDevicePrefs() {
       rate: clamp(Number(partial.rate ?? prefs.value.rate) || 1, 0.7, 1.4),
       pitch: clamp(Number(partial.pitch ?? prefs.value.pitch) || 1, 0.7, 1.3),
       handedness: normalizeHandedness(partial.handedness ?? prefs.value.handedness),
+      lastLocation:
+        partial.lastLocation !== undefined
+          ? sanitizeLocalLocation(partial.lastLocation)
+          : prefs.value.lastLocation,
     }
     prefs.value = next
     write(next)
@@ -81,13 +101,24 @@ export function useDevicePrefs() {
   function hydrateFromMemory(mem) {
     if (!mem || typeof mem !== 'object') return
     const voice = mem.voicePrefs && typeof mem.voicePrefs === 'object' ? mem.voicePrefs : null
-    if (!voice && mem.locationOn == null && mem.ttsOn == null && mem.handedness == null) return
+    if (
+      !voice &&
+      mem.locationOn == null &&
+      mem.ttsOn == null &&
+      mem.handedness == null &&
+      mem.lastLocation == null &&
+      mem.micOn == null &&
+      mem.cameraOn == null
+    ) {
+      return
+    }
     patch({
       locationOn: mem.locationOn ?? prefs.value.locationOn,
       micOn: mem.micOn ?? prefs.value.micOn,
       cameraOn: mem.cameraOn ?? prefs.value.cameraOn,
       ttsOn: mem.ttsOn ?? prefs.value.ttsOn,
       handedness: mem.handedness ?? prefs.value.handedness,
+      lastLocation: mem.lastLocation ?? prefs.value.lastLocation ?? null,
       ...(voice
         ? {
             voiceURI: voice.voiceURI ?? prefs.value.voiceURI,
@@ -108,6 +139,7 @@ export function useDevicePrefs() {
       cameraOn: p.cameraOn,
       ttsOn: p.ttsOn,
       handedness: p.handedness,
+      lastLocation: p.lastLocation || null,
       voicePrefs: {
         voiceURI: p.voiceURI,
         voiceName: p.voiceName,

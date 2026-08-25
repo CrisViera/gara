@@ -30,6 +30,7 @@ function blank() {
     micOn: false,
     cameraOn: false,
     ttsOn: true,
+    lastLocation: null,
     voicePrefs: {
       voiceURI: '',
       voiceName: '',
@@ -106,8 +107,22 @@ export function sanitizeMemory(parsed = {}) {
     micOn: Boolean(parsed.micOn),
     cameraOn: Boolean(parsed.cameraOn),
     ttsOn: parsed.ttsOn !== false,
+    lastLocation: sanitizeLastLocation(parsed.lastLocation),
     voicePrefs: sanitizeVoicePrefs(parsed.voicePrefs),
   };
+}
+
+function sanitizeLastLocation(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const lat = Number(raw.lat)
+  const lon = Number(raw.lon)
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null
+  return {
+    lat,
+    lon,
+    accuracy: Number.isFinite(Number(raw.accuracy)) ? Number(raw.accuracy) : null,
+    at: Number(raw.at) || Date.now(),
+  }
 }
 
 function sanitizeVoicePrefs(raw) {
