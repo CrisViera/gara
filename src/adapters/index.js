@@ -52,6 +52,8 @@ import {
   quefaltaKitchenAction,
   mindraThoughtRecord,
   mindraCoupleTask,
+  mindraCouplePlan,
+  mindraIntimacy,
   questlyParentPlan,
   musametricaRevisePoem,
   garaPrepareDay,
@@ -833,6 +835,12 @@ export const adapters = {
   },
   async mindra_couple_task(args) {
     return mindraCoupleTask(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async mindra_couple_plan(args) {
+    return mindraCouplePlan(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async mindra_intimacy(args) {
+    return mindraIntimacy(args, { apiFetch, dryRun: config.dryRun });
   },
   async questly_parent_plan(args) {
     return questlyParentPlan(args, { apiFetch, dryRun: config.dryRun });

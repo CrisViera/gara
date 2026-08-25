@@ -1,17 +1,17 @@
 :root {
   --ink: #1c3d52;
   --ink-soft: #4d7a92;
-  --foam: #f3fbff;
+  --foam: #ffffff;
   --surface: #ffffff;
   --mist: #6aa3bb;
   --sea: #4ecaf5;
   --sea-deep: #1aade6;
-  --sea-soft: #e4f7ff;
-  --sky: #c8effe;
-  --sand: #f4fbff;
-  --line: rgba(20, 180, 238, 0.22);
-  --shadow: 0 10px 30px rgba(20, 180, 238, 0.12);
-  --app-wash: linear-gradient(165deg, #f2fbff 0%, #d9f4ff 45%, #eef9ff 100%);
+  --sea-soft: #eef8fc;
+  --sky: #e8f6fc;
+  --sand: #ffffff;
+  --line: rgba(20, 180, 238, 0.18);
+  --shadow: 0 10px 30px rgba(20, 180, 238, 0.1);
+  --app-wash: #ffffff;
   --radius: 1.25rem;
   --radius-btn: 999px;
   --radius-chip: 999px;
@@ -64,12 +64,14 @@ html[data-ui='glass'] {
   --radius-card: 1.35rem;
   --radius-bubble: 1.5rem;
   --radius-composer: 1.6rem;
-  --bar-bg: rgba(255, 255, 255, 0.52);
-  --bar-border: rgba(255, 255, 255, 0.55);
-  --glass-blur: saturate(1.9) blur(28px);
-  --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.78);
-  --shadow: 0 8px 32px rgba(16, 42, 58, 0.12);
-  --surface: rgba(255, 255, 255, 0.62);
+  --bar-bg: rgba(255, 255, 255, 0.72);
+  --bar-border: rgba(16, 42, 58, 0.08);
+  --glass-blur: saturate(1.6) blur(28px);
+  --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  --shadow: 0 6px 24px rgba(16, 42, 58, 0.08);
+  --surface: rgba(255, 255, 255, 0.78);
+  --foam: #ffffff;
+  --app-wash: #ffffff;
   --font-body: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Nunito Sans', system-ui, sans-serif;
   --font-display: 'Fraunces', ui-serif, Georgia, serif;
   /* Spring fluido tipo iOS (sin rebote excesivo) */
@@ -108,9 +110,9 @@ html[data-ui='material'] {
   --glass-blur: none;
   --glass-shine: transparent;
   --shadow: 0 1px 2px rgba(28, 61, 82, 0.14), 0 2px 8px rgba(28, 61, 82, 0.08);
-  --surface: #f6f8fb;
-  --foam: #eef1f6;
-  --app-wash: #e8ecf2;
+  --surface: #f8f9fb;
+  --foam: #ffffff;
+  --app-wash: #ffffff;
   --line: rgba(28, 61, 82, 0.12);
   --font-body: 'Roboto', 'Nunito Sans', system-ui, sans-serif;
   --font-display: 'Roboto', system-ui, sans-serif;

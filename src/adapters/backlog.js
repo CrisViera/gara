@@ -10,6 +10,13 @@ import { foldText, splitNamedList } from '../intent/phrases.js';
 import { createParentTask, listQuestlyReviews, resolveQuestlyReview } from './questlyParent.js';
 import { loadPoems, pickBestPoem, createAndFillPoem } from './musametricaPoems.js';
 import { joinSections, orderedConfirm } from '../present/format.js';
+import {
+  inferIntimacyConsent,
+  inferIntimacyType,
+  parseMindraScales,
+  resolveCouplePlan,
+  resolveIntimacyEntry,
+} from './mindraRelationship.js';
 
 function identityUserId() {
   return getIdentity()?.user?.id || null;
@@ -554,22 +561,222 @@ export async function mindraThoughtRecord(args, { apiFetch, dryRun }) {
   };
 }
 
+function stripMindraPrefix(text, patterns) {
+  let t = String(text || '').trim();
+  for (const re of patterns) t = t.replace(re, '').trim();
+  return t.replace(/^[:\-–—]\s*/, '').trim();
+}
+
 export async function mindraCoupleTask(args, { apiFetch, dryRun }) {
   const action = args.action || 'create';
-  if (dryRun) return dry('Tareas de pareja en Mindra.');
+  if (dryRun) return dry('Diario de pareja en Mindra.');
   if (action === 'list') {
     const data = await apiFetch('mindra', '/couple-tasks');
     const list = unwrapList(data);
-    if (!list.length) return { mensaje: 'No hay tareas de pareja en Mindra.' };
+    if (!list.length) return { mensaje: 'No hay momentos en el diario de pareja de Mindra.' };
     return {
       ...data,
-      mensaje: orderedConfirm('Pareja en Mindra', list.map((t) => t.title || t.nombre)),
+      mensaje: orderedConfirm(
+        'Diario de pareja',
+        list.slice(0, 8).map((t) => t.title || t.nombre),
+      ),
     };
   }
-  const title = args.title || args.descripcion;
-  if (!title) return { mensaje: 'Dime la tarea de pareja.' };
-  const data = await apiFetch('mindra', '/couple-tasks', { method: 'POST', body: { title, nombre: title } });
-  return { ...data, mensaje: `He creado «${title}» en las tareas de pareja de Mindra.` };
+  const title =
+    args.title ||
+    stripMindraPrefix(args.descripcion, [
+      /^momento de pareja\s*/i,
+      /^diario de pareja\s*/i,
+      /^tarea de pareja\s*/i,
+    ]);
+  if (!title) return { mensaje: 'Dime el momento de pareja (título breve).' };
+  const body = {
+    title,
+    nombre: title,
+    what_i_did_for_partner: args.what_i_did_for_partner || null,
+    what_partner_did_for_me: args.what_partner_did_for_me || null,
+    what_i_need: args.what_i_need || null,
+    my_emotions_after: args.my_emotions_after || null,
+    partner_emotions_perceived: args.partner_emotions_perceived || null,
+    connection_level: args.connection_level != null ? Number(args.connection_level) : null,
+    satisfaction_level: args.satisfaction_level != null ? Number(args.satisfaction_level) : null,
+  };
+  const data = await apiFetch('mindra', '/couple-tasks', { method: 'POST', body });
+  return { ...data, mensaje: `He guardado «${title}» en el diario de pareja de Mindra.` };
+}
+
+export async function mindraCouplePlan(args, { apiFetch, dryRun }) {
+  const action = String(args.action || 'create');
+  if (dryRun) return dry(`Planes de pareja en Mindra (${action}).`);
+
+  if (action === 'list') {
+    const status = args.status ? `?status=${encodeURIComponent(args.status)}` : '';
+    const data = await apiFetch('mindra', `/couple-plans${status}`);
+    const list = unwrapList(data);
+    if (!list.length) return { mensaje: 'No hay planes de pareja en Mindra.' };
+    const lines = list.slice(0, 8).map((p) => {
+      const when = p.scheduled_for ? ` · ${String(p.scheduled_for).slice(0, 10)}` : '';
+      return `${p.title} [${p.status || 'proposed'}]${when}`;
+    });
+    return { ...data, mensaje: orderedConfirm('Planes de pareja', lines) };
+  }
+
+  if (action === 'complete' || action === 'review' || action === 'postpone' || action === 'update' || action === 'delete') {
+    const data = await apiFetch('mindra', '/couple-plans');
+    const list = unwrapList(data);
+    const resolved = resolveCouplePlan(list, args);
+    if (resolved.mensaje && !resolved.plan) {
+      return { mensaje: resolved.mensaje, needs_clarification: Boolean(resolved.ambiguous) };
+    }
+    const plan = resolved.plan;
+    if (!plan?.id) return { mensaje: 'No encuentro un plan de pareja para actualizar.' };
+
+    if (action === 'delete') {
+      await apiFetch('mindra', `/couple-plans/${plan.id}`, { method: 'DELETE' });
+      return { mensaje: `He eliminado el plan «${plan.title}» en Mindra.` };
+    }
+
+    let body = {};
+    if (action === 'complete') body = { status: 'done' };
+    if (action === 'postpone') body = { status: 'postponed' };
+    if (action === 'review') {
+      body = {
+        status: 'reviewed',
+        review_done: true,
+        review_helped: args.review_helped == null ? true : Boolean(args.review_helped),
+        review_notes: args.review_notes || args.descripcion || null,
+      };
+    }
+    if (action === 'update') {
+      body = {
+        title: args.title || undefined,
+        behavior: args.behavior || undefined,
+        status: args.status || undefined,
+        intention: args.intention || undefined,
+        need_covered: args.need_covered || undefined,
+        success_criteria: args.success_criteria || undefined,
+        scheduled_for: args.scheduled_for || undefined,
+        commitment_level: args.commitment_level != null ? Number(args.commitment_level) : undefined,
+      };
+      Object.keys(body).forEach((k) => body[k] === undefined && delete body[k]);
+    }
+    const updated = await apiFetch('mindra', `/couple-plans/${plan.id}`, { method: 'PUT', body });
+    const label =
+      action === 'complete'
+        ? 'marcado como hecho'
+        : action === 'postpone'
+          ? 'aplazado'
+          : action === 'delete'
+            ? 'eliminado'
+            : action === 'update'
+              ? 'actualizado'
+              : 'revisado';
+    return { ...updated, mensaje: `He ${label} el plan «${plan.title}» en Mindra.` };
+  }
+
+  const scales = parseMindraScales(args.descripcion || '');
+  const title =
+    args.title ||
+    stripMindraPrefix(args.descripcion, [
+      /^plan de pareja\s*/i,
+      /^planes de pareja\s*/i,
+      /^nuevo plan\s*/i,
+    ]);
+  const behavior = args.behavior || title;
+  if (!title || !behavior) {
+    return { mensaje: 'Dime el plan de pareja: título y qué vais a hacer de forma concreta.' };
+  }
+  const body = {
+    title,
+    behavior,
+    intention: args.intention || 'connect',
+    need_covered: args.need_covered || 'closeness',
+    success_criteria: args.success_criteria || null,
+    risks: args.risks || null,
+    plan_b: args.plan_b || null,
+    proposed_by: args.proposed_by || 'me',
+    ritual_type: args.ritual_type || 'one_time',
+    scheduled_for: args.scheduled_for || null,
+    status: args.status || 'proposed',
+    commitment_level:
+      args.commitment_level != null
+        ? Number(args.commitment_level)
+        : scales.commitment_level != null
+          ? scales.commitment_level
+          : 7,
+  };
+  const data = await apiFetch('mindra', '/couple-plans', { method: 'POST', body });
+  return { ...data, mensaje: `He creado el plan «${title}» en Mindra.` };
+}
+
+export async function mindraIntimacy(args, { apiFetch, dryRun }) {
+  const action = String(args.action || 'create');
+  if (dryRun) return dry(`Intimidad en Mindra (${action}).`);
+
+  if (action === 'list') {
+    const data = await apiFetch('mindra', '/intimacy-entries');
+    const list = unwrapList(data);
+    if (!list.length) return { mensaje: 'No hay registros de intimidad en Mindra.' };
+    const lines = list.slice(0, 8).map((e) => {
+      const type = e.intimacy_type || 'intimidad';
+      const consent = e.consent || '?';
+      return `${type} · consentimiento ${consent}${e.presence != null ? ` · presencia ${e.presence}/10` : ''}`;
+    });
+    return { ...data, mensaje: orderedConfirm('Intimidad', lines) };
+  }
+
+  if (action === 'delete' || action === 'update') {
+    const data = await apiFetch('mindra', '/intimacy-entries');
+    const list = unwrapList(data);
+    const resolved = resolveIntimacyEntry(list, args);
+    if (resolved.mensaje && !resolved.entry) return { mensaje: resolved.mensaje };
+    const entry = resolved.entry;
+    if (action === 'delete') {
+      await apiFetch('mindra', `/intimacy-entries/${entry.id}`, { method: 'DELETE' });
+      return { mensaje: 'He eliminado el registro de intimidad en Mindra.' };
+    }
+    const body = {
+      intimacy_type: args.intimacy_type || undefined,
+      consent: args.consent || undefined,
+      presence: args.presence != null ? Number(args.presence) : undefined,
+      satisfaction: args.satisfaction != null ? Number(args.satisfaction) : undefined,
+      notes: args.notes || args.descripcion || undefined,
+    };
+    Object.keys(body).forEach((k) => body[k] === undefined && delete body[k]);
+    const updated = await apiFetch('mindra', `/intimacy-entries/${entry.id}`, { method: 'PUT', body });
+    return { ...updated, mensaje: 'He actualizado el registro de intimidad en Mindra.' };
+  }
+
+  const text = args.descripcion || args.notes || '';
+  const scales = parseMindraScales(text);
+  const intimacyType = args.intimacy_type || inferIntimacyType(text) || 'emotional';
+  const consent = args.consent || inferIntimacyConsent(text) || 'yes';
+  const body = {
+    intimacy_type: intimacyType,
+    initiative: args.initiative || 'mutual',
+    consent,
+    limits_respected: args.limits_respected || (consent === 'pressured' ? 'no' : 'yes'),
+    desire_self: args.desire_self != null ? Number(args.desire_self) : scales.desire_self ?? null,
+    desire_partner_perceived:
+      args.desire_partner_perceived != null
+        ? Number(args.desire_partner_perceived)
+        : scales.desire_partner_perceived ?? null,
+    presence: args.presence != null ? Number(args.presence) : scales.presence ?? null,
+    satisfaction: args.satisfaction != null ? Number(args.satisfaction) : scales.satisfaction ?? null,
+    what_helped: args.what_helped || null,
+    what_hindered: args.what_hindered || null,
+    aftercare_note: args.aftercare_note || null,
+    emotion_after: args.emotion_after || null,
+    notes: args.notes || text || null,
+    is_private: args.is_private == null ? true : Boolean(args.is_private),
+    occurred_at: args.occurred_at || null,
+  };
+  const data = await apiFetch('mindra', '/intimacy-entries', { method: 'POST', body });
+  let mensaje = `He registrado intimidad ${intimacyType} en Mindra.`;
+  if (consent === 'pressured' || consent === 'none' || consent === 'ambiguous') {
+    mensaje += ' He marcado el consentimiento con atención: si hay miedo o presión, prioriza seguridad y apoyo profesional.';
+  }
+  return { ...data, mensaje };
 }
 
 export async function questlyParentPlan(args, { apiFetch, dryRun }) {
@@ -792,8 +999,38 @@ export function inferBacklogQuick(text) {
   if (/estoy en mercadona|leeme la lista/.test(t)) {
     return { tool: 'quefalta_kitchen_action', args: { action: 'read_list' } };
   }
-  if (/tarea de pareja/.test(t)) {
+  if (/tarea de pareja|momento de pareja|diario de pareja/.test(t)) {
+    if (/que|lista|dime|muestra|ver/.test(t) || /^(lista|ver) /.test(t)) {
+      return { tool: 'mindra_couple_task', args: { action: 'list' } };
+    }
     return { tool: 'mindra_couple_task', args: { action: 'create', descripcion: text } };
+  }
+  if (/plan(es)? de pareja/.test(t)) {
+    if (/elimina|borra/.test(t)) {
+      return { tool: 'mindra_couple_plan', args: { action: 'delete', descripcion: text } };
+    }
+    if (/hecho|complet|marcar|marca /.test(t)) {
+      return { tool: 'mindra_couple_plan', args: { action: 'complete', descripcion: text } };
+    }
+    if (/aplaz|pospon/.test(t)) {
+      return { tool: 'mindra_couple_plan', args: { action: 'postpone', descripcion: text } };
+    }
+    if (/revis|sirvio/.test(t)) {
+      return { tool: 'mindra_couple_plan', args: { action: 'review', descripcion: text } };
+    }
+    if (/que|lista|dime|muestra|ver|pendientes/.test(t)) {
+      return { tool: 'mindra_couple_plan', args: { action: 'list' } };
+    }
+    return { tool: 'mindra_couple_plan', args: { action: 'create', descripcion: text } };
+  }
+  if (/\bintimidad\b/.test(t) || /registro de intimidad|cercania (emocional|fisica|sexual)/.test(t)) {
+    if (/elimina|borra/.test(t)) {
+      return { tool: 'mindra_intimacy', args: { action: 'delete', descripcion: text } };
+    }
+    if (/que|lista|dime|muestra|ver/.test(t)) {
+      return { tool: 'mindra_intimacy', args: { action: 'list' } };
+    }
+    return { tool: 'mindra_intimacy', args: { action: 'create', descripcion: text } };
   }
   if (/aprueba todo/.test(t)) {
     return { tool: 'questly_parent_plan', args: { action: 'approve_all' } };

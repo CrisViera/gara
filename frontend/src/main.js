@@ -26,8 +26,8 @@ function pinVisualViewport() {
 pinVisualViewport()
 
 function themeColorFor(ui, dark) {
-  if (ui === 'material') return dark ? '#12181d' : '#e8ecf2'
-  return dark ? '#0c1820' : '#f2fbff'
+  if (dark) return ui === 'material' ? '#12181d' : '#0c1820'
+  return '#ffffff'
 }
 
 try {
@@ -40,6 +40,13 @@ try {
   if (meta) meta.setAttribute('content', themeColorFor(ui, dark))
 } catch {
   /* ignore */
+}
+
+try {
+  const prefs = JSON.parse(localStorage.getItem('gara.prefs') || 'null')
+  document.documentElement.dataset.hand = prefs?.handedness === 'left' ? 'left' : 'right'
+} catch {
+  document.documentElement.dataset.hand = 'right'
 }
 
 if (import.meta.env.PROD) {

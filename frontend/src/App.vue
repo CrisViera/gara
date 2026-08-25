@@ -47,6 +47,12 @@ const { user, ready } = auth
 const showAnalytics = ref(false)
 const geo = useLocation()
 const devicePrefs = useDevicePrefs()
+const handedness = devicePrefs.handedness
+
+watch(handedness, async () => {
+  await nextTick()
+  syncBubbleOrigin()
+})
 const feedback = useFeedback()
 const cookies = useConsent()
 const schedule = useSchedule()
@@ -67,15 +73,21 @@ function isGlassUi() {
   return typeof document !== 'undefined' && document.documentElement.getAttribute('data-ui') === 'glass'
 }
 
-/** Origen de la burbuja de agua: centro del botón de las 3 líneas. */
+/** Origen de la burbuja de agua: centro del botón de las 3 líneas (relativo al sidebar). */
 function syncBubbleOrigin() {
   const root = appRoot.value
   const btn = menuBtn.value
   if (!root || !btn || !isCompact.value || !isGlassUi()) return
+  const panel = root.querySelector?.('.sidebar')
   const br = btn.getBoundingClientRect()
+  const pr = panel?.getBoundingClientRect?.()
+  if (pr) {
+    root.style.setProperty('--bubble-x', `${Math.round(br.left + br.width / 2 - pr.left)}px`)
+    root.style.setProperty('--bubble-y', `${Math.round(br.top + br.height / 2 - pr.top)}px`)
+    return
+  }
   const insetX = 8
   const insetY = Math.max(8, Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('env(safe-area-inset-top)')) || 0)
-  // Coordenadas relativas al panel flotante (left/top del CSS glass)
   const x = Math.max(16, br.left + br.width / 2 - insetX)
   const y = Math.max(16, br.top + br.height / 2 - insetY)
   root.style.setProperty('--bubble-x', `${Math.round(x)}px`)
@@ -1804,6 +1816,7 @@ function formatTime(ts) {
     ref="appRoot"
     class="app"
     :data-sidebar="sidebarOpen ? 'open' : 'closed'"
+    :data-hand="handedness"
     :data-voice="voiceMode"
     :data-mood="chatMood"
   >
@@ -1811,9 +1824,12 @@ function formatTime(ts) {
       <Onboarding v-if="showOnboarding" @done="finishOnboarding" />
     </Transition>
     <div class="fx" aria-hidden="true">
-      <div class="wash wash-a" />
-      <div class="wash wash-b" />
-      <div class="wash wash-c" />
+      <div class="fx-orbs">
+        <div class="wash wash-a" />
+        <div class="wash wash-b" />
+        <div class="wash wash-c" />
+        <div class="wash wash-d" />
+      </div>
       <div class="mood-layer" data-mood="composing">
         <span class="mood-blob mb1" />
         <span class="mood-blob mb2" />
@@ -1838,54 +1854,30 @@ function formatTime(ts) {
     </Transition>
 
     <aside class="sidebar">
-      <div class="side-top">
-        <button type="button" class="icon-btn" aria-label="Cerrar panel" @click="sidebarOpen = false">
+      <div v-if="isCompact" class="side-top">
+        <button
+          type="button"
+          class="icon-btn side-close"
+          aria-label="Cerrar panel"
+          @click="sidebarOpen = false"
+        >
           ✕
         </button>
-        <button type="button" class="new-btn" @click="newChat">+ Nueva</button>
-        <div class="side-tools">
-          <button
-            v-if="auth.canViewAnalytics"
-            type="button"
-            class="ghost-save"
-            title="Analíticas"
-            aria-label="Analíticas"
-            @click="showAnalytics = true"
-          >
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 8h2v-6H7v6zm0-4h2V7H7v2zm4 8h2v-8h-2v8zm0-6h2V7h-2v2zm4 6h2v-4h-2v4zm0-2h2V7h-2v2z"
-              />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="ghost-save"
-            :data-on="voiceMode"
-            :aria-pressed="voiceMode"
-            :disabled="!voiceCaps.supported"
-            :title="voiceMode ? 'Salir del modo voz' : 'Modo voz manos libres'"
-            :aria-label="voiceMode ? 'Salir del modo voz' : 'Modo voz manos libres'"
-            @click="toggleVoiceMode()"
-          >
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M12 3a4 4 0 0 1 4 4v1.5a4 4 0 1 1-8 0V7a4 4 0 0 1 4-4zm7 8.5a1 1 0 1 0-2 0 5 5 0 0 1-10 0 1 1 0 1 0-2 0 7 7 0 0 0 6 6.93V21h2v-2.57A7 7 0 0 0 19 11.5z"
-              />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="ghost-save account-btn"
-            title="Cuenta y apps vinculadas"
-            aria-label="Cuenta"
-            @click="openAccount()"
-          >
-            {{ user?.name?.[0]?.toUpperCase() || '•' }}
-          </button>
-        </div>
+        <button
+          v-if="auth.canViewAnalytics"
+          type="button"
+          class="ghost-save"
+          title="Analíticas"
+          aria-label="Analíticas"
+          @click="showAnalytics = true"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 8h2v-6H7v6zm0-4h2V7H7v2zm4 8h2v-8h-2v8zm0-6h2V7h-2v2zm4 6h2v-4h-2v4zm0-2h2V7h-2v2z"
+            />
+          </svg>
+        </button>
       </div>
 
       <p class="side-label">Conversaciones</p>
@@ -1977,6 +1969,15 @@ function formatTime(ts) {
 
       <div v-if="!isCompact" class="side-apps">
         <button
+          v-if="auth.canViewAnalytics"
+          type="button"
+          class="app-pill"
+          title="Analíticas"
+          @click="showAnalytics = true"
+        >
+          Analíticas
+        </button>
+        <button
           v-for="a in apps"
           :key="a.key"
           type="button"
@@ -1987,6 +1988,36 @@ function formatTime(ts) {
         >
           {{ a.label }}
         </button>
+      </div>
+
+      <div class="side-foot">
+        <button
+          type="button"
+          class="ghost-save account-btn"
+          title="Cuenta y apps vinculadas"
+          aria-label="Cuenta"
+          @click="openAccount()"
+        >
+          {{ user?.name?.[0]?.toUpperCase() || '•' }}
+        </button>
+        <button
+          type="button"
+          class="ghost-save"
+          :data-on="voiceMode"
+          :aria-pressed="voiceMode"
+          :disabled="!voiceCaps.supported"
+          :title="voiceMode ? 'Salir del modo voz' : 'Modo voz manos libres'"
+          :aria-label="voiceMode ? 'Salir del modo voz' : 'Modo voz manos libres'"
+          @click="toggleVoiceMode()"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M12 3a4 4 0 0 1 4 4v1.5a4 4 0 1 1-8 0V7a4 4 0 0 1 4-4zm7 8.5a1 1 0 1 0-2 0 5 5 0 0 1-10 0 1 1 0 1 0-2 0 7 7 0 0 0 6 6.93V21h2v-2.57A7 7 0 0 0 19 11.5z"
+            />
+          </svg>
+        </button>
+        <button type="button" class="new-btn" @click="newChat">+ Nueva</button>
       </div>
     </aside>
 
@@ -2443,12 +2474,13 @@ function formatTime(ts) {
 <style scoped>
 .app {
   --pad: clamp(0.75rem, 2.2vw, 1.35rem);
+  --sidebar-w: 300px;
   position: relative;
   height: 100%;
   max-height: 100%;
   min-height: 0;
   display: grid;
-  grid-template-columns: 272px minmax(0, 1fr);
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
   color: var(--ink);
@@ -2463,134 +2495,181 @@ function formatTime(ts) {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background: var(--app-wash);
+  background: var(--app-wash, #ffffff);
   overflow: hidden;
+}
+
+/* Orbes: solo zona media/baja; el tope queda blanco limpio */
+.fx-orbs {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    transparent 16%,
+    rgba(0, 0, 0, 0.25) 28%,
+    #000 46%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    transparent 16%,
+    rgba(0, 0, 0, 0.25) 28%,
+    #000 46%
+  );
 }
 
 .wash {
   position: absolute;
   border-radius: 50%;
-  filter: blur(72px);
-  opacity: 0.55;
-  animation: drift 18s ease-in-out infinite alternate;
-  transition: opacity 0.9s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  filter: blur(88px);
+  opacity: 0.14;
+  animation: drift 26s ease-in-out infinite alternate;
+  transition: opacity 1.1s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 .wash-a {
-  width: 48vmax;
-  height: 48vmax;
-  left: -18%;
-  top: -10%;
-  background: color-mix(in srgb, var(--sea) 32%, transparent);
+  width: 42vmax;
+  height: 42vmax;
+  left: -16%;
+  top: 38%;
+  background: color-mix(in srgb, #7dd3f0 42%, transparent);
 }
 .wash-b {
-  width: 36vmax;
-  height: 36vmax;
-  right: -12%;
-  top: 18%;
-  background: color-mix(in srgb, var(--sea) 28%, transparent);
-  animation-delay: -7s;
+  width: 34vmax;
+  height: 34vmax;
+  right: -14%;
+  top: 48%;
+  background: color-mix(in srgb, #b8a8f0 28%, transparent);
+  animation-delay: -9s;
 }
 .wash-c {
-  width: 28vmax;
-  height: 28vmax;
-  left: 35%;
-  bottom: -12%;
-  background: color-mix(in srgb, var(--sea-soft) 55%, transparent);
-  animation-delay: -3s;
+  width: 30vmax;
+  height: 30vmax;
+  left: 28%;
+  bottom: -18%;
+  top: auto;
+  background: color-mix(in srgb, #9adcf5 36%, transparent);
+  animation-delay: -4s;
+}
+.wash-d {
+  width: 26vmax;
+  height: 26vmax;
+  right: 18%;
+  bottom: 8%;
+  top: auto;
+  background: color-mix(in srgb, #f0c4d8 22%, transparent);
+  animation-delay: -14s;
+  opacity: 0.11;
 }
 
 /* Capas de ambiente: crossfade real (opacity/transform sí interpolan) */
 .mood-layer {
   position: absolute;
-  inset: -8%;
+  inset: 0;
   opacity: 0;
-  transform: scale(1.06);
-  filter: saturate(0.85);
+  transform: scale(1.04);
+  filter: saturate(0.7);
   transition:
     opacity 1.05s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
     transform 1.2s var(--ease-spring, cubic-bezier(0.28, 1.15, 0.42, 1)),
     filter 1.05s ease;
   will-change: opacity, transform;
   pointer-events: none;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    transparent 18%,
+    rgba(0, 0, 0, 0.35) 32%,
+    #000 52%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    transparent 18%,
+    rgba(0, 0, 0, 0.35) 32%,
+    #000 52%
+  );
 }
 .mood-layer::before {
   content: '';
   position: absolute;
-  inset: 8%;
-  border-radius: 40%;
-  filter: blur(48px);
-  opacity: 0.85;
+  inset: 28% 8% 4%;
+  border-radius: 45%;
+  filter: blur(56px);
+  opacity: 0.45;
 }
 .mood-blob {
   position: absolute;
   border-radius: 50%;
-  filter: blur(56px);
-  opacity: 0.55;
+  filter: blur(64px);
+  opacity: 0.22;
   transform: translate3d(0, 0, 0) scale(0.92);
   transition: transform 1.25s var(--ease-spring, cubic-bezier(0.28, 1.15, 0.42, 1));
 }
 .mood-layer .mb1 {
-  width: min(70vw, 28rem);
-  height: min(70vw, 28rem);
-  left: -8%;
-  top: 12%;
+  width: min(62vw, 24rem);
+  height: min(62vw, 24rem);
+  left: -6%;
+  top: 42%;
 }
 .mood-layer .mb2 {
-  width: min(80vw, 32rem);
-  height: min(80vw, 32rem);
-  right: -14%;
-  bottom: -6%;
+  width: min(70vw, 28rem);
+  height: min(70vw, 28rem);
+  right: -12%;
+  bottom: -4%;
+  top: auto;
 }
 
 .mood-layer[data-mood='composing']::before {
   background: radial-gradient(
-    ellipse 70% 45% at 50% 92%,
-    color-mix(in srgb, #4ecaf5 38%, transparent),
-    transparent 70%
+    ellipse 70% 45% at 50% 88%,
+    color-mix(in srgb, #4ecaf5 22%, transparent),
+    transparent 72%
   );
 }
 .mood-layer[data-mood='composing'] .mb1 {
-  background: color-mix(in srgb, #4ecaf5 55%, transparent);
+  background: color-mix(in srgb, #4ecaf5 38%, transparent);
 }
 .mood-layer[data-mood='composing'] .mb2 {
-  background: color-mix(in srgb, #1aade6 42%, transparent);
+  background: color-mix(in srgb, #1aade6 28%, transparent);
   top: auto;
 }
 
 .mood-layer[data-mood='thinking']::before {
   background: radial-gradient(
-    ellipse 65% 50% at 48% 42%,
-    color-mix(in srgb, var(--sea) 22%, transparent),
-    transparent 68%
+    ellipse 65% 50% at 48% 72%,
+    color-mix(in srgb, var(--sea) 14%, transparent),
+    transparent 70%
   );
 }
 .mood-layer[data-mood='thinking'] .mb1 {
-  background: color-mix(in srgb, var(--sea) 36%, transparent);
-  left: 8%;
-  top: 22%;
+  background: color-mix(in srgb, var(--sea) 26%, transparent);
+  left: 10%;
+  top: 48%;
 }
 .mood-layer[data-mood='thinking'] .mb2 {
-  background: color-mix(in srgb, #7dd3f0 28%, transparent);
-  right: 0%;
-  bottom: 18%;
+  background: color-mix(in srgb, #7dd3f0 20%, transparent);
+  right: 2%;
+  bottom: 12%;
 }
 
 .mood-layer[data-mood='responding']::before {
   background: radial-gradient(
-    ellipse 70% 48% at 38% 32%,
-    color-mix(in srgb, var(--sea) 26%, transparent),
-    transparent 66%
+    ellipse 70% 48% at 42% 78%,
+    color-mix(in srgb, var(--sea) 16%, transparent),
+    transparent 68%
   );
 }
 .mood-layer[data-mood='responding'] .mb1 {
-  background: color-mix(in srgb, var(--sea) 40%, transparent);
-  left: 4%;
-  top: 8%;
+  background: color-mix(in srgb, var(--sea) 28%, transparent);
+  left: 6%;
+  top: 46%;
 }
 .mood-layer[data-mood='responding'] .mb2 {
-  background: color-mix(in srgb, #9adcf5 32%, transparent);
-  right: -8%;
-  bottom: 8%;
+  background: color-mix(in srgb, #9adcf5 22%, transparent);
+  right: -6%;
+  bottom: 6%;
 }
 
 .app[data-mood='composing'] .mood-layer[data-mood='composing'],
@@ -2598,7 +2677,7 @@ function formatTime(ts) {
 .app[data-mood='responding'] .mood-layer[data-mood='responding'] {
   opacity: 1;
   transform: scale(1);
-  filter: saturate(1.05);
+  filter: saturate(0.85);
 }
 .app[data-mood='composing'] .mood-layer[data-mood='composing'] .mood-blob,
 .app[data-mood='thinking'] .mood-layer[data-mood='thinking'] .mood-blob,
@@ -2614,15 +2693,15 @@ function formatTime(ts) {
 }
 
 .app[data-mood='composing'] .wash {
-  opacity: 0.38;
+  opacity: 0.12;
   transition-duration: 1s;
 }
 .app[data-mood='thinking'] .wash {
-  opacity: 0.28;
+  opacity: 0.09;
   transition-duration: 1.1s;
 }
 .app[data-mood='responding'] .wash {
-  opacity: 0.32;
+  opacity: 0.11;
   transition-duration: 0.9s;
 }
 
@@ -2671,25 +2750,43 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 
 .side-top {
   display: flex;
-  gap: 0.5rem;
+  gap: 0.45rem;
   align-items: center;
+  min-width: 0;
 }
 
-.side-tools {
+.side-foot {
   display: flex;
   gap: 0.35rem;
   align-items: center;
+  min-width: 0;
+  margin-top: auto;
+  padding-top: 0.55rem;
   flex-shrink: 0;
-  margin-left: auto;
+}
+
+.side-foot .new-btn {
+  flex: 1 1 auto;
+  margin-left: 0.1rem;
+}
+
+.side-foot .ghost-save {
+  flex-shrink: 0;
 }
 
 .new-btn {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  max-width: 100%;
   border: 0;
   border-radius: var(--radius-btn);
-  padding: 0.7rem 0.95rem;
+  padding: 0.65rem 0.75rem;
   font-weight: 700;
+  font-size: 0.9rem;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
   color: #fff;
   background: var(--sea-deep);
@@ -3003,6 +3100,7 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   flex-wrap: wrap;
   gap: 0.35rem;
   padding-top: 0.4rem;
+  flex-shrink: 0;
 }
 .app-pill {
   font-size: 0.68rem;
@@ -4345,6 +4443,20 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   .btn {
     min-height: 2.6rem;
   }
+
+  /* Zurdo: drawer y menú desde la derecha */
+  .app[data-hand='left'] .sidebar {
+    inset: 0 0 0 auto;
+    box-shadow: -16px 0 40px rgba(74, 150, 192, 0.18);
+  }
+  .app[data-hand='left'][data-sidebar='closed'] .sidebar {
+    transform: translateX(calc(100% + 18px));
+  }
+  .app[data-hand='left'] .topbar {
+    width: 100%;
+    display: flex;
+    justify-content: flex-end;
+  }
 }
 
 .scrim-enter-active,
@@ -4436,7 +4548,7 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
     height: 2.6rem;
   }
 
-  .side-tools .ghost-save {
+  .side-foot .ghost-save {
     width: 2.35rem;
     height: 2.35rem;
   }
@@ -4495,6 +4607,84 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   .app[data-sidebar='closed'] .sidebar {
     display: none;
   }
+
+  .sidebar {
+    width: var(--sidebar-w);
+    min-width: 0;
+  }
+
+  .side-top {
+    gap: 0.4rem;
+    justify-content: space-between;
+  }
+
+  .side-foot .ghost-save {
+    width: 2.35rem;
+    height: 2.35rem;
+  }
+
+  .stage {
+    width: 100%;
+    margin-inline: 0;
+  }
+
+  .bubble {
+    max-width: min(86%, 52rem);
+  }
+
+  .bubble[data-role='gara']:has(.data-visuals) {
+    max-width: min(94%, 56rem);
+  }
+
+  .bubble[data-role='gara'] .bubble-text,
+  .bubble[data-role='system'] .bubble-text {
+    box-shadow: 0 1px 3px rgba(16, 42, 58, 0.05);
+  }
+
+  .bubble[data-role='user'] .bubble-text {
+    box-shadow: none;
+  }
+
+  .composer {
+    box-shadow: 0 2px 10px rgba(16, 42, 58, 0.06);
+  }
+
+  /* Zurdo: panel de chats a la derecha */
+  .app[data-hand='left'] {
+    grid-template-columns: minmax(0, 1fr) var(--sidebar-w);
+  }
+  .app[data-hand='left'] .sidebar {
+    grid-column: 2;
+    border-right: 0;
+    border-left: 1px solid var(--bar-border);
+  }
+  .app[data-hand='left'] .main {
+    grid-column: 1;
+  }
+}
+
+/* ——— Mano dominante: controles al lado cómodo ——— */
+.app[data-hand='left'] .side-foot {
+  flex-direction: row-reverse;
+}
+.app[data-hand='left'] .side-foot .new-btn {
+  margin-left: 0;
+  margin-right: 0.1rem;
+}
+.app[data-hand='left'] .composer {
+  flex-direction: row-reverse;
+  padding: 0.45rem 0.85rem 0.45rem 0.5rem;
+}
+.app[data-hand='left'] .composer-actions {
+  flex-direction: row-reverse;
+}
+.app[data-hand='left'] .topbar {
+  margin-left: auto;
+  margin-right: 0;
+}
+.app[data-hand='left'] .attach-fan {
+  /* el abanico sigue centrado sobre el + */
+  transform: translateX(-50%);
 }
 
 @media (prefers-reduced-motion: reduce) {

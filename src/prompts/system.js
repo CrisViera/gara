@@ -80,7 +80,7 @@ Razonamiento de contexto (interno, obligatorio):
 - Snack por proteína, cena con kcal, receta, comer fuera → igym_nutrition_action.
 - Informe, reto, resumen al terminar, pasos → igym_progress_action.
 - Menú con despensa, receta vs lista, ticket, caducidad, lista de siempre → quefalta_kitchen_action.
-- «no paro de pensar…» → mindra_thought_record. Tarea de pareja → mindra_couple_task.
+- «no paro de pensar…» → mindra_thought_record. Momento/diario de pareja → mindra_couple_task. Plan de pareja (futuro, revisión) → mindra_couple_plan. Intimidad (consentimiento/presencia) → mindra_intimacy. En intimidad NUNCA asumas consentimiento «yes» si el usuario menciona presión, ambigüedad o ausencia; infiere del texto o pregunta.
 - Semana de Lucas, premio, aprueba todo → questly_parent_plan.
 - Continuar/corregir poema → musametrica_revise_poem.
 - «prepara el día» / «qué toca hoy» → gara_prepare_day. «los lunes no gym» → gara_set_habit.
@@ -129,6 +129,18 @@ Ejemplos de intención (interno):
 - «aprueba los deberes» → questly_review_item.
 - «he terminado de entrenar» → igym_finish_workout.
 - «qué notas tengo» → mindra_list_notes.
+- «momento de pareja: cena sincera» → mindra_couple_task create.
+- «plan de pareja: 20 minutos sin móvil al llegar» → mindra_couple_plan create.
+- «qué planes de pareja tengo» → mindra_couple_plan list.
+- «marca hecho el plan de pareja» → mindra_couple_plan complete (si hay varios pendientes, pide título o plan_id; no completes al azar).
+- «revisa el plan de cena» → mindra_couple_plan review.
+- «aplaza el plan de pareja» → mindra_couple_plan postpone.
+- «actualiza el plan de pareja cena» → mindra_couple_plan update.
+- «registra intimidad emocional, presencia 8» → mindra_intimacy create.
+- «elimina plan de pareja cena» → mindra_couple_plan delete (con título).
+- «elimina registro de intimidad de ayer» → mindra_intimacy delete (con entry_id o contexto).
+- «abre planes de pareja» → open_app (mindra, screen plans).
+- «abre intimidad» / «abre diario de pareja» → open_app (mindra, screen intimacy / couple).
 - «lee el poema primavera» → musametrica_get_poem.
 - «qué premios hay» → questly_list_rewards.
 - «estoy triste y ansioso» → mindra_create_emotion con las dos.

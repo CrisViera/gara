@@ -15,6 +15,8 @@ test('las tools nuevas tienen adaptador', () => {
     'quefalta_kitchen_action',
     'mindra_thought_record',
     'mindra_couple_task',
+    'mindra_couple_plan',
+    'mindra_intimacy',
     'questly_parent_plan',
     'musametrica_revise_poem',
     'gara_prepare_day',
@@ -34,4 +36,16 @@ test('frases del backlog no se pierden en quick', () => {
   assert.equal(inferBacklogQuick('plan de comidas de la semana')?.tool, 'igym_manage_plan');
   assert.equal(inferBacklogQuick('prepara el dia')?.tool, 'gara_prepare_day');
   assert.equal(inferBacklogQuick('los lunes no voy al gym')?.tool, 'gara_set_habit');
+});
+
+test('mindra pareja: diario, planes e intimidad', () => {
+  assert.equal(inferBacklogQuick('momento de pareja: cena sincera')?.tool, 'mindra_couple_task');
+  assert.equal(inferBacklogQuick('plan de pareja: 20 min sin movil')?.tool, 'mindra_couple_plan');
+  assert.equal(inferBacklogQuick('qué planes de pareja tengo')?.tool, 'mindra_couple_plan');
+  assert.equal(inferBacklogQuick('qué planes de pareja tengo')?.args?.action, 'list');
+  assert.equal(inferBacklogQuick('marca hecho el plan de pareja')?.args?.action, 'complete');
+  assert.equal(inferBacklogQuick('registra intimidad emocional, presencia 8')?.tool, 'mindra_intimacy');
+  assert.equal(inferBacklogQuick('qué intimidad tengo')?.args?.action, 'list');
+  assert.equal(inferBacklogQuick('elimina el último registro de intimidad')?.args?.action, 'delete');
+  assert.equal(inferBacklogQuick('borra plan de pareja cena')?.args?.action, 'delete');
 });

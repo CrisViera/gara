@@ -38,7 +38,7 @@ function cardType(tool, action) {
   if (tool === 'questly_list_pending_tasks' || tool === 'questly_complete_task' || tool === 'questly_list_history' || tool === 'questly_list_rewards' || tool === 'questly_redeem_reward' || tool === 'questly_create_task' || tool === 'questly_list_reviews' || tool === 'questly_review_item' || tool === 'questly_parent_plan') return 'tasks';
   if (tool === 'musametrica_list_recent_poems' || tool === 'musametrica_create_poem' || tool === 'musametrica_get_poem' || tool === 'musametrica_revise_poem') return 'poem';
   if (String(tool || '').startsWith('mediatools_')) return 'media';
-  if (tool === 'mindra_list_notes' || tool === 'mindra_create_note' || tool === 'mindra_thought_record' || tool === 'mindra_couple_task') return 'emotion';
+  if (tool === 'mindra_list_notes' || tool === 'mindra_create_note' || tool === 'mindra_thought_record' || tool === 'mindra_couple_task' || tool === 'mindra_couple_plan' || tool === 'mindra_intimacy') return 'emotion';
   return 'generic';
 }
 

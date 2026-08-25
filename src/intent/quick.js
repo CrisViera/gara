@@ -67,8 +67,18 @@ function inferFoodLog(text) {
 
 export function inferOpenTarget(text) {
   const t = foldText(text);
-  if (/emocion|mindra|bienestar|crisis|regulacion|notas/.test(t)) {
-    const screen = /crisis|regulacion/.test(t) ? 'crisis' : /notas/.test(t) ? 'notes' : 'emotions';
+  if (/emocion|mindra|bienestar|crisis|regulacion|notas|pareja|intimidad|plan(es)? de pareja/.test(t)) {
+    const screen = /crisis|regulacion/.test(t)
+      ? 'crisis'
+      : /intimidad/.test(t)
+        ? 'intimacy'
+        : /plan(es)? de pareja/.test(t)
+          ? 'plans'
+          : /pareja|diario/.test(t)
+            ? 'couple'
+            : /notas/.test(t)
+              ? 'notes'
+              : 'emotions';
     return { app: 'mindra', screen };
   }
   if (/quefalta|despensa|compra/.test(t)) {

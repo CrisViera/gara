@@ -26,6 +26,13 @@ test('resolveLaunch emociones abre Mindra /emotions', () => {
   assert.match(launch.url, /\/emotions$/);
 });
 
+test('resolveLaunch planes e intimidad de Mindra', () => {
+  assert.match(resolveLaunch('mindra', 'plans').url, /\/couple-plans$/);
+  assert.match(resolveLaunch('mindra', 'intimacy').url, /\/intimacy$/);
+  assert.match(resolveLaunch('mindra', 'couple').url, /\/couple-tasks$/);
+  assert.match(resolveLaunch('mindra', 'planes de pareja').url, /\/couple-plans$/);
+});
+
 test('resolveLaunch QueFalta abre la home', () => {
   const launch = resolveLaunch('quefalta', 'home');
   assert.equal(launch.label, 'QueFalta');

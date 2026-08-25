@@ -162,6 +162,11 @@ function onVoiceSelect(e) {
   persistDevice()
 }
 
+function setHandedness(hand) {
+  patch({ handedness: hand })
+  persistDevice()
+}
+
 function onRateInput(e) {
   patch({ rate: Number(e.target.value) })
   persistDevice()
@@ -342,6 +347,30 @@ async function logout() {
           <input type="checkbox" :checked="ttsEnabled" @change="$emit('toggle-tts')" />
           <span class="tick" aria-hidden="true" />
         </label>
+        <div class="hand-pref" role="group" aria-label="Mano dominante">
+          <p class="hand-label">Mano dominante</p>
+          <p class="hand-hint">Coloca los controles del lado cómodo para ti.</p>
+          <div class="hand-seg">
+            <button
+              type="button"
+              class="hand-opt"
+              :data-on="prefs.handedness !== 'left'"
+              :aria-pressed="prefs.handedness !== 'left'"
+              @click="setHandedness('right')"
+            >
+              Diestro
+            </button>
+            <button
+              type="button"
+              class="hand-opt"
+              :data-on="prefs.handedness === 'left'"
+              :aria-pressed="prefs.handedness === 'left'"
+              @click="setHandedness('left')"
+            >
+              Zurdo
+            </button>
+          </div>
+        </div>
         <label class="check-row" :data-on="locationOn">
           <span>Ubicación</span>
           <input
@@ -751,6 +780,58 @@ h2 {
   transition: background 0.22s var(--ease-out), border-color 0.22s var(--ease-out),
     box-shadow 0.22s var(--ease-out), transform 0.18s var(--ease-spring);
 }
+
+.hand-pref {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 0.95rem;
+  padding: 0.78rem 0.85rem;
+}
+.hand-label {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.hand-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--mist);
+  line-height: 1.35;
+}
+.hand-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  margin-top: 0.15rem;
+}
+.hand-opt {
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--foam) 70%, transparent);
+  color: var(--ink-soft);
+  border-radius: var(--radius-btn);
+  padding: 0.55rem 0.7rem;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+.hand-opt:active {
+  transform: scale(0.97);
+}
+.hand-opt[data-on='true'] {
+  border-color: color-mix(in srgb, var(--sea) 70%, var(--line));
+  background: var(--sea-soft);
+  color: var(--sea-deep);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sea) 14%, transparent);
+}
 .check-row:active {
   transform: scale(0.985);
 }
@@ -1084,6 +1165,10 @@ input:focus {
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .hand-opt:hover {
+    background: var(--sea-soft);
+    color: var(--sea-deep);
+  }
   .icon:hover {
     background: var(--sea-soft);
     transform: scale(1.05);
