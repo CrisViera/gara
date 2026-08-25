@@ -76,6 +76,22 @@ pipeline {
             }
         }
 
+        stage('Deploy Mindra') {
+            steps {
+                catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
+                    sh '''
+                        set -e
+                        if [ ! -f "${DEPLOY_DIR}/deploy/mindra-prod.sh" ]; then
+                          echo "mindra-prod.sh no encontrado; se omite."
+                          exit 0
+                        fi
+                        chmod +x "${DEPLOY_DIR}/deploy/mindra-prod.sh"
+                        bash "${DEPLOY_DIR}/deploy/mindra-prod.sh"
+                    '''
+                }
+            }
+        }
+
         stage('Mindra API token') {
             steps {
                 catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
@@ -119,6 +135,23 @@ pipeline {
                         echo "Health check fallido"
                         docker compose -f deploy/docker-compose.prod.yml logs --tail=50
                         exit 1
+                    '''
+                }
+            }
+        }
+
+        stage('Mindra smoke') {
+            steps {
+                catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
+                    sh '''
+                        set +e
+                        code=$(curl -s -o /dev/null -w "%{http_code}" \
+                          https://api.mindra.cristianvieracruz.es/api/couple-plans \
+                          -H "Accept: application/json")
+                        echo "GET /api/couple-plans → HTTP $code (401/200 esperado tras deploy; 404 = backend antiguo)"
+                        if [ "$code" = "404" ]; then
+                          exit 1
+                        fi
                     '''
                 }
             }
