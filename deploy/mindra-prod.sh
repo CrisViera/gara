@@ -79,6 +79,11 @@ php artisan view:cache
 php artisan optimize
 log "Backend migrado y cacheado."
 
+if command -v sudo >/dev/null 2>&1; then
+  sudo chown -R www-data:www-data "$BACKEND/storage" "$BACKEND/bootstrap/cache" 2>/dev/null || true
+  sudo chmod -R ug+rwx "$BACKEND/storage" "$BACKEND/bootstrap/cache" 2>/dev/null || true
+fi
+
 FRONT=$(find_frontend_dir || true)
 if [ -n "$FRONT" ] && command -v npm >/dev/null 2>&1; then
   log "Frontend: $FRONT"
