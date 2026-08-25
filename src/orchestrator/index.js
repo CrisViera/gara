@@ -46,6 +46,21 @@ import { clearTurnContext, setTurnContext } from './turnContext.js';
 import { executeMediaConversionTurn, inferMediaQuick } from '../media/conversionTurn.js';
 import { recordEvent } from '../analytics/store.js';
 import { trackFastPath, trackLlmTurn, trackUndo } from '../analytics/track.js';
+import { mergeMindraPendingReply } from '../adapters/mindraForms.js';
+import {
+  applyClarifyReply,
+  isCancelClarify,
+  pendingFromNeedsContext,
+} from './clarifyPending.js';
+
+const MINDRA_CONTEXT_TOOLS = new Set([
+  'mindra_create_emotion',
+  'mindra_create_note',
+  'mindra_thought_record',
+  'mindra_couple_task',
+  'mindra_couple_plan',
+  'mindra_intimacy',
+]);
 
 /**
  * @typedef {object} PendingConfirmation
@@ -247,12 +262,11 @@ async function runTurn({
 
   const messages = [...history, { role: 'user', content: userText }];
 
-  if (pending?.toolName === 'mindra_create_emotion' && pending.await === 'intensity') {
-    const intensity = parseIntensityFromText(userText);
-    if (intensity != null) {
-      const args = applyEmotionIntensity(pending.arguments, intensity);
+  if (pending?.await && MINDRA_CONTEXT_TOOLS.has(pending.toolName)) {
+    const merged = mergeMindraPendingReply(pending, userText);
+    if (merged?.done) {
       return finalizeConfirmedAction(
-        { toolName: 'mindra_create_emotion', arguments: { ...args, confirmed: true } },
+        { toolName: pending.toolName, arguments: { ...merged.arguments, confirmed: true } },
         userText,
         history,
         onToken,
@@ -260,17 +274,61 @@ async function runTurn({
       );
     }
     return {
-      reply: 'Dime un número del 1 al 10 para la intensidad.',
+      reply: merged?.hint || pending.question || 'Necesito ese dato para continuar en Mindra.',
       pending,
       actions: [
         {
           status: 'needs_context',
-          tool: 'mindra_create_emotion',
+          tool: pending.toolName,
           result: {
             needs_context: true,
-            reason: 'missing_intensity',
-            question: '¿Qué intensidad del 1 al 10?',
-            options: ['3', '5', '7', '9'],
+            reason: `missing_${pending.await}`,
+            question: merged?.hint || pending.question,
+            options: pending.options,
+            draft: pending.arguments,
+            await: pending.await,
+          },
+        },
+      ],
+    };
+  }
+
+  // iGym / Questly / QueFalta: chip o texto con pending.await (ambiguous_exercise, which_task…)
+  if (pending?.await && !MINDRA_CONTEXT_TOOLS.has(pending.toolName)) {
+    const merged = applyClarifyReply(pending, userText);
+    if (merged.cancelled || isCancelClarify(userText)) {
+      recordEvent({
+        type: 'action_cancelled',
+        userId,
+        meta: { tool: pending.toolName },
+      });
+      return {
+        reply: 'Vale, lo dejamos. ¿Qué más te apetece hacer?',
+        pending: null,
+        actions: [{ status: 'cancelled', tool: pending.toolName }],
+      };
+    }
+    if (merged.done) {
+      return finalizeConfirmedAction(
+        { toolName: pending.toolName, arguments: { ...merged.arguments, confirmed: true } },
+        userText,
+        history,
+        onToken,
+        onEvent,
+      );
+    }
+    return {
+      reply: merged.hint || pending.question || 'Elige una de las opciones.',
+      pending,
+      actions: [
+        {
+          status: 'needs_context',
+          tool: pending.toolName,
+          result: {
+            needs_context: true,
+            reason: pending.await,
+            question: merged.hint || pending.question,
+            options: pending.options,
             draft: pending.arguments,
           },
         },
@@ -450,7 +508,8 @@ async function runTurn({
       'Estoy aquí para echarte un cable con tus apps. ¿Qué te apetece?';
     reply = scrubFalseWriteClaims(reply, []);
     await touchThreadMemory(userId, [], userText, history);
-    return { reply, pending: null, actions: [], dryRun: config.dryRun };
+    // Conservar pending de confirmación si el modelo no lanzó tools (no lo tires a ciegas).
+    return { reply, pending: pending || null, actions: [], dryRun: config.dryRun };
   }
 
   const actions = [];
@@ -544,21 +603,20 @@ async function runTurn({
       if (result?.needs_context) {
         actions.push({ status: 'needs_context', tool: call.name, result });
         facts.push(factFromResult(call.name, result));
-        if (result.reason === 'no_active_workout' && !nextPending) {
-          nextPending = {
-            toolName: 'igym_register_serie',
-            arguments: {
-              ...(result.draft || call.arguments),
-              start_if_needed: true,
-            },
-          };
+        if (!nextPending) {
+          nextPending = pendingFromNeedsContext(call.name, call.arguments, result);
         }
-        if (result.reason === 'missing_intensity' && !nextPending) {
-          nextPending = {
-            toolName: 'mindra_create_emotion',
-            arguments: result.draft || call.arguments,
-            await: 'intensity',
-          };
+        continue;
+      }
+      if (result?.needs_confirmation) {
+        actions.push({
+          status: 'pending_confirmation',
+          toolName: call.name,
+          message: result.mensaje || result.message,
+        });
+        facts.push(result.mensaje || result.message || `Confirma ${humanToolLabel(call.name)}.`);
+        if (!nextPending) {
+          nextPending = { toolName: call.name, arguments: { ...call.arguments } };
         }
         continue;
       }
@@ -641,10 +699,25 @@ async function finalizeConfirmedAction(pending, userText, history, onToken, onEv
 
   const actions = [];
   const facts = [];
+  let nextPending = null;
   try {
     const result = await runTool(pending.toolName, args, onEvent);
-    actions.push({ status: 'executed', tool: pending.toolName, result });
-    facts.push(factFromResult(pending.toolName, result));
+    if (result?.needs_context) {
+      actions.push({ status: 'needs_context', tool: pending.toolName, result });
+      facts.push(factFromResult(pending.toolName, result));
+      nextPending = pendingFromNeedsContext(pending.toolName, args, result);
+    } else if (result?.needs_confirmation) {
+      actions.push({
+        status: 'pending_confirmation',
+        toolName: pending.toolName,
+        message: result.mensaje || result.message,
+      });
+      facts.push(result.mensaje || result.message || `Confirma ${humanToolLabel(pending.toolName)}.`);
+      nextPending = { toolName: pending.toolName, arguments: { ...args } };
+    } else {
+      actions.push({ status: 'executed', tool: pending.toolName, result });
+      facts.push(factFromResult(pending.toolName, result));
+    }
   } catch (err) {
     actions.push({ status: 'error', tool: pending.toolName, error: err.message, code: err.code });
     if (err.code === 'APP_NOT_LINKED') {
@@ -661,7 +734,7 @@ async function finalizeConfirmedAction(pending, userText, history, onToken, onEv
     history,
     facts,
     actions,
-    pending: null,
+    pending: nextPending,
     onToken,
     onEvent,
   });
@@ -669,7 +742,7 @@ async function finalizeConfirmedAction(pending, userText, history, onToken, onEv
 
   return {
     reply,
-    pending: null,
+    pending: nextPending,
     actions,
     dataBlock: dataBlockFromActions(actions),
     dryRun: config.dryRun,
@@ -758,7 +831,7 @@ function factsFromActions(actions = [], pending = null) {
       );
     }
   }
-  if (pending && !facts.some((f) => /Pendiente de confirmación/.test(f))) {
+  if (pending && !pending.await && !facts.some((f) => /Pendiente de confirmación/.test(f))) {
     facts.push(
       `Debes pedir confirmación amable (sí/no) antes de seguir, nombrando la app ${toolApp(pending.toolName)}.`,
     );
@@ -816,9 +889,11 @@ async function humanize({ userText, history, facts, draft = null, pending = null
 
   const actionsSummary = [
     ...facts,
-    pending
-      ? `Debes pedir confirmación amable (sí/no) antes de seguir, nombrando la app ${toolApp(pending.toolName)}.`
-      : '',
+    pending?.await
+      ? `Falta un dato concreto (${pending.await}). Pregunta solo eso; NO pidas confirmación sí/no.`
+      : pending
+        ? `Debes pedir confirmación amable (sí/no) antes de seguir, nombrando la app ${toolApp(pending.toolName)}.`
+        : '',
     uniqueApps.length
       ? `IMPORTANTE: menciona explícitamente al usuario la(s) app(s): ${uniqueApps.join(', ')}.`
       : 'No se tocó ninguna app; no digas que usaste una.',
@@ -975,17 +1050,6 @@ function enrichTaskArgs(args = {}, userText = '') {
   return args;
 }
 
-function applyEmotionIntensity(args = {}, intensity) {
-  const n = Number(intensity);
-  if (Array.isArray(args.emotions) && args.emotions.length) {
-    return {
-      ...args,
-      emotions: args.emotions.map((e) => ({ ...e, intensity: e.intensity ?? n })),
-    };
-  }
-  return { ...args, intensity: args.intensity ?? n };
-}
-
 function enrichEmotionArgs(args = {}, userText = '') {
   const intensityFromText = parseIntensityFromText(userText);
   const fromArgs =
@@ -1140,7 +1204,10 @@ function isShortAffirmative(text) {
 
 function isShortNegative(text) {
   const t = text.trim().toLowerCase();
-  return ['no', 'nop', 'cancelar', 'cancela'].includes(t);
+  if (['no', 'nop', 'cancelar', 'cancela'].includes(t)) return true;
+  if (/^(ahora )?no\b/.test(t) && t.length < 80) return true;
+  if (/^cancel/.test(t) && t.length < 80) return true;
+  return false;
 }
 
 function isLlmConnectivityError(err) {
@@ -1254,23 +1321,26 @@ async function handleLocalAuto(name, args, onEvent) {
   try {
     const result = await runTool(name, args, onEvent);
     if (result?.needs_context) {
-      let nextPending = null;
-      if (result.reason === 'missing_intensity') {
-        nextPending = {
-          toolName: 'mindra_create_emotion',
-          arguments: result.draft || args,
-          await: 'intensity',
-        };
-      } else if (result.reason === 'no_active_workout') {
-        nextPending = {
-          toolName: name,
-          arguments: { ...(result.draft || args), start_if_needed: true },
-        };
-      }
+      const nextPending = pendingFromNeedsContext(name, args, result);
       return {
         reply: result.question || factFromResult(name, result),
         pending: nextPending,
         actions: [{ status: 'needs_context', tool: name, result }],
+        dryRun: config.dryRun,
+        mode: 'offline_heuristic',
+      };
+    }
+    if (result?.needs_confirmation) {
+      return {
+        reply: result.mensaje || result.message || '¿Lo confirmo?',
+        pending: { toolName: name, arguments: { ...args } },
+        actions: [
+          {
+            status: 'pending_confirmation',
+            toolName: name,
+            message: result.mensaje || result.message,
+          },
+        ],
         dryRun: config.dryRun,
         mode: 'offline_heuristic',
       };

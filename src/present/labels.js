@@ -1,6 +1,7 @@
 export const TOOL_LABELS = {
   mindra_create_emotion: 'registrar cómo te sientes',
   mindra_list_emotions: 'consultar tus emociones',
+  mindra_delete_emotions: 'borrar emociones',
   mindra_get_weekly_report: 'ver tu resumen emocional',
   mindra_list_notes: 'consultar tus notas',
   mindra_create_note: 'crear una nota',
@@ -70,6 +71,7 @@ export const TOOL_LABELS = {
 
 export const WRITE_TOOLS = new Set([
   'mindra_create_emotion',
+  'mindra_delete_emotions',
   'mindra_create_note',
   'igym_register_water',
   'igym_register_creatine',

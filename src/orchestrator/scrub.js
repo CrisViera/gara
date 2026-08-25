@@ -23,12 +23,15 @@ function appLabelFromTool(tool = '') {
   return 'la app';
 }
 
-function honestFailure(actions = []) {
+function honestFailure(actions = [], { kind = 'write' } = {}) {
   const failed = (actions || []).find((a) => a.status === 'error');
   if (failed?.error) return String(failed.error);
   const touched = (actions || [])
     .map((a) => String(a.tool || a.toolName || ''))
     .find(Boolean);
+  if (kind === 'delete') {
+    return `No he podido borrarlo en ${appLabelFromTool(touched)}. Prefiero decírtelo claro antes que confirmarte un borrado que no ocurrió.`;
+  }
   return `No he podido guardarlo en ${appLabelFromTool(touched)}. Prefiero decírtelo claro antes que confirmarte algo que no quedó registrado.`;
 }
 
@@ -45,7 +48,7 @@ function successfulReadMessages(actions = []) {
 
 /** Afirmaciones de escritura en 1ª persona — no «emociones registradas» en una consulta. */
 function claimsWrite(text) {
-  return /\b(lo he apuntado|lo apunt[eé]|ya est[aá] (en|apuntad)|he anotado|he registrado|he sumado|he apuntado|he a[nñ]adido|he metido|he creado|he guardado|queda(n)? guardad|lo he guardado|nota creada)\b/i.test(
+  return /\b(lo he apuntado|lo apunt[eé]|ya est[aá] (en|apuntad)|he anotado|he registrado|he sumado|he apuntado|he a[nñ]adido|he metido|he creado|he guardado|queda(n)? guardad|lo he guardado|nota creada|he eliminado|he borrado|he quitado|he limpiado|ya (est[aá]n?|quedan?) (eliminad|borrad|quitad)|lo (elimin[eé]|borr[eé])|he marcado|he completado|he canjeado|he cerrado|he aprobado|he terminado)\b/i.test(
     String(text || ''),
   );
 }
@@ -83,7 +86,11 @@ export function scrubFalseWriteClaims(reply, actions = []) {
     const readMsgs = successfulReadMessages(actions);
     // Consulta OK: no digas «no he podido guardarlo»; usa el mensaje de la tool.
     if (readMsgs.length) return readMsgs.join('\n');
-    return honestFailure(actions);
+    const deleteClaim =
+      /\b(he eliminado|he borrado|he quitado|he limpiado|ya (est[aá]n?|quedan?) (eliminad|borrad|quitad)|lo (elimin[eé]|borr[eé]))\b/i.test(
+        text,
+      );
+    return honestFailure(actions, { kind: deleteClaim ? 'delete' : 'write' });
   }
 
   return scrubEmptySuccess(text, actions) || text;

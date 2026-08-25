@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orderedBlock, orderedConfirm, joinSections } from '../src/present/format.js';
+import {
+  orderedBlock,
+  orderedConfirm,
+  joinSections,
+  compactListMessage,
+  frequencyDigestMessage,
+} from '../src/present/format.js';
 import { summarizeMindraEmotions } from '../src/adapters/mindraEmotions.js';
 
 test('orderedConfirm: un ítem en frase, varios en bloque', () => {
@@ -28,7 +34,26 @@ test('summarizeMindraEmotions ordena en líneas', () => {
     },
     'today',
   );
-  assert.match(out.mensaje, /En Mindra, hoy:\n/);
+  assert.match(out.mensaje, /En Mindra, hoy/);
   assert.match(out.mensaje, /tristeza/);
   assert.match(out.mensaje, /ansia/);
+});
+
+test('summarizeMindraEmotions digiere muchos registros', () => {
+  const now = new Date();
+  const data = [];
+  for (let i = 0; i < 20; i++) {
+    const d = new Date(now);
+    d.setMinutes(i);
+    data.push({
+      emotion: i % 2 === 0 ? 'tristeza' : 'alegría',
+      intensity: 5,
+      created_at: d.toISOString(),
+    });
+  }
+  const out = summarizeMindraEmotions({ data }, 'today');
+  assert.match(out.mensaje, /20 registros/);
+  assert.match(out.mensaje, /Lo más frecuente/);
+  assert.match(out.mensaje, /Últimas/);
+  assert.doesNotMatch(out.mensaje, /\ntristeza · 5/);
 });

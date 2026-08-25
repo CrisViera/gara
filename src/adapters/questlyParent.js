@@ -1,4 +1,5 @@
 import { getIdentity } from '../identity/context.js';
+import { compactListMessage } from '../present/format.js';
 import { pickBestTask, summarizePending, unwrapTasks } from './questlyTasks.js';
 import { orderedConfirm } from '../present/format.js';
 
@@ -52,14 +53,14 @@ async function listParentTasks(apiFetch) {
   if (!list.length) {
     return { tasks: [], mensaje: 'No hay tareas en Questly (cuenta padre).' };
   }
-  const lines = list.slice(0, 12).map((t) => {
+  const lines = list.map((t) => {
     const child = t.child?.name || t.child_name || '';
     const status = t.status || 'pendiente';
     return `${t.title || t.name}${child ? ` · ${child}` : ''} · ${status}`;
   });
   return {
     tasks: list,
-    mensaje: `Tareas en Questly:\n${lines.join('\n')}`,
+    mensaje: compactListMessage('Tareas en Questly', lines, { max: 5 }),
     _gara: { role: 'parent' },
   };
 }
@@ -143,7 +144,7 @@ export function summarizeReviews(taskRows, redemptions) {
     lines.push(`Canje: ${reviewTitle(row)}${child ? ` · ${child}` : ''}`);
   }
   if (!lines.length) return 'No hay revisiones pendientes en Questly.';
-  return `Pendiente de revisar en Questly:\n${lines.join('\n')}`;
+  return compactListMessage('Pendiente de revisar en Questly', lines, { max: 5 });
 }
 
 export async function listQuestlyReviews(apiFetch, { dryRun } = {}) {

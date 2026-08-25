@@ -303,13 +303,26 @@ async function registerOneSerie(args, { apiFetch, dryRun }) {
       'Sentadilla',
       'Peso muerto',
       'Dominadas',
-    ]);
+    ], {
+      draft: {
+        repeticiones: Number.isFinite(repeticiones) ? repeticiones : args.repeticiones,
+        peso_kg: peso,
+        numero_serie: args.numero_serie ?? null,
+      },
+    });
   }
   if (!Number.isFinite(repeticiones) || repeticiones < 1 || repeticiones > 100) {
     return needContext(
       'missing_reps',
       `¿Cuántas repeticiones hiciste de ${query || 'ese ejercicio'}?`,
       ['6', '8', '10', '12'],
+      {
+        draft: {
+          ejercicio: query,
+          peso_kg: peso,
+          numero_serie: args.numero_serie ?? null,
+        },
+      },
     );
   }
 
@@ -360,7 +373,16 @@ async function registerOneSerie(args, { apiFetch, dryRun }) {
         'ambiguous_exercise',
         `Estás entrenando. ¿Cuál de estos ejercicios de iGym es «${query}»?`,
         picked.close.map((e) => e.nombre).filter(Boolean),
-        { candidates: picked.close, draft: { query, repeticiones, peso_kg: peso } },
+        {
+          candidates: picked.close,
+          draft: {
+            ejercicio: query,
+            repeticiones,
+            peso_kg: peso,
+            numero_serie: args.numero_serie ?? null,
+            start_if_needed: args.start_if_needed,
+          },
+        },
       );
     }
     if (!picked.best) {
@@ -369,7 +391,15 @@ async function registerOneSerie(args, { apiFetch, dryRun }) {
         'exercise_not_found',
         `No encontré un ejercicio parecido a «${query}» en iGym. ¿Cuál es?`,
         options.length ? [...options, 'Cancelar'] : ['Press banca', 'Press inclinado', 'Aperturas', 'Cancelar'],
-        { draft: { query, repeticiones, peso_kg: peso } },
+        {
+          draft: {
+            ejercicio: query,
+            repeticiones,
+            peso_kg: peso,
+            numero_serie: args.numero_serie ?? null,
+            start_if_needed: args.start_if_needed,
+          },
+        },
       );
     }
     ejercicio = picked.best;

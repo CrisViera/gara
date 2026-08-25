@@ -1,6 +1,6 @@
 import { tokenize } from './igymSerie.js';
 import { extractAfterCue, foldText, splitNamedList } from '../intent/phrases.js';
-import { orderedConfirm } from '../present/format.js';
+import { orderedConfirm, compactListMessage } from '../present/format.js';
 
 export function unwrapTasks(payload) {
   if (Array.isArray(payload)) return payload;
@@ -120,9 +120,11 @@ function isAllQuery(queries) {
 
 export function summarizePending(list) {
   if (!list.length) return 'No hay tareas pendientes en Questly.';
-  return `Pendientes en Questly:\n${list
-    .map((t) => taskTitle(t) || `Tarea #${t.id ?? t.task_id}`)
-    .join('\n')}`;
+  return compactListMessage(
+    'Pendientes en Questly',
+    list.map((t) => taskTitle(t) || `Tarea #${t.id ?? t.task_id}`),
+    { max: 5 },
+  );
 }
 
 /**
@@ -158,7 +160,7 @@ export async function resolveTasksAndComplete(args, { apiFetch, dryRun }) {
       'which_task',
       '¿Cuál de estas tareas de Questly has hecho?',
       pending.map(taskTitle).filter(Boolean),
-      { tasks: pending.slice(0, 8) },
+      { tasks: pending.slice(0, 8), draft: { ...args } },
     );
   }
 
@@ -173,10 +175,12 @@ export async function resolveTasksAndComplete(args, { apiFetch, dryRun }) {
   for (const id of explicitIds) {
     const hit = pending.find((t) => Number(t.id ?? t.task_id) === Number(id));
     if (!hit) {
-      return needContext('task_not_found', `No veo la tarea #${id} entre las pendientes de Questly.`, [
-        ...pending.map(taskTitle).filter(Boolean).slice(0, 4),
-        'Cancelar',
-      ]);
+      return needContext(
+        'task_not_found',
+        `No veo la tarea #${id} entre las pendientes de Questly.`,
+        [...pending.map(taskTitle).filter(Boolean).slice(0, 4), 'Cancelar'],
+        { draft: { ...args } },
+      );
     }
     chosen.push(hit);
     used.add(hit);
@@ -190,7 +194,7 @@ export async function resolveTasksAndComplete(args, { apiFetch, dryRun }) {
         'ambiguous_task',
         `Hay varias tareas parecidas a «${query}» en Questly. ¿Cuál es?`,
         picked.close.map(taskTitle).filter(Boolean),
-        { query, candidates: picked.close },
+        { query, candidates: picked.close, draft: { ...args, queries: [query] } },
       );
     }
     if (!picked.best) {
@@ -199,7 +203,7 @@ export async function resolveTasksAndComplete(args, { apiFetch, dryRun }) {
         'task_not_found',
         `No encontré una tarea pendiente parecida a «${query}» en Questly. ¿Cuál es?`,
         options.length ? [...options, 'Cancelar'] : ['Cancelar'],
-        { query },
+        { query, draft: { ...args, queries: [query] } },
       );
     }
     chosen.push(picked.best);

@@ -99,7 +99,7 @@ test('summarizeWorkouts lista series de hoy', () => {
   });
   assert.match(out.mensaje, /Press banca inclinado/);
   assert.match(out.mensaje, /8 reps/);
-  assert.match(out.mensaje, /Hoy en iGym:\n/);
+  assert.match(out.mensaje, /Hoy en iGym/);
 });
 
 test('el prompt enseña consultar vs registrar en todas las apps', () => {

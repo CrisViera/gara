@@ -43,6 +43,7 @@ const ALERT_LABELS = {
 const TOOL_LABELS = {
   mindra_create_emotion: 'Registrar emoción',
   mindra_list_emotions: 'Consultar emociones',
+  mindra_delete_emotions: 'Borrar emociones',
   mindra_get_weekly_report: 'Resumen emocional',
   mindra_list_notes: 'Consultar notas',
   mindra_create_note: 'Crear nota',

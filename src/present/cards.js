@@ -25,7 +25,7 @@ function cardType(tool, action) {
   if (action.status === 'error') return 'error';
   if (tool === 'open_app') return 'open';
   if (tool === 'request_location') return 'location';
-  if (tool === 'mindra_create_emotion' || tool === 'mindra_list_emotions') return 'emotion';
+  if (tool === 'mindra_create_emotion' || tool === 'mindra_list_emotions' || tool === 'mindra_delete_emotions') return 'emotion';
   if (tool === 'mindra_get_weekly_report') return 'report';
   if (tool === 'igym_register_serie' || tool === 'igym_list_workout' || tool === 'igym_start_workout' || tool === 'igym_create_workout_plan' || tool === 'igym_adjust_workout' || tool === 'igym_manage_plan' || tool === 'igym_create_cardio_session' || tool === 'igym_progress_action' || tool === 'igym_finish_workout' || tool === 'igym_register_swim' || tool === 'igym_list_swim' || tool === 'igym_register_distance' || tool === 'igym_list_challenges' || tool === 'igym_accept_challenge' || tool === 'igym_get_wearables' || tool === 'igym_register_metrics' || tool === 'igym_get_metrics') {
     return 'workout';
@@ -164,7 +164,7 @@ export function buildCard(action) {
     title,
     body: String(body || '').replace(/\*/g, '').trim(),
     items: itemsFrom(action),
-    options: Array.isArray(errorOptions) ? errorOptions.slice(0, 6) : [],
+    options: Array.isArray(errorOptions) ? errorOptions.slice(0, 12) : [],
     openUrl:
       result.type === 'open_app'
         ? result.url

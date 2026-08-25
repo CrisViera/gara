@@ -9,14 +9,19 @@ import { summarizeNutricion, summarizeWorkouts, todayStamp } from './igymSummari
 import { foldText, splitNamedList } from '../intent/phrases.js';
 import { createParentTask, listQuestlyReviews, resolveQuestlyReview } from './questlyParent.js';
 import { loadPoems, pickBestPoem, createAndFillPoem } from './musametricaPoems.js';
-import { joinSections, orderedConfirm } from '../present/format.js';
+import { compactListMessage, joinSections, orderedConfirm } from '../present/format.js';
 import {
-  inferIntimacyConsent,
-  inferIntimacyType,
   parseMindraScales,
   resolveCouplePlan,
   resolveIntimacyEntry,
 } from './mindraRelationship.js';
+import {
+  checkThoughtDraft,
+  checkCoupleTaskDraft,
+  checkCouplePlanDraft,
+  checkIntimacyDraft,
+  withOptionalInvite,
+} from './mindraForms.js';
 
 function identityUserId() {
   return getIdentity()?.user?.id || null;
@@ -536,35 +541,45 @@ export async function quefaltaKitchenAction(args, { apiFetch, dryRun }) {
 
 export async function mindraThoughtRecord(args, { apiFetch, dryRun }) {
   if (dryRun) return dry('Guardaría un registro de pensamiento en Mindra.');
-  const thought = String(args.automatic_thought || args.descripcion || '').trim();
-  if (!thought) return { mensaje: 'Cuéntame el pensamiento y lo dejo en Mindra.' };
-    const alt =
-    args.alternative_thought ||
-    (await generateCreativeText({
-      system: 'Reformula en una frase más equilibrada, en español, sin moraleja. Solo la frase.',
-      user: thought,
-      maxTokens: 80,
-    }));
+  const check = checkThoughtDraft(args);
+  if (!check.ok) {
+    return {
+      needs_context: true,
+      reason: check.reason,
+      question: check.question,
+      options: check.options,
+      draft: check.draft,
+      await: check.await,
+    };
+  }
+  const draft = check.draft;
+  let alt = draft.alternative_thought;
+  if (!alt) {
+    alt =
+      (await generateCreativeText({
+        system: 'Reformula en una frase más equilibrada, en español, sin moraleja. Solo la frase.',
+        user: draft.automatic_thought,
+        maxTokens: 80,
+      })) || null;
+  }
   const data = await apiFetch('mindra', '/thought-records', {
     method: 'POST',
     body: {
-      situation: args.situation || 'Ahora',
-      automatic_thought: thought,
-      emotion: args.emotion || 'malestar',
-      intensity: Number(args.intensity) || 6,
-      alternative_thought: alt || null,
+      situation: draft.situation,
+      automatic_thought: draft.automatic_thought,
+      emotion: draft.emotion,
+      intensity: draft.intensity,
+      evidence_for: draft.evidence_for,
+      evidence_against: draft.evidence_against,
+      alternative_thought: alt,
+      outcome: draft.outcome,
     },
   });
+  const base = `Lo he dejado en Mindra. Pensamiento: ${draft.automatic_thought}${alt ? `. Otra lectura: ${alt}` : ''}`;
   return {
     ...data,
-    mensaje: `Lo he dejado en Mindra. Pensamiento: ${thought}${alt ? `. Otra lectura: ${alt}` : ''}`,
+    mensaje: withOptionalInvite(base, check),
   };
-}
-
-function stripMindraPrefix(text, patterns) {
-  let t = String(text || '').trim();
-  for (const re of patterns) t = t.replace(re, '').trim();
-  return t.replace(/^[:\-–—]\s*/, '').trim();
 }
 
 export async function mindraCoupleTask(args, { apiFetch, dryRun }) {
@@ -576,33 +591,41 @@ export async function mindraCoupleTask(args, { apiFetch, dryRun }) {
     if (!list.length) return { mensaje: 'No hay momentos en el diario de pareja de Mindra.' };
     return {
       ...data,
-      mensaje: orderedConfirm(
-        'Diario de pareja',
-        list.slice(0, 8).map((t) => t.title || t.nombre),
+      mensaje: compactListMessage(
+        'Diario de pareja en Mindra',
+        list.map((t) => t.title || t.nombre),
+        { max: 5 },
       ),
     };
   }
-  const title =
-    args.title ||
-    stripMindraPrefix(args.descripcion, [
-      /^momento de pareja\s*/i,
-      /^diario de pareja\s*/i,
-      /^tarea de pareja\s*/i,
-    ]);
-  if (!title) return { mensaje: 'Dime el momento de pareja (título breve).' };
+  const check = checkCoupleTaskDraft(args);
+  if (!check.ok) {
+    return {
+      needs_context: true,
+      reason: check.reason,
+      question: check.question,
+      options: check.options,
+      draft: check.draft,
+      await: check.await,
+    };
+  }
+  const draft = check.draft;
   const body = {
-    title,
-    nombre: title,
-    what_i_did_for_partner: args.what_i_did_for_partner || null,
-    what_partner_did_for_me: args.what_partner_did_for_me || null,
-    what_i_need: args.what_i_need || null,
-    my_emotions_after: args.my_emotions_after || null,
-    partner_emotions_perceived: args.partner_emotions_perceived || null,
-    connection_level: args.connection_level != null ? Number(args.connection_level) : null,
-    satisfaction_level: args.satisfaction_level != null ? Number(args.satisfaction_level) : null,
+    title: draft.title,
+    nombre: draft.title,
+    what_i_did_for_partner: draft.what_i_did_for_partner,
+    what_partner_did_for_me: draft.what_partner_did_for_me,
+    what_i_need: draft.what_i_need,
+    my_emotions_after: draft.my_emotions_after,
+    partner_emotions_perceived: draft.partner_emotions_perceived,
+    connection_level: draft.connection_level,
+    satisfaction_level: draft.satisfaction_level,
   };
   const data = await apiFetch('mindra', '/couple-tasks', { method: 'POST', body });
-  return { ...data, mensaje: `He guardado «${title}» en el diario de pareja de Mindra.` };
+  return {
+    ...data,
+    mensaje: withOptionalInvite(`He guardado «${draft.title}» en el diario de pareja de Mindra.`, check),
+  };
 }
 
 export async function mindraCouplePlan(args, { apiFetch, dryRun }) {
@@ -614,11 +637,14 @@ export async function mindraCouplePlan(args, { apiFetch, dryRun }) {
     const data = await apiFetch('mindra', `/couple-plans${status}`);
     const list = unwrapList(data);
     if (!list.length) return { mensaje: 'No hay planes de pareja en Mindra.' };
-    const lines = list.slice(0, 8).map((p) => {
+    const lines = list.map((p) => {
       const when = p.scheduled_for ? ` · ${String(p.scheduled_for).slice(0, 10)}` : '';
       return `${p.title} [${p.status || 'proposed'}]${when}`;
     });
-    return { ...data, mensaje: orderedConfirm('Planes de pareja', lines) };
+    return {
+      ...data,
+      mensaje: compactListMessage('Planes de pareja en Mindra', lines, { max: 5 }),
+    };
   }
 
   if (action === 'complete' || action === 'review' || action === 'postpone' || action === 'update' || action === 'delete') {
@@ -674,39 +700,43 @@ export async function mindraCouplePlan(args, { apiFetch, dryRun }) {
     return { ...updated, mensaje: `He ${label} el plan «${plan.title}» en Mindra.` };
   }
 
-  const scales = parseMindraScales(args.descripcion || '');
-  const title =
-    args.title ||
-    stripMindraPrefix(args.descripcion, [
-      /^plan de pareja\s*/i,
-      /^planes de pareja\s*/i,
-      /^nuevo plan\s*/i,
-    ]);
-  const behavior = args.behavior || title;
-  if (!title || !behavior) {
-    return { mensaje: 'Dime el plan de pareja: título y qué vais a hacer de forma concreta.' };
+  const check = checkCouplePlanDraft(args);
+  if (!check.ok) {
+    return {
+      needs_context: true,
+      reason: check.reason,
+      question: check.question,
+      options: check.options,
+      draft: check.draft,
+      await: check.await,
+    };
   }
+  const draft = check.draft;
+  const scales = parseMindraScales(args.descripcion || '');
   const body = {
-    title,
-    behavior,
-    intention: args.intention || 'connect',
-    need_covered: args.need_covered || 'closeness',
-    success_criteria: args.success_criteria || null,
-    risks: args.risks || null,
-    plan_b: args.plan_b || null,
-    proposed_by: args.proposed_by || 'me',
-    ritual_type: args.ritual_type || 'one_time',
-    scheduled_for: args.scheduled_for || null,
-    status: args.status || 'proposed',
+    title: draft.title,
+    behavior: draft.behavior,
+    intention: draft.intention,
+    need_covered: draft.need_covered,
+    success_criteria: draft.success_criteria,
+    risks: draft.risks,
+    plan_b: draft.plan_b,
+    proposed_by: draft.proposed_by,
+    ritual_type: draft.ritual_type,
+    scheduled_for: draft.scheduled_for,
+    status: draft.status,
     commitment_level:
-      args.commitment_level != null
-        ? Number(args.commitment_level)
+      draft.commitment_level != null
+        ? draft.commitment_level
         : scales.commitment_level != null
           ? scales.commitment_level
           : 7,
   };
   const data = await apiFetch('mindra', '/couple-plans', { method: 'POST', body });
-  return { ...data, mensaje: `He creado el plan «${title}» en Mindra.` };
+  return {
+    ...data,
+    mensaje: withOptionalInvite(`He creado el plan «${draft.title}» en Mindra.`, check),
+  };
 }
 
 export async function mindraIntimacy(args, { apiFetch, dryRun }) {
@@ -717,12 +747,15 @@ export async function mindraIntimacy(args, { apiFetch, dryRun }) {
     const data = await apiFetch('mindra', '/intimacy-entries');
     const list = unwrapList(data);
     if (!list.length) return { mensaje: 'No hay registros de intimidad en Mindra.' };
-    const lines = list.slice(0, 8).map((e) => {
+    const lines = list.map((e) => {
       const type = e.intimacy_type || 'intimidad';
       const consent = e.consent || '?';
       return `${type} · consentimiento ${consent}${e.presence != null ? ` · presencia ${e.presence}/10` : ''}`;
     });
-    return { ...data, mensaje: orderedConfirm('Intimidad', lines) };
+    return {
+      ...data,
+      mensaje: compactListMessage('Intimidad en Mindra', lines, { max: 5 }),
+    };
   }
 
   if (action === 'delete' || action === 'update') {
@@ -747,36 +780,42 @@ export async function mindraIntimacy(args, { apiFetch, dryRun }) {
     return { ...updated, mensaje: 'He actualizado el registro de intimidad en Mindra.' };
   }
 
-  const text = args.descripcion || args.notes || '';
-  const scales = parseMindraScales(text);
-  const intimacyType = args.intimacy_type || inferIntimacyType(text) || 'emotional';
-  const consent = args.consent || inferIntimacyConsent(text) || 'yes';
+  const check = checkIntimacyDraft(args);
+  if (!check.ok) {
+    return {
+      needs_context: true,
+      reason: check.reason,
+      question: check.question,
+      options: check.options,
+      draft: check.draft,
+      await: check.await,
+    };
+  }
+  const draft = check.draft;
   const body = {
-    intimacy_type: intimacyType,
-    initiative: args.initiative || 'mutual',
-    consent,
-    limits_respected: args.limits_respected || (consent === 'pressured' ? 'no' : 'yes'),
-    desire_self: args.desire_self != null ? Number(args.desire_self) : scales.desire_self ?? null,
-    desire_partner_perceived:
-      args.desire_partner_perceived != null
-        ? Number(args.desire_partner_perceived)
-        : scales.desire_partner_perceived ?? null,
-    presence: args.presence != null ? Number(args.presence) : scales.presence ?? null,
-    satisfaction: args.satisfaction != null ? Number(args.satisfaction) : scales.satisfaction ?? null,
-    what_helped: args.what_helped || null,
-    what_hindered: args.what_hindered || null,
-    aftercare_note: args.aftercare_note || null,
-    emotion_after: args.emotion_after || null,
-    notes: args.notes || text || null,
-    is_private: args.is_private == null ? true : Boolean(args.is_private),
-    occurred_at: args.occurred_at || null,
+    intimacy_type: draft.intimacy_type,
+    initiative: draft.initiative,
+    consent: draft.consent,
+    limits_respected: draft.limits_respected,
+    desire_self: draft.desire_self,
+    desire_partner_perceived: draft.desire_partner_perceived,
+    presence: draft.presence,
+    satisfaction: draft.satisfaction,
+    what_helped: draft.what_helped,
+    what_hindered: draft.what_hindered,
+    aftercare_note: draft.aftercare_note,
+    emotion_after: draft.emotion_after,
+    notes: draft.notes,
+    is_private: draft.is_private,
+    occurred_at: draft.occurred_at,
   };
   const data = await apiFetch('mindra', '/intimacy-entries', { method: 'POST', body });
-  let mensaje = `He registrado intimidad ${intimacyType} en Mindra.`;
-  if (consent === 'pressured' || consent === 'none' || consent === 'ambiguous') {
-    mensaje += ' He marcado el consentimiento con atención: si hay miedo o presión, prioriza seguridad y apoyo profesional.';
+  let mensaje = `He registrado intimidad ${draft.intimacy_type} en Mindra.`;
+  if (draft.consent === 'pressured' || draft.consent === 'none' || draft.consent === 'ambiguous') {
+    mensaje +=
+      ' He marcado el consentimiento con atención: si hay miedo o presión, prioriza seguridad y apoyo profesional.';
   }
-  return { ...data, mensaje };
+  return { ...data, mensaje: withOptionalInvite(mensaje, check) };
 }
 
 export async function questlyParentPlan(args, { apiFetch, dryRun }) {

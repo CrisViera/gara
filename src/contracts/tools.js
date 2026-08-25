@@ -83,7 +83,7 @@ export const TOOLS = [
     app: 'mindra',
     autonomy: 'auto',
     description:
-      'Registra una o varias emociones SOLO cuando el usuario AFIRMA cómo se siente ahora («estoy triste», «triste y ansioso»). Si hay varias, usa emotions. NUNCA si PREGUNTA cómo se ha sentido: eso es mindra_list_emotions. No sustituyas la emoción por otra más concreta.',
+      'Registra una o varias emociones SOLO cuando el usuario AFIRMA cómo se siente ahora («estoy triste», «triste y ansioso»). Obligatorios: emoción + intensidad 1-10. Trigger y notes opcionales: no inventes. Si falta intensidad, omítela para que Gara pregunte. NUNCA si PREGUNTA cómo se ha sentido: eso es mindra_list_emotions.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -118,7 +118,7 @@ export const TOOLS = [
               trigger: { type: ['string', 'null'] },
               notes: { type: ['string', 'null'] },
             },
-            required: ['emotion', 'intensity'],
+            required: ['emotion'],
           },
         },
       },
@@ -130,7 +130,7 @@ export const TOOLS = [
     app: 'mindra',
     autonomy: 'auto',
     description:
-      'Consulta emociones YA registradas en Mindra (solo lectura). Úsalo para «cómo me he sentido hoy», «qué emociones tuve», «resumen de hoy/ayer/semana». No registra nada.',
+      'Consulta emociones YA registradas en Mindra (solo lectura). Úsalo para «cómo me he sentido hoy», «qué emociones tuve», «resumen de hoy/ayer/semana». No registra nada. No borra.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -139,6 +139,29 @@ export const TOOLS = [
           type: 'string',
           enum: ['today', 'yesterday', 'week'],
           description: 'today si dice hoy o no precisa; yesterday; week si habla de la semana.',
+        },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'mindra_delete_emotions',
+    app: 'mindra',
+    autonomy: 'auto',
+    description:
+      'BORRA emociones en Mindra de verdad (DELETE por id). «elimina las emociones de hoy», «borra todo lo de hoy» (emociones), «limpia Mindra de hoy». period: today|yesterday|week|all. Para all pide confirmación. NUNCA digas que borraste si no usas esta tool.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        period: {
+          type: 'string',
+          enum: ['today', 'yesterday', 'week', 'all'],
+          description: 'today por defecto. all = historial completo (requiere confirmed).',
+        },
+        confirmed: {
+          type: 'boolean',
+          description: 'Obligatorio true solo si period=all.',
         },
       },
       required: [],
@@ -174,7 +197,7 @@ export const TOOLS = [
     app: 'mindra',
     autonomy: 'auto',
     description:
-      'Crea una nota en Mindra. «apunta en notas que…», «nota de Mindra: …». No es una emoción: si dice cómo se siente, usa mindra_create_emotion.',
+      'Crea una nota en Mindra. Obligatorios: title + content. Tag opcional. Si falta alguno, omítelo para que Gara pregunte. No es una emoción: si dice cómo se siente, usa mindra_create_emotion.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -183,7 +206,7 @@ export const TOOLS = [
         content: { type: 'string', description: 'Texto de la nota' },
         tag: { type: ['string', 'null'] },
       },
-      required: ['title', 'content'],
+      required: [],
     },
   },
   {
@@ -1172,7 +1195,8 @@ export const TOOLS = [
     name: 'mindra_thought_record',
     app: 'mindra',
     autonomy: 'auto',
-    description: 'Guarda un registro de pensamiento (CBT) en Mindra. «no paro de pensar que…».',
+    description:
+      'Registro de pensamiento (CBT) en Mindra. Obligatorios: situation, automatic_thought, emotion, intensity (0-10). No inventes emoción «malestar» ni intensidad 6. Evidencia/alternativa opcionales.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -1182,7 +1206,10 @@ export const TOOLS = [
         situation: { type: ['string', 'null'] },
         emotion: { type: ['string', 'null'] },
         intensity: { type: ['number', 'null'] },
+        evidence_for: { type: ['string', 'null'] },
+        evidence_against: { type: ['string', 'null'] },
         alternative_thought: { type: ['string', 'null'] },
+        outcome: { type: ['string', 'null'] },
       },
       required: [],
     },
@@ -1192,7 +1219,7 @@ export const TOOLS = [
     app: 'mindra',
     autonomy: 'auto',
     description:
-      'Diario de pareja en Mindra (momentos retrospectivos). «momento de pareja: cena sincera», «qué hay en el diario de pareja». No uses esto para planes futuros ni intimidad.',
+      'Diario de pareja en Mindra. Create: solo title obligatorio; gestos, necesidades y escalas 0-10 opcionales. No inventes campos opcionales.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -1216,7 +1243,7 @@ export const TOOLS = [
     app: 'mindra',
     autonomy: 'auto',
     description:
-      'Planes de pareja en Mindra (compromisos futuros con revisión). «plan de pareja: 20 min sin móvil», «qué planes de pareja tengo», «marca hecho el plan de cena», «revisa el plan». No es el diario ni intimidad.',
+      'Planes de pareja en Mindra. Create: title (+ behavior) obligatorios. Intention/need/ritual con defaults Mindra si faltan. No inventes consentimiento ni intimidad aquí.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -1253,7 +1280,7 @@ export const TOOLS = [
     app: 'mindra',
     autonomy: 'auto',
     description:
-      'Intimidad en Mindra (emocional/física/sexual con consentimiento). «registra intimidad emocional», «intimidad: abrazo largo, presencia 8», «qué intimidad tengo». No es un contador de sexo ni un plan de pareja.',
+      'Intimidad en Mindra. Create: intimacy_type + consent obligatorios. NUNCA asumas consent=yes. Escalas (presencia/satisfacción) opcionales.',
     parameters: {
       type: 'object',
       additionalProperties: false,

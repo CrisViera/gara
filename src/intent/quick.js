@@ -16,6 +16,7 @@ import { extractTaskQueries } from '../adapters/questlyTasks.js';
 import { inferDistanceSport, inferSwimStyle, parseMeters } from '../adapters/igymCardio.js';
 import { inferCreateWorkoutPlan } from '../adapters/igymRoutine.js';
 import { inferBacklogQuick } from '../adapters/backlog.js';
+import { inferMindraDeleteEmotions } from '../adapters/mindraEmotions.js';
 import { inferYoutubeConversion } from './mediaConvert.js';
 
 /**
@@ -231,6 +232,8 @@ function inferQuestlyComplete(text) {
 function inferEmotion(text) {
   const t = foldText(text);
   if (isQuestion(t) || isOpenCue(t) || !isPureDomain(text, 'emotion')) return null;
+  // «borra tristeza» no es registrar
+  if (/\b(elimin|borra|limpia|quita)\w*/.test(t)) return null;
   const emotions = parseEmotionsFromText(text);
   if (!emotions.length) return null;
   if (emotions.length === 1) {
@@ -337,6 +340,11 @@ export function inferQuickAction(text, mem, opts = {}) {
 
   const note = inferMindraNote(text);
   if (note) return note;
+
+  const deleteEmotions = inferMindraDeleteEmotions(text);
+  if (deleteEmotions) {
+    return { tool: 'mindra_delete_emotions', args: { ...deleteEmotions } };
+  }
 
   const emotion = inferEmotion(text);
   if (emotion) return emotion;

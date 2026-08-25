@@ -34,9 +34,9 @@ import {
   summarizeWearables,
 } from './igymCardio.js';
 import { generateCreativeText } from '../orchestrator/llm.js';
-import { summarizeMindraEmotions } from './mindraEmotions.js';
+import { summarizeMindraEmotions, emotionsForPeriod } from './mindraEmotions.js';
 import { summarizeNutricion, summarizeWorkouts, todayStamp } from './igymSummaries.js';
-import { orderedBlock, orderedConfirm } from '../present/format.js';
+import { compactListMessage, orderedConfirm } from '../present/format.js';
 import {
   addReminder,
   cancelReminder,
@@ -66,7 +66,11 @@ import {
 } from './mediatools.js';
 import { getTurnContext } from '../orchestrator/turnContext.js';
 import { parseConversionIntent } from '../intent/mediaConvert.js';
-import { parseIntensityFromText } from '../intent/phrases.js';
+import {
+  checkEmotionDraft,
+  checkNoteDraft,
+  withOptionalInvite,
+} from './mindraForms.js';
 
 export async function apiFetch(appKey, path, { method = 'GET', body, requireToken = true } = {}) {
   assertAppConfigured(appKey, { requireToken });
@@ -274,53 +278,18 @@ export const adapters = {
   },
 
   async mindra_create_emotion(args) {
-    const entries = Array.isArray(args.emotions) && args.emotions.length
-      ? args.emotions
-      : [{ emotion: args.emotion, intensity: args.intensity, trigger: args.trigger, notes: args.notes }];
-    const normalized = entries
-      .map((entry) => {
-        const emotion = String(entry.emotion || '').trim();
-        if (!emotion) return null;
-        let intensity =
-          entry.intensity != null && entry.intensity !== ''
-            ? Number(entry.intensity)
-            : null;
-        if (intensity == null) {
-          intensity = parseIntensityFromText(
-            [entry.notes, args.notes, args.descripcion].filter(Boolean).join(' '),
-          );
-        }
-        if (intensity != null && (!Number.isFinite(intensity) || intensity < 1 || intensity > 10)) {
-          intensity = null;
-        }
-        return {
-          emotion,
-          intensity,
-          trigger: entry.trigger ?? args.trigger ?? null,
-          notes: entry.notes ?? args.notes ?? null,
-        };
-      })
-      .filter(Boolean);
-
-    if (!normalized.length) {
-      return { mensaje: 'Dime cómo te sientes (triste, ansioso, calmado…).' };
-    }
-
-    const missingIntensity = normalized.some((e) => e.intensity == null);
-    if (missingIntensity) {
-      const names = normalized.map((e) => e.emotion);
-      const question =
-        names.length === 1
-          ? `¿Qué intensidad le das a «${names[0]}» del 1 al 10?`
-          : `¿Qué intensidad (1-10) para ${names.join(', ')}?`;
+    const check = checkEmotionDraft(args);
+    if (!check.ok) {
       return {
         needs_context: true,
-        reason: 'missing_intensity',
-        question,
-        options: ['3', '5', '7', '9'],
-        draft: { emotions: normalized },
+        reason: check.reason,
+        question: check.question,
+        options: check.options,
+        draft: check.draft,
+        await: check.await,
       };
     }
+    const normalized = check.draft.emotions;
 
     const created = [];
     for (const entry of normalized) {
@@ -342,12 +311,13 @@ export const adapters = {
     const detail = created
       .map((c) => (c.intensity != null ? `${c.emotion} (${c.intensity}/10)` : c.emotion))
       .filter(Boolean);
+    const base = detail.length
+      ? orderedConfirm('He apuntado en Mindra', detail)
+      : 'He apuntado cómo te sientes en Mindra.';
     return {
       ...created[0],
       id: ids[0] || null,
-      mensaje: detail.length
-        ? orderedConfirm('He apuntado en Mindra', detail)
-        : 'He apuntado cómo te sientes en Mindra.',
+      mensaje: withOptionalInvite(base, check),
       _gara: { id: ids[0] || null, ids, emotion: names[0], emotions: names },
     };
   },
@@ -362,6 +332,64 @@ export const adapters = {
       };
     }
     return summarizeMindraEmotions(data, period);
+  },
+
+  async mindra_delete_emotions(args) {
+    const period = args?.period || 'today';
+    if (period === 'all' && !args?.confirmed) {
+      return {
+        needs_confirmation: true,
+        mensaje:
+          '¿Seguro que quieres borrar TODAS las emociones de Mindra (no solo las de hoy)? Di «sí» para confirmar.',
+      };
+    }
+    const data = await apiFetch('mindra', '/emotions');
+    if (data?.dry_run) {
+      return {
+        ...data,
+        mensaje: `Eliminaría en Mindra las emociones de ${period === 'all' ? 'todo el historial' : period}.`,
+      };
+    }
+    const { list, label } = emotionsForPeriod(data, period);
+    const want = args?.emotion ? String(args.emotion).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') : null;
+    const scoped = want
+      ? list.filter((e) =>
+          String(e.emotion || '')
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .includes(want.replace(/ia$/, '')),
+        )
+      : list;
+    const withId = scoped.filter((e) => e.id != null);
+    if (!withId.length) {
+      return {
+        deleted: 0,
+        mensaje: want
+          ? `En Mindra no hay «${args.emotion}» de ${label} para borrar.`
+          : `En Mindra no hay emociones de ${label} para borrar.`,
+      };
+    }
+    const ids = [];
+    const failures = [];
+    for (const row of withId) {
+      try {
+        await apiFetch('mindra', `/emotions/${row.id}`, { method: 'DELETE' });
+        ids.push(row.id);
+      } catch (err) {
+        failures.push({ id: row.id, error: err?.message || 'error' });
+      }
+    }
+    if (!ids.length) {
+      throw new Error(failures[0]?.error || 'No pude borrar las emociones en Mindra.');
+    }
+    const failNote =
+      failures.length > 0 ? ` (${failures.length} no se pudieron borrar)` : '';
+    return {
+      deleted: ids.length,
+      mensaje: `He eliminado ${ids.length} emoción${ids.length === 1 ? '' : 'es'} de ${label} en Mindra.${failNote}`,
+      _gara: { ids, period, label },
+    };
   },
 
   async mindra_get_weekly_report() {
@@ -393,26 +421,37 @@ export const adapters = {
       return { ...data, mensaje: 'Consultaría tus notas en Mindra.' };
     }
     const list = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
-    const lines = list.slice(0, 12).map((n) => n.title || n.titulo || 'Nota');
+    const lines = list.map((n) => n.title || n.titulo || 'Nota');
     return {
       notes: list,
-      mensaje: list.length ? orderedBlock('Notas en Mindra:', lines) : 'No hay notas en Mindra.',
+      mensaje: compactListMessage('Notas en Mindra', lines, {
+        max: 5,
+        empty: 'No hay notas en Mindra.',
+      }),
     };
   },
 
   async mindra_create_note(args) {
+    const check = checkNoteDraft(args);
+    if (!check.ok) {
+      return {
+        needs_context: true,
+        reason: check.reason,
+        question: check.question,
+        options: check.options,
+        draft: check.draft,
+        await: check.await,
+      };
+    }
+    const { title, content, tag } = check.draft;
     const created = await apiFetch('mindra', '/notes', {
       method: 'POST',
-      body: {
-        title: args.title,
-        content: args.content,
-        tag: args.tag ?? null,
-      },
+      body: { title, content, tag: tag ?? null },
     });
     return {
       ...created,
-      mensaje: created?.mensaje || `He creado la nota «${args.title}» en Mindra.`,
-      _gara: { id: created?.id || created?.data?.id || null, title: args.title },
+      mensaje: created?.mensaje || `He creado la nota «${title}» en Mindra.`,
+      _gara: { id: created?.id || created?.data?.id || null, title },
     };
   },
 

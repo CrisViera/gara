@@ -1,5 +1,6 @@
 import { tokenize } from './igymSerie.js';
 import { foldText } from '../intent/phrases.js';
+import { compactListMessage } from '../present/format.js';
 
 export const POEM_CATEGORIES = ['romance', 'soneto', 'oda', 'elegia', 'libre'];
 
@@ -72,8 +73,12 @@ export function summarizePoems(list, category) {
       ? `No hay poemas de ${category} en MusaMetrica.`
       : 'No hay poemas recientes en MusaMetrica.';
   }
-  const label = category ? `Poemas (${category}) en MusaMetrica:` : 'Poemas recientes en MusaMetrica:';
-  return `${label}\n${list.map((p) => `${poemTitle(p) || 'Sin título'} (${p.category})`).join('\n')}`;
+  const label = category ? `Poemas (${category}) en MusaMetrica` : 'Poemas recientes en MusaMetrica';
+  return compactListMessage(
+    label,
+    list.map((p) => `${poemTitle(p) || 'Sin título'} (${p.category})`),
+    { max: 5 },
+  );
 }
 
 export function formatPoem(poem) {

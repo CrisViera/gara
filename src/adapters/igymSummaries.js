@@ -1,3 +1,5 @@
+import { compactListMessage } from '../present/format.js';
+
 function unwrapList(payload) {
   if (Array.isArray(payload)) return payload;
   if (Array.isArray(payload?.data)) return payload.data;
@@ -163,11 +165,11 @@ export function summarizeWorkouts(payload) {
     }
   }
 
-  const shown = lines.slice(0, 12);
-  const more = lines.length > shown.length ? `\n(+${lines.length - shown.length} más)` : '';
   return {
     entrenamientos: list,
-    mensaje: `Hoy en iGym:\n${shown.join('\n')}${more}`,
+    mensaje: lines.length
+      ? compactListMessage('Hoy en iGym', lines, { max: 8 })
+      : 'En iGym no veo series de hoy.',
   };
 }
 

@@ -1,3 +1,5 @@
+import { compactListMessage } from '../present/format.js';
+
 function unwrap(payload) {
   if (payload?.data && !Array.isArray(payload.data) && payload.data.id) return payload.data;
   if (payload?.data) return payload.data;
@@ -73,11 +75,14 @@ export async function registerSwim(args, { apiFetch, dryRun }) {
 export function summarizeSwim(payload) {
   const list = unwrapList(payload);
   if (!list.length) return { sesiones: [], mensaje: 'No hay sesiones de natación en iGym.' };
-  const lines = list.slice(0, 8).map((s) => {
+  const lines = list.map((s) => {
     const m = s.distancia_total_m || s.distancia_m || 0;
     return `${s.nombre || 'Natación'} · ${m} m · ${s.estado || ''}`.replace(/\s·\s*$/, '');
   });
-  return { sesiones: list, mensaje: `Natación en iGym:\n${lines.join('\n')}` };
+  return {
+    sesiones: list,
+    mensaje: compactListMessage('Natación en iGym', lines, { max: 5 }),
+  };
 }
 
 const DISTANCE_SPORTS = {
@@ -149,8 +154,11 @@ export function summarizeMetrics(payload) {
 export function summarizeChallenges(payload) {
   const list = unwrapList(payload);
   if (!list.length) return { retos: [], mensaje: 'No hay retos en iGym.' };
-  const lines = list.slice(0, 8).map((r) => `${r.titulo || r.title} (${r.estado || 'pendiente'})`);
-  return { retos: list, mensaje: `Retos en iGym:\n${lines.join('\n')}` };
+  const lines = list.map((r) => `${r.titulo || r.title} (${r.estado || 'pendiente'})`);
+  return {
+    retos: list,
+    mensaje: compactListMessage('Retos en iGym', lines, { max: 5 }),
+  };
 }
 
 export function summarizeWearables(payload) {

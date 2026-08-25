@@ -1,4 +1,5 @@
 import { pickBestTask, unwrapTasks } from './questlyTasks.js';
+import { compactListMessage } from '../present/format.js';
 
 export function unwrapRewards(payload) {
   if (Array.isArray(payload)) return payload;
@@ -19,24 +20,27 @@ function rewardTitle(reward) {
 export function summarizeRewards(payload) {
   const list = unwrapRewards(payload);
   const points = pointsBalance(payload);
-  const head = points != null ? `Tienes ${points} puntos en Questly.` : 'Recompensas en Questly:';
+  const head = points != null ? `Premios en Questly (${points} pts)` : 'Premios en Questly';
   if (!list.length) {
-    return `${head}${points != null ? ' No hay premios disponibles ahora.' : ' No hay recompensas disponibles.'}`;
+    return points != null
+      ? `Tienes ${points} puntos en Questly. No hay premios disponibles ahora.`
+      : 'No hay recompensas disponibles en Questly.';
   }
   const lines = list.map((r) => {
     const cost = r.cost_points != null ? ` · ${r.cost_points} pts` : '';
     return `${rewardTitle(r) || `Premio #${r.id}`}${cost}`;
   });
-  return `${head}\n${lines.join('\n')}`;
+  return compactListMessage(head, lines, { max: 5 });
 }
 
 export function summarizeHistory(payload) {
   const list = unwrapTasks(payload);
   if (!list.length) return 'No hay historial de tareas en Questly.';
-  return `Hecho en Questly:\n${list
-    .slice(0, 12)
-    .map((t) => t.title || t.name || `Tarea #${t.id}`)
-    .join('\n')}`;
+  return compactListMessage(
+    'Hecho en Questly',
+    list.map((t) => t.title || t.name || `Tarea #${t.id}`),
+    { max: 5 },
+  );
 }
 
 export async function resolveRewardRedeem(args, { apiFetch, dryRun }) {

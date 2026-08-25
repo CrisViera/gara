@@ -1665,7 +1665,13 @@ function findLastWrite(msgs) {
 }
 
 function isPendingHost(m) {
-  return Boolean(pending.value) && m.role === 'gara' && messages.value.at(-1)?.id === m.id
+  // Solo confirmación real (sí/no). Si falta un campo (intensidad, título…), no mostrar Sí/No.
+  return (
+    Boolean(pending.value) &&
+    !pending.value.await &&
+    m.role === 'gara' &&
+    messages.value.at(-1)?.id === m.id
+  )
 }
 
 function confirmLabel() {
