@@ -32,6 +32,24 @@ function honestFailure(actions = []) {
   return `No he podido guardarlo en ${appLabelFromTool(touched)}. Prefiero decírtelo claro antes que confirmarte algo que no quedó registrado.`;
 }
 
+function successfulReadMessages(actions = []) {
+  return (actions || [])
+    .filter((a) => {
+      if (a.status !== 'executed' || a.result?.dry_run) return false;
+      const tool = String(a.tool || a.toolName || '');
+      return isReadOnlyTool(tool) && a.result?.mensaje;
+    })
+    .map((a) => String(a.result.mensaje).trim())
+    .filter(Boolean);
+}
+
+/** Afirmaciones de escritura en 1ª persona — no «emociones registradas» en una consulta. */
+function claimsWrite(text) {
+  return /\b(lo he apuntado|lo apunt[eé]|ya est[aá] (en|apuntad)|he anotado|he registrado|he sumado|he apuntado|he a[nñ]adido|he metido|he creado|he guardado|queda(n)? guardad|lo he guardado|nota creada)\b/i.test(
+    String(text || ''),
+  );
+}
+
 /** Respuestas vacías o de cierre falso cuando no hubo ninguna acción. */
 export function scrubEmptySuccess(reply, actions = []) {
   const text = String(reply || '').trim();
@@ -61,11 +79,12 @@ export function scrubFalseWriteClaims(reply, actions = []) {
   });
   if (wrote) return text;
 
-  const claimsWrite =
-    /\b(lo he apuntado|lo apunt[eé]|ya est[aá] (en|apuntad)|registrad[oa]s?( en)?|he anotado|he registrado|he sumado|he apuntado|he a[nñ]adido|he metido|he creado|he guardado|queda(n)? guardad|lo he guardado|nota creada|emocion(es)? registrada)\b/i.test(
-      text,
-    );
-  if (claimsWrite) return honestFailure(actions);
+  if (claimsWrite(text)) {
+    const readMsgs = successfulReadMessages(actions);
+    // Consulta OK: no digas «no he podido guardarlo»; usa el mensaje de la tool.
+    if (readMsgs.length) return readMsgs.join('\n');
+    return honestFailure(actions);
+  }
 
   return scrubEmptySuccess(text, actions) || text;
 }

@@ -192,10 +192,29 @@ for (const c of SCRUB_CASES) {
 
 test('scrub avisa claro si no se guardó en Mindra', () => {
   const out = scrubFalseWriteClaims('Lo he apuntado en Mindra.', [
+    { status: 'error', tool: 'mindra_create_emotion', error: 'Mindra no respondió' },
+  ]);
+  assert.match(out, /Mindra no respondió|No he podido guardarlo en Mindra/i);
+});
+
+test('scrub en consulta usa el mensaje de la tool, no falso fallo de guardado', () => {
+  const out = scrubFalseWriteClaims('Lo he apuntado en Mindra.', [
     { status: 'executed', tool: 'mindra_list_emotions', result: { mensaje: 'No hay emociones hoy.' } },
   ]);
-  assert.match(out, /No he podido guardarlo en Mindra/i);
-  assert.match(out, /Prefiero decírtelo claro/i);
+  assert.match(out, /No hay emociones hoy/i);
+  assert.doesNotMatch(out, /No he podido guardarlo/i);
+});
+
+test('scrub no trata «emociones registradas» de una consulta como escritura', () => {
+  const out = scrubFalseWriteClaims('Hoy no hay emociones registradas en Mindra.', [
+    {
+      status: 'executed',
+      tool: 'mindra_list_emotions',
+      result: { mensaje: 'En Mindra no tienes emociones apuntadas de hoy.' },
+    },
+  ]);
+  assert.match(out, /no tienes emociones apuntadas|emociones registradas/i);
+  assert.doesNotMatch(out, /No he podido guardarlo/i);
 });
 
 test('scrub no deja Listo vacío sin acciones', () => {
