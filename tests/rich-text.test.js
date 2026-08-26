@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderRichText } from '../frontend/src/lib/richText.js';
+import { renderRichText } from '../src/present/richText.js';
 
 test('renderRichText aplica negrita, cursiva y títulos', () => {
   const html = renderRichText('## Desayuno\n· **Café** · *80 kcal*\n\n*Listo*');

@@ -2,6 +2,11 @@ import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import basicSsl from '@vitejs/plugin-basic-ssl'
 import { VitePWA } from 'vite-plugin-pwa'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const rootDir = path.dirname(fileURLToPath(import.meta.url))
+const repoRoot = path.resolve(rootDir, '..')
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
@@ -74,10 +79,18 @@ export default defineConfig(({ mode }) => {
         },
       }),
     ],
+    resolve: {
+      alias: {
+        '@gara/richText': path.resolve(repoRoot, 'src/present/richText.js'),
+      },
+    },
     server: {
       host: true,
       port: 4173,
       https: useHttps,
+      fs: {
+        allow: [rootDir, path.resolve(repoRoot, 'src/present')],
+      },
       proxy: {
         '/api': { target: apiTarget, changeOrigin: true },
         '/health': { target: apiTarget, changeOrigin: true },

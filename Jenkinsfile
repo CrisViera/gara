@@ -69,7 +69,7 @@ pipeline {
                         # Compose ya inyecta secretos con env_file. No hacer source
                         # (los tokens Sanctum llevan "|" y Jenkins los imprimiría).
                         docker compose --env-file "$(pwd)/.env" \
-                          -f deploy/docker-compose.prod.yml up -d --build
+                          -f deploy/docker-compose.prod.yml up -d --build --force-recreate
                         docker image prune -f
                     '''
                 }
