@@ -56,9 +56,15 @@ function listProductos(searchPayload) {
     return [
       ...(Array.isArray(data.local) ? data.local : []),
       ...(Array.isArray(data.remoto) ? data.remoto : []),
+      ...(Array.isArray(data.estimaciones) ? data.estimaciones : []),
     ];
   }
-  if (Array.isArray(data.productos)) return data.productos;
+  if (Array.isArray(data.productos) || Array.isArray(data.estimaciones)) {
+    return [
+      ...(Array.isArray(data.productos) ? data.productos : []),
+      ...(Array.isArray(data.estimaciones) ? data.estimaciones : []),
+    ];
+  }
   return [];
 }
 
@@ -144,8 +150,15 @@ export function defaultCantidad(alimento) {
     return { cantidad: 1, unidad: 'ud' };
   }
   if (/\bmiel\b/.test(t)) return { cantidad: 15, unidad: 'g' };
+  if (/\b(mantequilla|margarina|mermelada|nocilla|crema de cacao)\b/.test(t)) {
+    return { cantidad: 15, unidad: 'g' };
+  }
+  if (/\b(chorizo|salchichon|fuet|lomo|bacon|beicon|jamon|york|pavo)\b/.test(t)) {
+    return { cantidad: 40, unidad: 'g' };
+  }
   if (/\bqueso\b/.test(t)) return { cantidad: 60, unidad: 'g' };
   if (/\b(huevo|huevos)\b/.test(t)) return { cantidad: 2, unidad: 'ud' };
+  if (/\b(tomate|lechuga|pepino|cebolla)\b/.test(t)) return { cantidad: 40, unidad: 'g' };
   return { cantidad: 1, unidad: 'porcion' };
 }
 
@@ -173,7 +186,7 @@ function stripMealContext(text) {
 
 function splitFillings(text) {
   return String(text || '')
-    .split(/\s+y\s+|,\s*(?:y\s+)?/i)
+    .split(/\s+(?:y|con)\s+|,\s*(?:y\s+)?/i)
     .map((part) => stripArticle(part))
     .filter((part) => tokenizeFood(part).length > 0);
 }
@@ -224,12 +237,19 @@ function withDefaults(item, tipoComida) {
   const alimento = stripArticle(item.alimento || '');
   const fallback = defaultCantidad(alimento);
   const cantidad = Number(item.cantidad);
-  const unidad = item.unidad || fallback.unidad;
+  const hasQty = Number.isFinite(cantidad) && cantidad > 0;
+  const hasUnit = Boolean(item.unidad);
   return {
     alimento,
-    cantidad: Number.isFinite(cantidad) && cantidad > 0 ? cantidad : fallback.cantidad,
-    unidad,
+    cantidad: hasQty ? cantidad : fallback.cantidad,
+    unidad: item.unidad || fallback.unidad,
     tipo_comida: item.tipo_comida || tipoComida,
+    // Si no vino cantidad del usuario/modelo, la IA puede proponer gramos.
+    quantity_from_user: item.quantity_from_user != null ? Boolean(item.quantity_from_user) : hasQty && hasUnit,
+    confirmed: Boolean(item.confirmed),
+    accept_ai: Boolean(item.accept_ai),
+    _ai_estimate: item._ai_estimate && typeof item._ai_estimate === 'object' ? item._ai_estimate : undefined,
+    alimento_catalogo_id: item.alimento_catalogo_id ?? null,
   };
 }
 
@@ -249,6 +269,29 @@ function looksLikeMealRequest(text) {
  */
 export function enrichConsumoFromUserText(args = {}, userText = '') {
   const tipo = args.tipo_comida || inferTipoComida(userText) || inferTipoComida(args.alimento) || 'snack';
+
+  // Tras elegir chip: un solo ítem confirmado (no re-expandir el bocadillo)
+  if (args.confirmed || args.accept_ai) {
+    return {
+      tipo_comida: tipo,
+      items: [
+        withDefaults(
+          {
+            alimento: args.alimento,
+            cantidad: args.cantidad,
+            unidad: args.unidad,
+            confirmed: args.confirmed,
+            accept_ai: args.accept_ai,
+            _ai_estimate: args._ai_estimate,
+            alimento_catalogo_id: args.alimento_catalogo_id,
+            quantity_from_user: args.quantity_from_user,
+          },
+          tipo,
+        ),
+      ].filter((i) => i.alimento.length >= 2),
+    };
+  }
+
   const fromItems = Array.isArray(args.items)
     ? args.items.map((item) => withDefaults(item, tipo)).filter((i) => i.alimento.length >= 2)
     : [];
@@ -289,6 +332,82 @@ async function searchBest(apiFetch, query) {
   return picked;
 }
 
+function roundMacro(n, digits = 1) {
+  const x = Number(n);
+  if (!Number.isFinite(x)) return 0;
+  const f = 10 ** digits;
+  return Math.round(x * f) / f;
+}
+
+/**
+ * Estima macros con la IA de iGym y deja que el backend cree/reutilice
+ * la entrada del catálogo al registrar el consumo.
+ */
+export async function estimateFoodViaAi(apiFetch, query) {
+  try {
+    const data = await apiFetch('igym', '/nutricion/estimar', {
+      method: 'POST',
+      body: { q: String(query || '').trim().slice(0, 100) },
+    });
+    const est = data?.data && typeof data.data === 'object' ? data.data : data;
+    if (!est || !(Number(est.calorias) > 0)) return null;
+    return {
+      nombre: String(est.nombre || query).trim() || query,
+      gramos_estimados: Math.max(1, Math.round(Number(est.gramos_estimados) || 100)),
+      calorias: Number(est.calorias) || 0,
+      proteinas_g: Number(est.proteinas_g) || 0,
+      carbohidratos_g: Number(est.carbohidratos_g) || 0,
+      grasas_g: Number(est.grasas_g) || 0,
+      confianza: est.confianza || 'media',
+      nota: est.nota || est.avisos?.[0] || '',
+      origen: 'estimacion_ia',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function scaleMacrosToGrams(est, targetGrams) {
+  const baseG = Math.max(1, Number(est?.gramos_estimados) || 100);
+  const grams = Math.max(1, Math.round(Number(targetGrams) || baseG));
+  const factor = grams / baseG;
+  return {
+    gramos: grams,
+    calorias: Math.max(0, Math.round(Number(est.calorias || 0) * factor)),
+    proteinas_g: Math.max(0, roundMacro(Number(est.proteinas_g || 0) * factor)),
+    carbohidratos_g: Math.max(0, roundMacro(Number(est.carbohidratos_g || 0) * factor)),
+    grasas_g: Math.max(0, roundMacro(Number(est.grasas_g || 0) * factor)),
+  };
+}
+
+function foodLabel(p) {
+  return String(p?.nombre || p?.name || '').trim();
+}
+
+function isAiCandidate(p) {
+  return (
+    p?.origen === 'estimacion_ia' ||
+    p?.fuente === 'ia' ||
+    p?.categoria === 'estimacion' ||
+    p?.accept_ai === true
+  );
+}
+
+function uniqueFoodOptions(labels) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of labels) {
+    const label = String(raw || '').trim();
+    if (!label) continue;
+    const key = label.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(label);
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+
 function needFoodContext(reason, question, options, extra = {}) {
   return {
     needs_context: true,
@@ -299,10 +418,26 @@ function needFoodContext(reason, question, options, extra = {}) {
   };
 }
 
+function draftFromItem(item, query, extra = {}) {
+  return {
+    alimento: query,
+    cantidad: item.cantidad,
+    unidad: item.unidad,
+    tipo_comida: item.tipo_comida || 'snack',
+    quantity_from_user: Boolean(item.quantity_from_user),
+    ...extra,
+  };
+}
+
+/**
+ * Pregunta siempre antes de registrar si hay varias opciones de catálogo
+ * o si hace falta estimar con IA (nunca registra la IA a ciegas).
+ */
 async function registerOne(item, { apiFetch, dryRun }) {
-  const gramos = toGramos(item.cantidad, item.unidad);
+  let gramos = toGramos(item.cantidad, item.unidad);
   const query = item.alimento;
   const tipoComida = item.tipo_comida || 'snack';
+  const confirmed = Boolean(item.confirmed || item.accept_ai || item.alimento_catalogo_id);
 
   if (dryRun) {
     return {
@@ -315,77 +450,168 @@ async function registerOne(item, { apiFetch, dryRun }) {
     };
   }
 
+  // Usuario ya eligió estimación IA en el chip anterior
+  if (item.accept_ai && item._ai_estimate && Number(item._ai_estimate.calorias) > 0) {
+    const est = item._ai_estimate;
+    if (!item.quantity_from_user) {
+      gramos = Math.min(5000, Math.max(1, Number(est.gramos_estimados) || gramos));
+    }
+    const scaled = scaleMacrosToGrams(est, gramos);
+    const body = {
+      gramos: scaled.gramos,
+      tipo_comida: tipoComida,
+      nombre: est.nombre || query,
+      calorias: scaled.calorias,
+      proteinas_g: scaled.proteinas_g,
+      carbohidratos_g: scaled.carbohidratos_g,
+      grasas_g: scaled.grasas_g,
+    };
+    return postConsumo(apiFetch, body, {
+      query,
+      gramos: scaled.gramos,
+      tipoComida,
+      fromAi: true,
+      localCatalogId: null,
+    });
+  }
+
   const picked = await searchBest(apiFetch, query);
-  if (picked?.ambiguous && picked.close?.length >= 2) {
+  if (picked?.ambiguous && picked.close?.length >= 2 && !confirmed) {
     return needFoodContext(
       'ambiguous_food',
-      `¿Cuál de estos alimentos de iGym es «${query}»?`,
-      picked.close.map((p) => p.nombre || p.name).filter(Boolean),
+      `¿Cuál de estos alimentos de iGym registro para «${query}»?`,
+      uniqueFoodOptions([
+        ...picked.close.map(foodLabel),
+        'Cancelar',
+      ]),
       {
         candidates: picked.close,
-        draft: {
-          alimento: query,
-          cantidad: item.cantidad,
-          unidad: item.unidad,
-          tipo_comida: tipoComida,
-        },
+        draft: draftFromItem(item, query),
       },
     );
   }
-  const best = picked?.best || null;
-  /** @type {Record<string, unknown>} */
-  const body = {
-    gramos,
-    tipo_comida: tipoComida,
-    nombre: best?.nombre || query,
-  };
 
+  let best = picked?.best || null;
+  // Tras chip: preferir coincidencia exacta del nombre elegido
+  if (confirmed && !item.accept_ai) {
+    const qFold = query.toLowerCase();
+    const exact =
+      (picked?.close || []).find((p) => foodLabel(p).toLowerCase() === qFold) ||
+      (best && foodLabel(best).toLowerCase() === qFold ? best : null);
+    if (exact) best = exact;
+  }
   const catalogId = best?.id ?? best?.alimento_catalogo_id ?? null;
   const localCatalogId =
     catalogId != null && Number.isFinite(Number(catalogId)) && Number(catalogId) > 0
       ? Number(catalogId)
       : null;
 
-  if (localCatalogId != null) {
-    body.alimento_catalogo_id = localCatalogId;
-  } else if (best) {
-    body.calorias = Math.round(Number(best.calorias ?? best.energia_kcal ?? 0));
-    body.proteinas_g = Number(best.proteinas_g ?? best.proteins ?? 0);
-    body.carbohidratos_g = Number(best.carbohidratos_g ?? best.carbs ?? 0);
-    body.grasas_g = Number(best.grasas_g ?? best.fat ?? 0);
-    if (!body.calorias) {
-      const err = new Error(
-        `Encontré «${best.nombre || query}» pero sin macros ni id de catálogo. Elige el alimento en iGym.`,
-      );
-      err.code = 'ALIMENTO_SIN_MACROS';
-      err.candidato = best;
-      throw err;
-    }
-  } else {
-    const options = (picked?.close || [])
-      .map((p) => p.nombre || p.name)
-      .filter(Boolean)
-      .slice(0, 4);
-    if (options.length >= 2) {
+  // Match claro de catálogo con id → registrar sin preguntar
+  if (localCatalogId != null && (confirmed || !picked.ambiguous)) {
+    return postConsumo(
+      apiFetch,
+      {
+        gramos,
+        tipo_comida: tipoComida,
+        nombre: best?.nombre || query,
+        alimento_catalogo_id: localCatalogId,
+      },
+      { query, gramos, tipoComida, fromAi: false, localCatalogId },
+    );
+  }
+
+  // Macros sin id (remoto/IA en búsqueda) o sin match: reunir opciones y preguntar
+  let est = null;
+  if (best && isAiCandidate(best) && Number(best.calorias ?? best.energia_kcal) > 0) {
+    est = {
+      nombre: foodLabel(best) || query,
+      gramos_estimados: Number(best.gramos_estimados) || gramos,
+      calorias: Number(best.calorias ?? best.energia_kcal) || 0,
+      proteinas_g: Number(best.proteinas_g ?? best.proteins) || 0,
+      carbohidratos_g: Number(best.carbohidratos_g ?? best.carbs) || 0,
+      grasas_g: Number(best.grasas_g ?? best.fat) || 0,
+      origen: 'estimacion_ia',
+    };
+  } else if (!localCatalogId) {
+    est = await estimateFoodViaAi(apiFetch, query);
+  }
+
+  if (!confirmed) {
+    const catalogOpts = (picked?.close || [])
+      .filter((p) => !isAiCandidate(p) && foodLabel(p))
+      .map(foodLabel);
+    const aiOpt = est
+      ? `${est.nombre} · IA (~${est.gramos_estimados || gramos} g, ~${Math.round(est.calorias)} kcal)`
+      : null;
+    const options = uniqueFoodOptions([...catalogOpts, aiOpt, 'Cancelar']);
+    if (options.filter((o) => o !== 'Cancelar').length >= 1) {
       return needFoodContext(
         'ambiguous_food',
-        `No tengo un match claro para «${query}». ¿Cuál es?`,
-        [...options, 'Cancelar'],
+        catalogOpts.length
+          ? `¿Cuál registro para «${query}»? Puedes usar el catálogo o la estimación de la IA.`
+          : `No está en el catálogo. ¿Registro «${est?.nombre || query}» con macros estimados por IA?`,
+        options,
         {
-          draft: {
-            alimento: query,
-            cantidad: item.cantidad,
-            unidad: item.unidad,
-            tipo_comida: tipoComida,
-          },
+          candidates: picked?.close || [],
+          draft: draftFromItem(item, query, {
+            ai_option: aiOpt,
+            _ai_estimate: est || undefined,
+          }),
         },
       );
     }
-    const err = new Error(`No encontré «${query}» en el catálogo de iGym.`);
+    const err = new Error(
+      `No encontré «${query}» en iGym y la IA no pudo estimarlo. Prueba otro nombre o créalo en la app.`,
+    );
     err.code = 'ALIMENTO_NO_ENCONTRADO';
     throw err;
   }
 
+  // Confirmado: remoto con macros o segundo paso tras elegir catálogo
+  if (best && Number(best.calorias ?? best.energia_kcal) > 0) {
+    if (!item.quantity_from_user && Number(best.gramos_estimados) > 0) {
+      gramos = Math.min(5000, Math.max(1, Math.round(Number(best.gramos_estimados))));
+    }
+    const scaled =
+      Number(best.gramos_estimados) > 0
+        ? scaleMacrosToGrams(
+            {
+              gramos_estimados: best.gramos_estimados,
+              calorias: best.calorias ?? best.energia_kcal,
+              proteinas_g: best.proteinas_g ?? best.proteins,
+              carbohidratos_g: best.carbohidratos_g ?? best.carbs,
+              grasas_g: best.grasas_g ?? best.fat,
+            },
+            gramos,
+          )
+        : null;
+    return postConsumo(
+      apiFetch,
+      {
+        gramos,
+        tipo_comida: tipoComida,
+        nombre: best.nombre || query,
+        calorias: scaled?.calorias ?? Math.round(Number(best.calorias ?? best.energia_kcal ?? 0)),
+        proteinas_g: scaled?.proteinas_g ?? Number(best.proteinas_g ?? best.proteins ?? 0),
+        carbohidratos_g: scaled?.carbohidratos_g ?? Number(best.carbohidratos_g ?? best.carbs ?? 0),
+        grasas_g: scaled?.grasas_g ?? Number(best.grasas_g ?? best.fat ?? 0),
+      },
+      {
+        query,
+        gramos,
+        tipoComida,
+        fromAi: isAiCandidate(best),
+        localCatalogId: null,
+      },
+    );
+  }
+
+  const err = new Error(`No encontré «${query}» en iGym.`);
+  err.code = 'ALIMENTO_NO_ENCONTRADO';
+  throw err;
+}
+
+async function postConsumo(apiFetch, body, meta) {
   const created = await apiFetch('igym', '/alimentos/consumos', { method: 'POST', body });
   const id =
     created?.id ||
@@ -402,11 +628,12 @@ async function registerOne(item, { apiFetch, dryRun }) {
   return {
     ...created,
     id,
-    query,
+    query: meta.query,
     nombre: body.nombre,
-    gramos,
-    tipo_comida: tipoComida,
-    catalogId: localCatalogId,
+    gramos: meta.gramos,
+    tipo_comida: meta.tipoComida,
+    catalogId: meta.localCatalogId || created?.alimento_catalogo_id || created?.data?.alimento_catalogo_id || null,
+    from_ai: Boolean(meta.fromAi),
   };
 }
 
@@ -446,9 +673,12 @@ export async function resolveAlimentoAndRegister(args, { apiFetch, dryRun, userT
     ? `\nNo pude apuntar:\n${failures.map((f) => f.alimento).join('\n')}`
     : '';
   const simulated = registered.every((r) => r.dry_run);
+  const aiNote = registered.some((r) => r.from_ai)
+    ? ' (macros estimados por IA; quedan en tu catálogo de iGym)'
+    : '';
   const mensaje = simulated
     ? orderedConfirm(`[simulación] Apuntaría en iGym (${tipoComida})`, parts, failNote)
-    : orderedConfirm(`Lo he apuntado de verdad en iGym (${tipoComida})`, parts, failNote);
+    : orderedConfirm(`Lo he apuntado de verdad en iGym (${tipoComida})${aiNote}`, parts, failNote);
   const ids = registered.map((r) => r.id).filter(Boolean);
   const items = registered.map((r) => ({
     producto: `${r.nombre} (${r.gramos} g)`,

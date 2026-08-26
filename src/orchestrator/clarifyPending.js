@@ -133,10 +133,45 @@ export function applyClarifyReply(pending, userText) {
   }
 
   if (reason === 'ambiguous_food' || reason === 'food_not_found') {
-    args.alimento = text;
-    args.query = text;
+    const raw = text.trim();
+    const aiOption = String(args.ai_option || '');
+    const pickedAi =
+      Boolean(args._ai_estimate) &&
+      (/·\s*ia\b/i.test(raw) ||
+        /estimar con ia/i.test(raw) ||
+        (aiOption && fold(raw) === fold(aiOption)) ||
+        (args._ai_estimate?.nombre &&
+          fold(raw).startsWith(fold(args._ai_estimate.nombre)) &&
+          /ia|kcal|estim/i.test(raw)));
+
+    if (pickedAi) {
+      args.accept_ai = true;
+      args.confirmed = true;
+      args.alimento = String(args._ai_estimate?.nombre || args.alimento || raw)
+        .replace(/\s*·.*$/, '')
+        .trim();
+      args.query = args.alimento;
+    } else {
+      const clean = raw.replace(/\s*·.*$/, '').trim();
+      args.accept_ai = false;
+      args.confirmed = true;
+      args.alimento = clean;
+      args.query = clean;
+      args._ai_estimate = undefined;
+      args.ai_option = undefined;
+    }
     if (Array.isArray(args.items) && args.items.length) {
-      args.items = args.items.map((it, i) => (i === 0 ? { ...it, alimento: text } : it));
+      args.items = args.items.map((it, i) =>
+        i === 0
+          ? {
+              ...it,
+              alimento: args.alimento,
+              confirmed: true,
+              accept_ai: Boolean(args.accept_ai),
+              _ai_estimate: args.accept_ai ? args._ai_estimate : undefined,
+            }
+          : it,
+      );
     }
     return { arguments: args, done: true };
   }

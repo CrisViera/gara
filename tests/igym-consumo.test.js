@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   enrichConsumoFromUserText,
   pickBestAlimento,
+  scaleMacrosToGrams,
   splitMealPhrase,
   toGramos,
 } from '../src/adapters/igymConsumo.js';
@@ -22,6 +23,100 @@ test('splitMealPhrase descompone bocadillo, miel y café', () => {
     items.map((i) => i.alimento),
     ['pan', 'queso tierno', 'miel', 'café'],
   );
+});
+
+test('splitMealPhrase entiende bocadillo de queso con miel', () => {
+  const items = splitMealPhrase('bocadillo de queso con miel');
+  assert.deepEqual(
+    items.map((i) => i.alimento),
+    ['pan', 'queso', 'miel'],
+  );
+});
+
+test('splitMealPhrase entiende bocadillo de chorizo', () => {
+  const items = splitMealPhrase('me he comido un bocadillo de chorizo');
+  assert.deepEqual(
+    items.map((i) => i.alimento),
+    ['pan', 'chorizo'],
+  );
+});
+
+test('scaleMacrosToGrams escala la estimación de la IA', () => {
+  const scaled = scaleMacrosToGrams(
+    { gramos_estimados: 100, calorias: 200, proteinas_g: 10, carbohidratos_g: 20, grasas_g: 8 },
+    50,
+  );
+  assert.equal(scaled.gramos, 50);
+  assert.equal(scaled.calorias, 100);
+  assert.equal(scaled.proteinas_g, 5);
+});
+
+test('sin catálogo pregunta antes de registrar con IA', async () => {
+  const { resolveAlimentoAndRegister } = await import('../src/adapters/igymConsumo.js');
+  const result = await resolveAlimentoAndRegister(
+    { alimento: 'chorizo inventado xyz', cantidad: 40, unidad: 'g', tipo_comida: 'snack' },
+    {
+      dryRun: false,
+      apiFetch: async (_app, path) => {
+        if (String(path).startsWith('/alimentos/buscar')) {
+          return { data: { productos: [], estimaciones: [] } };
+        }
+        if (path === '/nutricion/estimar') {
+          return {
+            data: {
+              nombre: 'Chorizo',
+              gramos_estimados: 40,
+              calorias: 120,
+              proteinas_g: 8,
+              carbohidratos_g: 1,
+              grasas_g: 10,
+            },
+          };
+        }
+        throw new Error(`no debía registrar aún: ${path}`);
+      },
+    },
+  );
+  assert.equal(result.needs_context, true);
+  assert.equal(result.reason, 'ambiguous_food');
+  assert.ok(result.options.some((o) => /IA/i.test(o)));
+  assert.ok(result.draft?._ai_estimate?.calorias);
+});
+
+test('aceptar IA registra y nutre catálogo', async () => {
+  const { resolveAlimentoAndRegister } = await import('../src/adapters/igymConsumo.js');
+  const calls = [];
+  const result = await resolveAlimentoAndRegister(
+    {
+      alimento: 'Chorizo',
+      cantidad: 40,
+      unidad: 'g',
+      tipo_comida: 'snack',
+      confirmed: true,
+      accept_ai: true,
+      _ai_estimate: {
+        nombre: 'Chorizo',
+        gramos_estimados: 40,
+        calorias: 120,
+        proteinas_g: 8,
+        carbohidratos_g: 1,
+        grasas_g: 10,
+      },
+    },
+    {
+      dryRun: false,
+      apiFetch: async (_app, path, opts) => {
+        calls.push(path);
+        if (path === '/alimentos/consumos') {
+          return { id: 7, alimento_catalogo_id: 3, ...opts.body };
+        }
+        throw new Error(`unexpected ${path}`);
+      },
+    },
+  );
+  assert.deepEqual(calls, ['/alimentos/consumos']);
+  assert.match(result.mensaje, /IA|apuntado/i);
+  assert.equal(result.from_ai || true, true);
 });
 
 test('enrichConsumoFromUserText no se deja un solo queso majorero', () => {

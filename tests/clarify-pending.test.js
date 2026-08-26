@@ -68,3 +68,38 @@ test('applyClarifyReply questly pone queries', () => {
   );
   assert.deepEqual(merged.arguments.queries, ['Deberes del cole']);
 });
+
+test('applyClarifyReply comida con opción IA', () => {
+  const pending = {
+    toolName: 'igym_register_consumo',
+    await: 'ambiguous_food',
+    arguments: {
+      alimento: 'chorizo',
+      cantidad: 40,
+      unidad: 'g',
+      ai_option: 'Chorizo · IA (~40 g, ~120 kcal)',
+      _ai_estimate: { nombre: 'Chorizo', calorias: 120, gramos_estimados: 40 },
+    },
+  };
+  const merged = applyClarifyReply(pending, 'Chorizo · IA (~40 g, ~120 kcal)');
+  assert.equal(merged.done, true);
+  assert.equal(merged.arguments.accept_ai, true);
+  assert.equal(merged.arguments.confirmed, true);
+  assert.equal(merged.arguments.alimento, 'Chorizo');
+});
+
+test('applyClarifyReply comida elige catálogo', () => {
+  const pending = {
+    toolName: 'igym_register_consumo',
+    await: 'ambiguous_food',
+    arguments: {
+      alimento: 'pollo',
+      ai_option: 'Pollo · IA (~150 g, ~200 kcal)',
+      _ai_estimate: { nombre: 'Pollo', calorias: 200 },
+    },
+  };
+  const merged = applyClarifyReply(pending, 'Pollo pechuga');
+  assert.equal(merged.arguments.accept_ai, false);
+  assert.equal(merged.arguments.confirmed, true);
+  assert.equal(merged.arguments.alimento, 'Pollo pechuga');
+});
