@@ -2,7 +2,7 @@
  * Markdown seguro y reducido para burbujas de Gara.
  * Soporta: # / ## / ###, **negrita**, *cursiva*, _cursiva_, `código`, listas · / -
  * Sin lookbehind (compatibilidad Safari / WebKit).
- * Fuente única: la usa el front y los tests CI del backend.
+ * Fuente para tests CI del backend. Mantener alineado con frontend/src/lib/richText.js.
  */
 
 function escapeHtml(text) {
