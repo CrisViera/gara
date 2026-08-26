@@ -37,6 +37,18 @@ test('pickBestTask empareja por fragmento del título', () => {
   assert.equal(pickBestTask(pending, 'cama').best.id, 3);
 });
 
+test('pickBestTask pregunta si hay varias tareas parecidas', () => {
+  const pending = [
+    { id: 1, title: 'Deberes del cole' },
+    { id: 2, title: 'Mochila del cole' },
+    { id: 3, title: 'Lista de la compra' },
+  ];
+  const amb = pickBestTask(pending, 'cole');
+  assert.equal(amb.ambiguous, true);
+  assert.equal(amb.best, null);
+  assert.equal(amb.close.length, 2);
+});
+
 test('inferQuickAction completa varias tareas por nombre', () => {
   const hit = inferQuickAction('Completa la del cole y la de la compra');
   assert.equal(hit.tool, 'questly_complete_task');

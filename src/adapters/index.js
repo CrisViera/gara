@@ -603,6 +603,14 @@ export const adapters = {
     const list = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
     const mapped = list.map((r) => ({ ...r, title: r.titulo || r.title }));
     const picked = pickBestTask(mapped, args.query);
+    if (picked.ambiguous && picked.close.length >= 2) {
+      return {
+        needs_context: true,
+        reason: 'ambiguous_challenge',
+        question: `Hay varios retos parecidos a «${args.query}» en iGym. ¿Cuál es?`,
+        options: picked.close.map((r) => r.title || r.titulo).filter(Boolean).slice(0, 5),
+      };
+    }
     if (!picked.best) {
       return { mensaje: `No encontré un reto parecido a «${args.query}» en iGym.` };
     }

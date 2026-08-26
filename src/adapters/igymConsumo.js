@@ -66,13 +66,18 @@ function listProductos(searchPayload) {
  * Elige el mejor candidato. No sustituye una variedad (queso tierno)
  * por otra que el usuario no ha nombrado (queso majorero).
  */
+/**
+ * Elige un alimento del catálogo. Si varios cubren todos los tokens de la
+ * consulta (p. ej. «pollo»), marca ambiguous para preguntar.
+ * @returns {{ best: object|null, close: object[], ambiguous: boolean }}
+ */
 export function pickBestAlimento(searchPayload, query) {
   const productos = listProductos(searchPayload);
-  if (!productos.length) return null;
+  if (!productos.length) return { best: null, close: [], ambiguous: false };
 
   const qTokens = tokenizeFood(query);
   const qNorm = qTokens.join(' ');
-  if (!qTokens.length) return null;
+  if (!qTokens.length) return { best: null, close: [], ambiguous: false };
 
   const scored = productos.map((p, index) => {
     const nombre = String(p.nombre || p.name || '');
@@ -97,10 +102,21 @@ export function pickBestAlimento(searchPayload, query) {
 
   scored.sort((a, b) => b.score - a.score);
   const best = scored[0];
-  if (!best || best.hits < 1) return null;
-  if (best.varietySwap && best.hits < qTokens.length) return null;
-  if (best.score < 20) return null;
-  return best.p;
+  const fullHits = scored.filter((s) => s.hits === qTokens.length && s.hits > 0 && s.score >= 20);
+  const ambiguous = fullHits.length >= 2;
+  const closeSource = ambiguous
+    ? fullHits.slice(0, 5)
+    : scored.filter((s) => s.score >= 20 || s.hits >= 1).slice(0, 5);
+
+  if (!best || best.hits < 1) return { best: null, close: closeSource.map((s) => s.p), ambiguous: false };
+  if (ambiguous) {
+    return { best: null, close: closeSource.map((s) => s.p), ambiguous: true };
+  }
+  if (best.varietySwap && best.hits < qTokens.length) {
+    return { best: null, close: closeSource.map((s) => s.p), ambiguous: false };
+  }
+  if (best.score < 20) return { best: null, close: closeSource.map((s) => s.p), ambiguous: false };
+  return { best: best.p, close: closeSource.map((s) => s.p), ambiguous: false };
 }
 
 export function inferTipoComida(text) {
@@ -261,15 +277,26 @@ export function enrichConsumoFromUserText(args = {}, userText = '') {
 
 async function searchBest(apiFetch, query) {
   const search = await apiFetch('igym', `/alimentos/buscar?q=${encodeURIComponent(query)}`);
-  let best = pickBestAlimento(search, query);
-  if (best) return best;
+  let picked = pickBestAlimento(search, query);
+  if (picked.ambiguous) return picked;
+  if (picked.best) return picked;
   const tokens = tokenizeFood(query);
   if (tokens.length > 1) {
     const generic = tokens[0];
     const again = await apiFetch('igym', `/alimentos/buscar?q=${encodeURIComponent(generic)}`);
-    best = pickBestAlimento(again, generic);
+    picked = pickBestAlimento(again, generic);
   }
-  return best;
+  return picked;
+}
+
+function needFoodContext(reason, question, options, extra = {}) {
+  return {
+    needs_context: true,
+    reason,
+    question,
+    options: options.slice(0, 5),
+    ...extra,
+  };
 }
 
 async function registerOne(item, { apiFetch, dryRun }) {
@@ -288,7 +315,24 @@ async function registerOne(item, { apiFetch, dryRun }) {
     };
   }
 
-  const best = await searchBest(apiFetch, query);
+  const picked = await searchBest(apiFetch, query);
+  if (picked?.ambiguous && picked.close?.length >= 2) {
+    return needFoodContext(
+      'ambiguous_food',
+      `¿Cuál de estos alimentos de iGym es «${query}»?`,
+      picked.close.map((p) => p.nombre || p.name).filter(Boolean),
+      {
+        candidates: picked.close,
+        draft: {
+          alimento: query,
+          cantidad: item.cantidad,
+          unidad: item.unidad,
+          tipo_comida: tipoComida,
+        },
+      },
+    );
+  }
+  const best = picked?.best || null;
   /** @type {Record<string, unknown>} */
   const body = {
     gramos,
@@ -318,6 +362,25 @@ async function registerOne(item, { apiFetch, dryRun }) {
       throw err;
     }
   } else {
+    const options = (picked?.close || [])
+      .map((p) => p.nombre || p.name)
+      .filter(Boolean)
+      .slice(0, 4);
+    if (options.length >= 2) {
+      return needFoodContext(
+        'ambiguous_food',
+        `No tengo un match claro para «${query}». ¿Cuál es?`,
+        [...options, 'Cancelar'],
+        {
+          draft: {
+            alimento: query,
+            cantidad: item.cantidad,
+            unidad: item.unidad,
+            tipo_comida: tipoComida,
+          },
+        },
+      );
+    }
     const err = new Error(`No encontré «${query}» en el catálogo de iGym.`);
     err.code = 'ALIMENTO_NO_ENCONTRADO';
     throw err;
@@ -362,7 +425,12 @@ export async function resolveAlimentoAndRegister(args, { apiFetch, dryRun, userT
   const failures = [];
   for (const item of normalized.items) {
     try {
-      registered.push(await registerOne(item, { apiFetch, dryRun }));
+      const one = await registerOne(item, { apiFetch, dryRun });
+      if (one?.needs_context) {
+        if (!registered.length) return one;
+        break;
+      }
+      registered.push(one);
     } catch (err) {
       failures.push({ alimento: item.alimento, error: err });
     }

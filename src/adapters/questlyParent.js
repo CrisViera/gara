@@ -71,12 +71,16 @@ export async function listQuestlyChildren(apiFetch) {
 }
 
 function pickChild(children, query) {
-  if (!children.length) return { best: null, close: [] };
-  if (children.length === 1 && !query) return { best: children[0], close: children };
-  if (!query) return { best: null, close: children };
+  if (!children.length) return { best: null, close: [], ambiguous: false };
+  if (children.length === 1 && !query) return { best: children[0], close: children, ambiguous: false };
+  if (!query) return { best: null, close: children, ambiguous: children.length > 1 };
   const mapped = children.map((c) => ({ ...c, title: c.name || c.email || `Hijo #${c.id}` }));
   const picked = pickBestTask(mapped, query);
-  return { best: picked.best, close: picked.close.length ? picked.close : children };
+  return {
+    best: picked.best,
+    close: picked.close.length ? picked.close : children,
+    ambiguous: Boolean(picked.ambiguous),
+  };
 }
 
 export async function createParentTask(args, { apiFetch, dryRun }) {
@@ -87,10 +91,10 @@ export async function createParentTask(args, { apiFetch, dryRun }) {
   }
   const children = await listQuestlyChildren(apiFetch);
   const picked = pickChild(children, args.child || args.hijo || args.child_query);
-  if (!picked.best && picked.close.length > 1) {
+  if ((picked.ambiguous || !picked.best) && picked.close.length > 1) {
     return {
       needs_context: true,
-      reason: 'which_child',
+      reason: picked.ambiguous ? 'ambiguous_child' : 'which_child',
       question: '¿Para qué hijo es la tarea?',
       options: picked.close.slice(0, 5).map((c) => c.name || c.email || `Hijo #${c.id}`),
     };

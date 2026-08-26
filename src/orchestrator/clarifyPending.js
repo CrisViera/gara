@@ -132,6 +132,27 @@ export function applyClarifyReply(pending, userText) {
     return { arguments: args, done: true };
   }
 
+  if (reason === 'ambiguous_food' || reason === 'food_not_found') {
+    args.alimento = text;
+    args.query = text;
+    if (Array.isArray(args.items) && args.items.length) {
+      args.items = args.items.map((it, i) => (i === 0 ? { ...it, alimento: text } : it));
+    }
+    return { arguments: args, done: true };
+  }
+
+  if (reason === 'ambiguous_challenge' || reason === 'challenge_not_found') {
+    args.query = text;
+    args.title = text;
+    return { arguments: args, done: true };
+  }
+
+  if (reason === 'ambiguous_review' || reason === 'review_not_found') {
+    args.query = text;
+    args.title = text;
+    return { arguments: args, done: true };
+  }
+
   // Fallback por tool
   const tool = String(pending.toolName || '');
   if (/serie|workout/.test(tool)) {

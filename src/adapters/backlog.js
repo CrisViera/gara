@@ -90,6 +90,15 @@ export async function igymAdjustWorkout(args, { apiFetch, dryRun }) {
 
   if (action === 'favorite' && args.ejercicio) {
     const pick = await resolveEjercicio(apiFetch, args.ejercicio);
+    if (pick.ambiguous && pick.close?.length >= 2) {
+      return {
+        needs_context: true,
+        reason: 'ambiguous_exercise',
+        question: `¿Cuál de estos ejercicios de iGym es «${args.ejercicio}»?`,
+        options: pick.close.map((e) => e.nombre).filter(Boolean).slice(0, 5),
+        draft: { ...args, ejercicio: args.ejercicio },
+      };
+    }
     if (!pick.best?.id) return { mensaje: `No encuentro «${args.ejercicio}» en el catálogo de iGym.` };
     await apiFetch('igym', `/ejercicios/${pick.best.id}/toggle-favorite`, { method: 'POST' });
     return { mensaje: `He marcado ${pick.best.nombre} como favorito en iGym.` };
@@ -97,6 +106,15 @@ export async function igymAdjustWorkout(args, { apiFetch, dryRun }) {
 
   if (action === 'explain' && args.ejercicio) {
     const pick = await resolveEjercicio(apiFetch, args.ejercicio);
+    if (pick.ambiguous && pick.close?.length >= 2) {
+      return {
+        needs_context: true,
+        reason: 'ambiguous_exercise',
+        question: `¿Cuál de estos ejercicios de iGym es «${args.ejercicio}»?`,
+        options: pick.close.map((e) => e.nombre).filter(Boolean).slice(0, 5),
+        draft: { ...args, ejercicio: args.ejercicio },
+      };
+    }
     const explained = await apiFetch('igym', '/ejercicios/explicar-recomendacion', {
       method: 'POST',
       body: { ejercicio_id: pick.best?.id, descripcion: args.ejercicio },
@@ -132,6 +150,15 @@ export async function igymAdjustWorkout(args, { apiFetch, dryRun }) {
   if ((action === 'replace' || action === 'add') && (args.reemplazo || args.ejercicio)) {
     const name = args.reemplazo || args.ejercicio;
     const pick = await resolveEjercicio(apiFetch, name);
+    if (pick.ambiguous && pick.close?.length >= 2) {
+      return {
+        needs_context: true,
+        reason: 'ambiguous_exercise',
+        question: `¿Cuál de estos ejercicios de iGym es «${name}»?`,
+        options: pick.close.map((e) => e.nombre).filter(Boolean).slice(0, 5),
+        draft: { ...args, ejercicio: name, reemplazo: name },
+      };
+    }
     if (!pick.best?.id) return { mensaje: `No encuentro «${name}» en iGym.` };
     await apiFetch('igym', `/rutinas/${rutina.id}/ejercicios`, {
       method: 'POST',
@@ -879,6 +906,14 @@ export async function musametricaRevisePoem(args, { apiFetch, dryRun }) {
   }
   const list = await loadPoems(apiFetch);
   const hit = pickBestPoem(list, args.query || args.titulo || list[0]?.title || '');
+  if (hit.ambiguous && hit.close.length >= 2) {
+    return {
+      needs_context: true,
+      reason: 'ambiguous_poem',
+      question: '¿Cuál de estos poemas quieres revisar?',
+      options: hit.close.slice(0, 5).map((p) => p.title || p.titulo || `Poema #${p.id}`),
+    };
+  }
   if (!hit.best?.id) return { mensaje: 'No encuentro ese poema en MusaMetrica.' };
   const extra = await generateCreativeText({
     system:

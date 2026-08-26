@@ -47,7 +47,23 @@ test('enrichConsumoFromUserText no pisa una foto confirmada con «sí»', () => 
 });
 
 test('pickBestAlimento prioriza catálogo local', () => {
-  const best = pickBestAlimento(
+  const picked = pickBestAlimento(
+    {
+      data: {
+        productos: [
+          { id: null, nombre: 'Pollo asado remoto', calorias: 150 },
+          { id: 12, nombre: 'Pollo pechuga', calorias: 110 },
+        ],
+      },
+    },
+    'pollo pechuga',
+  );
+  assert.equal(picked.ambiguous, false);
+  assert.equal(picked.best.id, 12);
+});
+
+test('pickBestAlimento pregunta si hay varios pollo', () => {
+  const amb = pickBestAlimento(
     {
       data: {
         productos: [
@@ -58,7 +74,9 @@ test('pickBestAlimento prioriza catálogo local', () => {
     },
     'pollo',
   );
-  assert.equal(best.id, 12);
+  assert.equal(amb.ambiguous, true);
+  assert.equal(amb.best, null);
+  assert.ok(amb.close.length >= 2);
 });
 
 test('pickBestAlimento no cambia queso tierno por majorero', () => {
@@ -73,7 +91,7 @@ test('pickBestAlimento no cambia queso tierno por majorero', () => {
     },
     'queso tierno',
   );
-  assert.equal(exact.id, 2);
+  assert.equal(exact.best.id, 2);
 
   const generic = pickBestAlimento(
     {
@@ -86,7 +104,7 @@ test('pickBestAlimento no cambia queso tierno por majorero', () => {
     },
     'queso tierno',
   );
-  assert.equal(generic.id, 3);
+  assert.equal(generic.best?.id, 3);
 });
 
 test('prompt pide registrar todos los ítems de una comida', () => {

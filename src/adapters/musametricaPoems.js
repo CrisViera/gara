@@ -51,18 +51,16 @@ export function pickBestPoem(poems, query) {
   });
   scored.sort((a, b) => b.score - a.score);
   const best = scored[0];
-  const second = scored[1];
   const allTokens = best && best.hits === qTokens.length;
-  const close = scored.filter((s) => s.score >= 18 || s.hits >= 1).slice(0, 5);
-  const ambiguous =
-    Boolean(second) &&
-    allTokens &&
-    second.hits === qTokens.length &&
-    best.score - second.score < 12;
+  const fullHits = scored.filter((s) => s.hits === qTokens.length && s.hits > 0);
+  const ambiguous = fullHits.length >= 2;
+  const closeSource = ambiguous
+    ? fullHits.slice(0, 5)
+    : scored.filter((s) => s.score >= 18 || s.hits >= 1).slice(0, 5);
 
   return {
     best: !ambiguous && (allTokens || (best?.score ?? 0) >= 24) ? best.poem : null,
-    close: close.map((s) => s.poem),
+    close: closeSource.map((s) => s.poem),
     ambiguous,
   };
 }
