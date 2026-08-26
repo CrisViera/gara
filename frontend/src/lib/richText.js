@@ -1,6 +1,7 @@
 /**
  * Markdown seguro y reducido para burbujas de Gara.
- * Soporta: # / ## / ###, **negrita**, *cursiva*, _cursiva_, `código`, listas ·
+ * Soporta: # / ## / ###, **negrita**, *cursiva*, _cursiva_, `código`, listas · / -
+ * Sin lookbehind (compatibilidad Safari / WebKit).
  */
 
 function escapeHtml(text) {
@@ -12,11 +13,23 @@ function escapeHtml(text) {
 }
 
 function inlineFormat(escaped) {
-  return String(escaped || '')
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em>$1</em>')
-    .replace(/(?<!\w)_(.+?)_(?!\w)/g, '<em>$1</em>')
-    .replace(/`([^`]+)`/g, '<code>$1</code>');
+  let s = String(escaped || '');
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  // Cursiva con *…* solo si no queda pegado a otro *
+  s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  s = s.replace(/_([^_\n]+)_/g, '<em>$1</em>');
+  s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+  return s;
+}
+
+function isListLine(rawLine) {
+  return /^\s*(?:[·•]|\-|\*|–|—)\s+\S/.test(rawLine);
+}
+
+function listBody(rawLine) {
+  return String(rawLine || '')
+    .trim()
+    .replace(/^(?:[·•]|\-|\*|–|—)\s+/, '· ');
 }
 
 /**
@@ -35,9 +48,10 @@ export function renderRichText(raw) {
 
       let kind = 'p';
       let body = rawLine;
-      const h3 = /^###\s+(.+)$/.exec(rawLine.trim());
-      const h2 = /^##\s+(.+)$/.exec(rawLine.trim());
-      const h1 = /^#\s+(.+)$/.exec(rawLine.trim());
+      const trimmed = rawLine.trim();
+      const h3 = /^###\s+(.+)$/.exec(trimmed);
+      const h2 = /^##\s+(.+)$/.exec(trimmed);
+      const h1 = /^#\s+(.+)$/.exec(trimmed);
       if (h3) {
         kind = 'h3';
         body = h3[1];
@@ -47,9 +61,9 @@ export function renderRichText(raw) {
       } else if (h1) {
         kind = 'h1';
         body = h1[1];
-      } else if (/^\s*[·•]\s+/.test(rawLine)) {
+      } else if (isListLine(rawLine)) {
         kind = 'li';
-        body = rawLine.trim();
+        body = listBody(rawLine);
       }
 
       const html = inlineFormat(escapeHtml(body));

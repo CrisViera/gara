@@ -12,6 +12,14 @@ test('renderRichText aplica negrita, cursiva y títulos', () => {
   assert.match(html, /<em>Listo<\/em>/);
 });
 
+test('renderRichText convierte listas con guion y negrita inline', () => {
+  const html = renderRichText('Cristhian, en **iGym** tienes anotado:\n\n- Sándwich mixto\n- Café');
+  assert.match(html, /<strong>iGym<\/strong>/);
+  assert.doesNotMatch(html, /\*\*iGym\*\*/);
+  assert.match(html, /class="rt-li"/);
+  assert.match(html, /· Sándwich mixto/);
+});
+
 test('renderRichText escapa HTML peligroso', () => {
   const html = renderRichText('<script>alert(1)</script> **ok**');
   assert.match(html, /&lt;script&gt;/);

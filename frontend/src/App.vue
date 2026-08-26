@@ -286,6 +286,18 @@ function formatMsgClock(ts) {
   }
 }
 
+function richHtml(text) {
+  try {
+    return renderRichText(text)
+  } catch {
+    return String(text || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/\n/g, '<br>')
+  }
+}
+
 const threadItems = computed(() => {
   const items = []
   let lastDay = ''
@@ -2168,7 +2180,7 @@ function formatTime(ts) {
                 v-if="item.msg.text && item.msg.role !== 'user'"
                 class="bubble-text bubble-rich"
                 :data-stream="Boolean(item.msg.streaming)"
-                v-html="renderRichText(item.msg.text)"
+                v-html="richHtml(item.msg.text)"
               />
               <p
                 v-else-if="item.msg.text"
@@ -2183,7 +2195,7 @@ function formatTime(ts) {
                 @toggle="expandedData = $event.target.open ? `db-${item.msg.id}` : null"
               >
                 <summary>Ver datos</summary>
-                <div class="data-block-body bubble-rich" v-html="renderRichText(item.msg.meta.dataBlock.mensaje)" />
+                <div class="data-block-body bubble-rich" v-html="richHtml(item.msg.meta.dataBlock.mensaje)" />
               </details>
               <time v-if="item.msg.at && !item.msg.streaming" class="msg-time">{{ formatMsgClock(item.msg.at) }}</time>
               <div v-if="item.msg.meta?.actions?.length" class="cards">

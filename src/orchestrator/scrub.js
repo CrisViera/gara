@@ -161,26 +161,13 @@ export function scrubUserName(reply, userName) {
 }
 
 /**
- * Si la tool de lectura ya trajo un listado en líneas, no dejes que el modelo
- * lo aplastara con viñetas raras («=», «-») o un párrafo denso.
+ * Si la tool de lectura ya trajo un listado en líneas, úsalo siempre:
+ * el modelo suele meter «-», «=» o ** crudos y estropear la jerarquía.
  */
 export function preferStructuredRead(reply, actions = []) {
   const reads = successfulReadMessages(actions).filter((m) => m.includes('\n'));
   if (!reads.length) return String(reply || '').trim();
-
-  const structured = reads.join('\n\n');
-  const text = String(reply || '').trim();
-  if (!text) return structured;
-
-  const mangled =
-    /(^|\n)\s*[=•]\s+\S/.test(text) ||
-    /(^|\n)\s*[-–—]\s+\S/.test(text) ||
-    (!text.includes('\n') && structured.split('\n').length >= 3);
-
-  if (mangled || text.length < structured.length * 0.55) {
-    return structured;
-  }
-  return text;
+  return reads.join('\n\n');
 }
 
 /** Pipeline final de respuesta hablada. */
