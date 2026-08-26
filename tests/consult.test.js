@@ -53,7 +53,7 @@ test('summarizeNutricion resume kcal y proteína', () => {
       agua: { ml: 500, objetivo_ml: 2000 },
     },
   });
-  assert.match(out.mensaje, /1200 de 2200 kcal/);
+  assert.match(out.mensaje, /\*\*1200\*\* de 2200 kcal/);
   assert.match(out.mensaje, /iGym/);
   assert.match(out.mensaje, /\n/);
 });
@@ -74,11 +74,36 @@ test('summarizeNutricion lista comidas por tipo', () => {
       ],
     },
   );
-  assert.match(out.mensaje, /2009 de 2828 kcal/);
-  assert.match(out.mensaje, /Desayuno\nBocadillo/);
-  assert.match(out.mensaje, /Almuerzo\nMacarrones con Tomate frito/);
-  assert.match(out.mensaje, /Cena\nPechuga empanada/);
+  assert.match(out.mensaje, /\*\*2009\*\* de 2828 kcal/);
+  assert.match(out.mensaje, /## Desayuno\n· \*\*Bocadillo\*\*/);
+  assert.match(out.mensaje, /## Almuerzo\n· \*\*Macarrones con Tomate frito\*\*/);
+  assert.match(out.mensaje, /## Cena\n· \*\*Pechuga empanada/);
   assert.equal(out.meals.length, 3);
+});
+
+test('summarizeNutricion puede filtrar una comida', () => {
+  const out = summarizeNutricion(
+    { data: { consumido_hoy: { calorias: 500 } } },
+    {
+      data: [
+        { tipo_comida: 'desayuno', nombre: 'Sándwich mixto', gramos: 180, calorias: 420 },
+        { tipo_comida: 'desayuno', nombre: 'Café con Leche Galao', gramos: 200, calorias: 80 },
+        { tipo_comida: 'cena', nombre: 'Ensalada', calorias: 200 },
+      ],
+    },
+    { focusTipo: 'desayuno' },
+  );
+  assert.match(out.mensaje, /## En iGym, desayuno/);
+  assert.match(out.mensaje, /· \*\*Sándwich mixto\*\* · 180 g · \*420 kcal\*/);
+  assert.match(out.mensaje, /· \*\*Café con Leche Galao\*\*/);
+  assert.doesNotMatch(out.mensaje, /Ensalada/);
+  assert.equal(out.meals.length, 1);
+});
+
+test('inferConsult entiende qué desayuné', () => {
+  assert.equal(inferConsult('qué desayuné')?.tool, 'igym_get_nutricion_hoy');
+  assert.equal(inferConsult('qué desayuné')?.args?.tipo_comida, 'desayuno');
+  assert.equal(inferConsult('qué cené')?.args?.tipo_comida, 'cena');
 });
 
 test('summarizeWorkouts lista series de hoy', () => {

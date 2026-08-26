@@ -46,21 +46,21 @@ export function orderedConfirm(lead, names = [], trailer = '') {
  * @param {{ max?: number, empty?: string }} [opts]
  */
 export function compactListMessage(title, lines = [], { max = 5, empty = null } = {}) {
-  const items = cleanLines(lines);
+  const items = cleanLines(lines).map((line) => (/^[·•]\s/.test(line) ? line : `· ${line}`));
   const head = String(title || '').trim().replace(/:$/, '');
   if (!items.length) {
     return empty || (head ? `No hay nada en ${head}.` : 'No hay resultados.');
   }
   if (items.length === 1) {
-    const line = `${head}: ${items[0]}`;
+    const line = `**${head}:** ${items[0].replace(/^[·•]\s*/, '')}`;
     return /[.!?]$/.test(line) ? line : `${line}.`;
   }
   if (items.length <= max) {
-    return `${head} (${items.length}):\n${items.join('\n')}`;
+    return `## ${head} (${items.length})\n${items.join('\n')}`;
   }
   const shown = items.slice(0, max);
   const more = items.length - max;
-  return `${head} (${items.length}):\n${shown.join('\n')}\n… y ${more} más.`;
+  return `## ${head} (${items.length})\n${shown.join('\n')}\n… y *${more}* más.`;
 }
 
 /**
@@ -88,11 +88,11 @@ export function frequencyDigestMessage(entries = [], opts = {}) {
   };
 
   if (list.length === 1) {
-    return `En ${app}, ${periodLabel} registraste ${formatOne(list[0])}.`;
+    return `En **${app}**, ${periodLabel} registraste ${formatOne(list[0])}.`;
   }
 
   if (list.length <= detailMax) {
-    return `En ${app}, ${periodLabel} (${list.length}):\n${list.map(formatOne).join('\n')}`;
+    return `## En ${app}, ${periodLabel} (${list.length})\n${list.map((e) => `· ${formatOne(e)}`).join('\n')}`;
   }
 
   const byLabel = new Map();
@@ -115,7 +115,7 @@ export function frequencyDigestMessage(entries = [], opts = {}) {
     });
 
   const recent = list.slice(-maxRecent).reverse().map(formatOne);
-  return `En ${app}, ${periodLabel} hay ${list.length} registros. Lo más frecuente: ${tops.join(', ')}. Últimas: ${recent.join('; ')}.`;
+  return `En **${app}**, ${periodLabel} hay **${list.length}** registros. Lo más frecuente: ${tops.join(', ')}. Últimas: ${recent.join('; ')}.`;
 }
 
 /** Une secciones no vacías con línea en blanco. */

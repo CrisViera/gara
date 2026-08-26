@@ -459,7 +459,7 @@ export const adapters = {
     throw new Error('Tool bloqueada por política (never)');
   },
 
-  async igym_get_nutricion_hoy() {
+  async igym_get_nutricion_hoy(args = {}) {
     const fecha = todayStamp();
     const data = await apiFetch('igym', '/nutricion/resumen-hoy');
     if (data?.dry_run) {
@@ -471,7 +471,8 @@ export const adapters = {
     } catch {
       consumos = null;
     }
-    return summarizeNutricion(data, consumos);
+    const focusTipo = args?.tipo_comida || null;
+    return summarizeNutricion(data, consumos, { focusTipo });
   },
 
   async igym_register_water(args) {

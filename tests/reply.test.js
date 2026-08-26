@@ -24,13 +24,13 @@ test('userFacingReply conserva saltos de línea del resumen', () => {
         status: 'executed',
         tool: 'igym_get_nutricion_hoy',
         result: {
-          mensaje: 'Hoy en iGym vas así:\n2009 de 2828 kcal\n\nDesayuno\nBocadillo · 912 kcal',
+          mensaje: '**Hoy en iGym vas así:**\n**2009** de 2828 kcal\n\n## Desayuno\n· **Bocadillo** · *912 kcal*',
         },
       },
     ],
   });
-  assert.match(reply, /Hoy en iGym vas así:\n2009/);
-  assert.match(reply, /Desayuno\nBocadillo/);
+  assert.match(reply, /\*\*Hoy en iGym vas así:\*\*\n\*\*2009\*\*/);
+  assert.match(reply, /## Desayuno\n· \*\*Bocadillo\*\*/);
 });
 
 test('userFacingReply pregunta con opciones si falta contexto', () => {

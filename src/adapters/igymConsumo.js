@@ -127,10 +127,10 @@ export function pickBestAlimento(searchPayload, query) {
 
 export function inferTipoComida(text) {
   const t = String(text || '').toLowerCase();
-  if (/desayuno/.test(t)) return 'desayuno';
-  if (/almuerzo|\bcomida\b/.test(t)) return 'almuerzo';
-  if (/merienda/.test(t)) return 'merienda';
-  if (/cena/.test(t)) return 'cena';
+  if (/desayun/.test(t)) return 'desayuno';
+  if (/almorz|\bcomida\b/.test(t)) return 'almuerzo';
+  if (/meriend/.test(t)) return 'merienda';
+  if (/\bcen[aeoó]/.test(t) || /\bcene\b|\bceno\b|\bcena\b/.test(t)) return 'cena';
   return null;
 }
 

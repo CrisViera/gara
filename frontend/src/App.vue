@@ -30,6 +30,7 @@ import VoiceListenOverlay from './components/VoiceListenOverlay.vue'
 import MediaAttachBar from './components/MediaAttachBar.vue'
 import AnalyticsDashboard from './components/AnalyticsDashboard.vue'
 import { compressImageForChat } from './lib/compressImage.js'
+import { renderRichText } from './lib/richText.js'
 import { useAuth } from './composables/useAuth.js'
 import { useConsent } from './composables/useConsent.js'
 import { useConversations } from './composables/useConversations.js'
@@ -2163,8 +2164,14 @@ function formatTime(ts) {
                 <span class="bubble-file-icon" aria-hidden="true">📎</span>
                 <span class="bubble-file-name">{{ item.msg.meta.previewName }}</span>
               </div>
+              <div
+                v-if="item.msg.text && item.msg.role !== 'user'"
+                class="bubble-text bubble-rich"
+                :data-stream="Boolean(item.msg.streaming)"
+                v-html="renderRichText(item.msg.text)"
+              />
               <p
-                v-if="item.msg.text"
+                v-else-if="item.msg.text"
                 class="bubble-text"
                 :data-stream="Boolean(item.msg.streaming)"
               >{{ item.msg.text }}</p>
@@ -2176,7 +2183,7 @@ function formatTime(ts) {
                 @toggle="expandedData = $event.target.open ? `db-${item.msg.id}` : null"
               >
                 <summary>Ver datos</summary>
-                <pre class="data-block-body">{{ item.msg.meta.dataBlock.mensaje }}</pre>
+                <div class="data-block-body bubble-rich" v-html="renderRichText(item.msg.meta.dataBlock.mensaje)" />
               </details>
               <time v-if="item.msg.at && !item.msg.streaming" class="msg-time">{{ formatMsgClock(item.msg.at) }}</time>
               <div v-if="item.msg.meta?.actions?.length" class="cards">
@@ -3547,6 +3554,66 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   font-size: 0.98rem;
 }
 
+.bubble-rich {
+  white-space: normal;
+  word-break: break-word;
+}
+.bubble-rich .rt-p,
+.bubble-rich .rt-li,
+.bubble-rich .rt-h1,
+.bubble-rich .rt-h2,
+.bubble-rich .rt-h3 {
+  margin: 0;
+}
+.bubble-rich .rt-gap {
+  height: 0.55rem;
+}
+.bubble-rich .rt-h1 {
+  font-size: 1.18em;
+  font-weight: 780;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  margin-bottom: 0.2rem;
+}
+.bubble-rich .rt-h2 {
+  font-size: 1.06em;
+  font-weight: 750;
+  line-height: 1.35;
+  margin: 0.15rem 0 0.1rem;
+}
+.bubble-rich .rt-h3 {
+  font-size: 0.98em;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--ink) 88%, var(--ink-soft));
+  margin: 0.1rem 0;
+}
+.bubble-rich .rt-li {
+  font-size: 0.94em;
+  line-height: 1.5;
+  padding-left: 0.1rem;
+  color: color-mix(in srgb, var(--ink) 92%, var(--ink-soft));
+}
+.bubble-rich .rt-p + .rt-h2,
+.bubble-rich .rt-li + .rt-h2,
+.bubble-rich .rt-gap + .rt-h2 {
+  margin-top: 0.35rem;
+}
+.bubble-rich strong {
+  font-weight: 750;
+  color: inherit;
+}
+.bubble-rich em {
+  font-style: italic;
+  color: color-mix(in srgb, var(--ink) 82%, var(--ink-soft));
+}
+.bubble-rich code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  padding: 0.05em 0.28em;
+  border-radius: 0.3em;
+  background: color-mix(in srgb, var(--sea-soft) 55%, transparent);
+}
+
 .data-block {
   margin: 0.35rem 0 0;
   font-size: 0.78rem;
@@ -3565,7 +3632,7 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 .data-block-body {
   margin: 0.35rem 0 0;
   padding: 0.55rem 0.65rem;
-  white-space: pre-wrap;
+  white-space: normal;
   word-break: break-word;
   font-family: inherit;
   font-size: 0.8rem;
@@ -3575,6 +3642,12 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   border-radius: var(--radius-card);
   max-height: 14rem;
   overflow: auto;
+}
+.data-block-body.bubble-rich .rt-h1 {
+  font-size: 1.08em;
+}
+.data-block-body.bubble-rich .rt-h2 {
+  font-size: 1em;
 }
 
 .bubble[data-role='user'] .bubble-text {

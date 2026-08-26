@@ -52,7 +52,7 @@ test('summarizeMindraEmotions digiere muchos registros', () => {
     });
   }
   const out = summarizeMindraEmotions({ data }, 'today');
-  assert.match(out.mensaje, /20 registros/);
+  assert.match(out.mensaje, /\*\*20\*\* registros/);
   assert.match(out.mensaje, /Lo más frecuente/);
   assert.match(out.mensaje, /Últimas/);
   assert.doesNotMatch(out.mensaje, /\ntristeza · 5/);

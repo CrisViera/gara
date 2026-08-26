@@ -136,11 +136,24 @@ export function inferConsult(text) {
 
   if (
     isQuestion(t) &&
-    /nutrici|macro|caloria|proteina|que he comido|que comi|cuanta agua|como voy (de )?(comida|dieta|macros)/.test(
+    /nutrici|macro|caloria|proteina|que he comido|que comi|cuanta agua|como voy (de )?(comida|dieta|macros)|desayun|almorz|meriend|\bcene\b|\bceno\b|\bcena\b|que (comi|cen|almorz)/.test(
       t,
     )
   ) {
-    return { tool: 'igym_get_nutricion_hoy', args: {} };
+    const tipo =
+      /desayun/.test(t)
+        ? 'desayuno'
+        : /almorz|\bcomida\b/.test(t) && !/que he comido|que comi/.test(t)
+          ? 'almuerzo'
+          : /meriend/.test(t)
+            ? 'merienda'
+            : /\bcen[aeoó]|\bcene\b|\bceno\b/.test(t)
+              ? 'cena'
+              : null;
+    return {
+      tool: 'igym_get_nutricion_hoy',
+      args: tipo ? { tipo_comida: tipo } : {},
+    };
   }
 
   if (isQuestion(t) && /\b(nadado|nado|natacion|piscina)\b/.test(t)) {

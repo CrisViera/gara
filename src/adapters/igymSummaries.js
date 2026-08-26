@@ -32,15 +32,15 @@ function formatConsumoLine(c) {
     gramos != null && Number.isFinite(gramos)
       ? `${gramos % 1 === 0 ? gramos : gramos.toFixed(1)} g`
       : c?.porcion_descripcion || '';
-  const cal = kcal != null && Number.isFinite(kcal) ? `${Math.round(kcal)} kcal` : '';
-  const bits = [nombre, qty, cal].filter(Boolean);
-  return bits.join(' · ');
+  const cal = kcal != null && Number.isFinite(kcal) ? `*${Math.round(kcal)} kcal*` : '';
+  const bits = [`**${nombre}**`, qty, cal].filter(Boolean);
+  return `· ${bits.join(' · ')}`;
 }
 
 function ratioLine(value, objective, unit) {
   if (value == null) return null;
-  if (objective != null) return `${value} de ${objective} ${unit}`;
-  return `${value} ${unit}`;
+  if (objective != null) return `**${value}** de ${objective} ${unit}`;
+  return `**${value}** ${unit}`;
 }
 
 function mealBlocks(byTipo) {
@@ -50,7 +50,7 @@ function mealBlocks(byTipo) {
   const pushTipo = (tipo, list) => {
     if (!list?.length) return;
     const label = TIPO_LABEL[tipo] || tipo;
-    blocks.push([label, ...list.map((item) => formatConsumoLine(item))].join('\n'));
+    blocks.push([`## ${label}`, ...list.map((item) => formatConsumoLine(item))].join('\n'));
     meals.push({
       tipo,
       label,
@@ -72,8 +72,10 @@ function mealBlocks(byTipo) {
 /**
  * @param {object} payload resumen-hoy
  * @param {object} [consumosPayload] lista /alimentos/consumos
+ * @param {{ focusTipo?: string|null }} [opts]
  */
-export function summarizeNutricion(payload, consumosPayload = null) {
+export function summarizeNutricion(payload, consumosPayload = null, opts = {}) {
+  const focusTipo = opts?.focusTipo ? String(opts.focusTipo).toLowerCase() : null;
   const d = payload?.data && !Array.isArray(payload.data) ? payload.data : payload || {};
   const c = d.consumido_hoy || d.consumido || {};
   const o = d.macros_objetivo || {};
@@ -92,6 +94,7 @@ export function summarizeNutricion(payload, consumosPayload = null) {
   const byTipo = new Map();
   for (const item of consumos) {
     const tipo = String(item?.tipo_comida || 'snack');
+    if (focusTipo && tipo !== focusTipo) continue;
     if (!byTipo.has(tipo)) byTipo.set(tipo, []);
     byTipo.get(tipo).push(item);
   }
@@ -104,6 +107,24 @@ export function summarizeNutricion(payload, consumosPayload = null) {
     };
   }
 
+  const { blocks, meals } = mealBlocks(byTipo);
+
+  if (focusTipo) {
+    const label = TIPO_LABEL[focusTipo] || focusTipo;
+    if (!blocks.length) {
+      return {
+        ...payload,
+        mensaje: `En **iGym** no veo nada apuntado en *${label.toLowerCase()}* todavía.`,
+        meals: [],
+      };
+    }
+    return {
+      ...payload,
+      mensaje: `## En iGym, ${label.toLowerCase()}\n${blocks.map((b) => b.replace(/^## .+\n/, '')).join('\n\n')}`,
+      meals,
+    };
+  }
+
   const macroLines = [
     ratioLine(kcal, kcalObj, 'kcal'),
     ratioLine(prot, protObj, 'g de proteína'),
@@ -111,12 +132,11 @@ export function summarizeNutricion(payload, consumosPayload = null) {
     ratioLine(ml, mlObj, 'ml de agua'),
   ].filter(Boolean);
 
-  const { blocks, meals } = mealBlocks(byTipo);
   const parts = [];
   if (macroLines.length) {
-    parts.push(`Hoy en iGym vas así:\n${macroLines.join('\n')}`);
+    parts.push(`**Hoy en iGym vas así:**\n${macroLines.join('\n')}`);
   } else {
-    parts.push('Hoy en iGym:');
+    parts.push('**Hoy en iGym:**');
   }
   if (blocks.length) {
     parts.push(blocks.join('\n\n'));

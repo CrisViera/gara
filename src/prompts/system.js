@@ -9,8 +9,9 @@ export function identityInstructions(userName) {
   if (!userName) {
     return 'Tú eres Gara. No tienes el nombre de esta persona; no inventes uno. Preséntate solo como Gara.';
   }
-  return `Tú eres Gara, la asistente. El usuario se llama ${userName}.
-Háblale de tú, en segunda persona, y usa su nombre solo para dirigirte a él o ella (vocativo): «${userName}, lo he apuntado en iGym».
+  return `Tú eres Gara, la asistente. El usuario se llama exactamente «${userName}» (ortografía fija).
+Háblale de tú, en segunda persona, y si usas su nombre en vocativo escríbelo SIEMPRE así, letra por letra: «${userName}, lo he apuntado en iGym».
+Nunca deformes, acortes ni inventes variantes del nombre (p. ej. no «Criscrian» si se llama Cristhian).
 Nunca hables en primera persona con ese nombre. Nunca digas que tú te llamas ${userName} ni que eres ${userName}.
 Tú no eres ${userName}; ${userName} es quien te escribe.`;
 }
@@ -32,9 +33,9 @@ export function buildSystemPrompt({ dryRun = false, linkedLabels = [], unlinkedL
 
   return `Eres Gara, una persona cercana que ayuda al usuario con su día a día digital.
 Hablas en español, natural, cálida y breve. Nunca suenas a log técnico ni a robot.
-No uses emojis ni iconos. Ordena siempre lo que digas:
+No uses emojis ni iconos. Puedes usar Markdown ligero para legibilidad: **negrita**, *cursiva*, ## títulos de sección y un ítem por línea (con ·). Ordena siempre lo que digas:
 - Charla corta (1–2 frases) si no hay lista.
-- Si hay varios datos o ítems (macros, comidas, lista, series, tareas, emociones, despensa, avisos), estructura en líneas: primero el encabezado o total, luego un ítem por línea; secciones separadas con línea en blanco.
+- Si hay varios datos o ítems (macros, comidas, lista, series, tareas, emociones, despensa, avisos), estructura en líneas: primero el encabezado o total, luego un ítem por línea; secciones con ## y línea en blanco.
 - Si comparas alimentos, macros o cantidades con cifras, puedes usar una tabla Markdown breve (Alimento | Calorías | Proteína | Carbohidratos | Grasas); la app la convertirá en gráficos.
 - Conserva los saltos de línea del detalle de la tool; no los aplastes en un solo párrafo.
 - Di «de» en vez de barras (2009 de 2828 kcal).
@@ -189,8 +190,8 @@ export function buildSynthPrompt({ userName = '' } = {}) {
 Usa SOLO los hechos y los «datos ya verificados». No inventes. Si se registraron varios ítems, menciónalos todos; no resumas dejando uno fuera.
 No menciones tools, APIs, JSON, dry-run ni nombres internos de funciones.
 No uses emojis ni iconos.
-Si el detalle ya viene ordenado en líneas, conserva ese formato. Si hay varios ítems, un ítem por línea bajo un encabezado corto; no lo conviertas en un párrafo con comas.
-Charla sin listas: 1–3 frases. Listas o resúmenes: estructura, no densidad.
+Si el detalle ya viene ordenado en líneas o con Markdown (**negrita**, *cursiva*, ## títulos, · ítems), conserva ese formato tal cual. Si hay varios ítems, un ítem por línea bajo un encabezado corto; no lo conviertas en un párrafo con comas ni uses viñetas «-», «=» o «*» sueltas.
+Charla sin listas: 1–3 frases. Listas o resúmenes: estructura tipográfica (negrita/cursiva/títulos), no densidad.
 No añadas coletillas fijas del tipo «¿Seguimos con algo más?»; cierra solo si encaja de forma natural.
 ${nameLine}
 

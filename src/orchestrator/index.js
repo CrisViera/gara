@@ -29,7 +29,7 @@ import { getMemory, learnFromUtterance, rememberFromAction, rememberThreadContex
 import { describeFoodImage } from './vision.js';
 import { chatAsPerson, planWithLlm, synthesizeReply, summarizeThreadWithLlm } from './llm.js';
 import { detectCrisisSignal, evaluateToolCall } from './policyGate.js';
-import { scrubFalseWriteClaims } from './scrub.js';
+import { isReadOnlyTool, scrubFinalReply } from './scrub.js';
 import {
   buildThreadSummary,
   dataBlockFromActions,
@@ -506,7 +506,7 @@ async function runTurn({
       plan.content ||
       (await chatAsPerson(messages, { onToken })) ||
       'Estoy aquí para echarte un cable con tus apps. ¿Qué te apetece?';
-    reply = scrubFalseWriteClaims(reply, []);
+    reply = scrubFinalReply(reply, [], firstName(getIdentity()?.user));
     await touchThreadMemory(userId, [], userText, history);
     // Conservar pending de confirmación si el modelo no lanzó tools (no lo tires a ciegas).
     return { reply, pending: pending || null, actions: [], dryRun: config.dryRun };
@@ -753,6 +753,16 @@ async function finalizeConfirmedAction(pending, userText, history, onToken, onEv
  * Voz = modelo; verdad = facts + bloques verificados.
  * Solo cae a plantilla si no hay Groq o falla la síntesis.
  */
+function hasStructuredReadReply(actions = [], local = '') {
+  if (!local || !String(local).includes('\n')) return false;
+  return (actions || []).some((a) => {
+    if (a.status !== 'executed' || a.result?.dry_run) return false;
+    const tool = String(a.tool || a.toolName || '');
+    if (!isReadOnlyTool(tool)) return false;
+    return String(a.result?.mensaje || '').includes('\n');
+  });
+}
+
 async function composeReply({
   userText,
   history,
@@ -764,15 +774,17 @@ async function composeReply({
   onEvent,
   preferLocal = false,
 } = {}) {
+  const userName = firstName(getIdentity()?.user);
   const local = userFacingReply({ actions, facts, pending });
-  if (preferLocal && local) {
-    return scrubFalseWriteClaims(local, actions);
+  // Consultas con listado ya formateado (nutrición, tareas…): no dejes que el LLM las deforme.
+  if ((preferLocal || hasStructuredReadReply(actions, local)) && local) {
+    return scrubFinalReply(local, actions, userName);
   }
   const fallback =
     local ||
     'Dime qué quieres hacer y lo gestiono en tus apps. Si era guardar algo, dímelo otra vez y lo apunto de verdad.';
   if (!config.groqApiKey) {
-    return scrubFalseWriteClaims(fallback, actions);
+    return scrubFinalReply(fallback, actions, userName);
   }
 
   onEvent?.({ type: 'phase', phase: 'Escribiendo…' });
@@ -785,8 +797,8 @@ async function composeReply({
     actions,
     onToken,
   });
-  if (spoken) return scrubFalseWriteClaims(spoken, actions);
-  return scrubFalseWriteClaims(fallback, actions);
+  if (spoken) return scrubFinalReply(spoken, actions, userName);
+  return scrubFinalReply(fallback, actions, userName);
 }
 
 async function finalizeLocalTurn(local, { userText, history, onToken, onEvent, fastPath = 'local_auto' } = {}) {
@@ -1006,7 +1018,7 @@ function extractOpens(actions) {
 }
 
 /** Evita «lo he apuntado» si no hubo escritura real en una app. */
-export { scrubFalseWriteClaims } from './scrub.js';
+export { scrubFalseWriteClaims, scrubFinalReply, scrubUserName } from './scrub.js';
 
 function wrongOpenHint(appKey) {
   if (appKey === 'mindra') return 'QueFalta ni iGym';
@@ -1153,13 +1165,13 @@ export function userFacingReply({ actions = [], facts = [], pending = null } = {
       (a.result?.mensaje || a.result?.message),
   );
   if (done) {
-    const msg = stripMarkdown(done.result.mensaje || done.result.message);
+    const msg = String(done.result.mensaje || done.result.message || '').trim();
     if (msg) return msg;
   }
 
   const simulated = list.find((a) => a.status === 'executed' && a.result?.dry_run);
   if (simulated) {
-    const msg = stripMarkdown(simulated.result.mensaje || simulated.result.message || '');
+    const msg = String(simulated.result.mensaje || simulated.result.message || '').trim();
     return msg
       ? `${msg} (modo simulación: no se ha guardado en la app).`
       : 'Lo he planificado en simulación; no se ha guardado en la app.';
