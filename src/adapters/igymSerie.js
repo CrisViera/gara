@@ -44,6 +44,8 @@ function tokenHits(queryTokens, nameTokens) {
 
 /**
  * Puntúa candidatos ignorando mayúsculas/acentos y sin exigir el nombre exacto.
+ * Si varios ejercicios cubren TODOS los tokens de la consulta (p. ej. «remo» →
+ * Remo / Remo con barra / Remo en máquina), marca ambiguous para que Gara pregunte.
  */
 export function pickBestEjercicio(searchPayload, query) {
   const ejercicios = unwrapList(searchPayload);
@@ -65,28 +67,29 @@ export function pickBestEjercicio(searchPayload, query) {
     if (hits === qTokens.length) score += qTokens.length >= 2 ? 50 : 20;
     score -= Math.max(0, nTokens.length - hits) * 2;
     score -= index * 0.1;
-    return { p, score, hits };
+    return { p, score, hits, nNorm };
   });
 
   scored.sort((a, b) => b.score - a.score);
   const best = scored[0];
-  const second = scored[1];
-    const extra = Math.max(0, tokenize(best.p?.nombre).length - (best.hits || 0));
-    const missing = Math.max(0, qTokens.length - (best.hits || 0));
-    const varietySwap = missing >= 1 && extra >= 1;
-    if (varietySwap) best.score -= 40;
+  const extra = Math.max(0, tokenize(best.p?.nombre).length - (best.hits || 0));
+  const missing = Math.max(0, qTokens.length - (best.hits || 0));
+  const varietySwap = missing >= 1 && extra >= 1;
+  if (varietySwap) best.score -= 40;
   const allTokens = best && best.hits === qTokens.length;
-  const close = scored.filter((s) => s.score >= 20 || s.hits >= Math.min(2, qTokens.length)).slice(0, 5);
 
-  const ambiguous =
-    Boolean(second) &&
-    allTokens &&
-    second.hits === qTokens.length &&
-    best.score - second.score < 12;
+  // Varios ejercicios que “contienen” la consulta completa → preguntar siempre.
+  // No basta con que uno sume más puntos (p. ej. nombre exacto «Remo» vs «Remo con barra»).
+  const fullHits = scored.filter((s) => s.hits === qTokens.length && s.hits > 0);
+  const ambiguous = fullHits.length >= 2;
+
+  const closeSource = ambiguous
+    ? fullHits.slice(0, 5)
+    : scored.filter((s) => s.score >= 20 || s.hits >= Math.min(2, qTokens.length)).slice(0, 5);
 
   return {
-    best: !varietySwap && (allTokens || (best?.score ?? 0) >= 24) ? best.p : null,
-    close: close.map((s) => s.p),
+    best: !ambiguous && !varietySwap && (allTokens || (best?.score ?? 0) >= 24) ? best.p : null,
+    close: closeSource.map((s) => s.p),
     ambiguous,
     score: best?.score ?? 0,
   };
@@ -135,23 +138,28 @@ export function parseSetFromText(text) {
     ) || /\d+\s*[x×]\s*\d+/.test(lower);
   if (!looksLikeSet) return null;
 
+  // «repeticiones» antes que «reps?» para no dejar «eticiones».
   const repsMatch =
-    lower.match(/(\d+)\s*(?:reps?|repeticiones)/) ||
+    lower.match(/(\d+)\s*(?:repeticiones|reps?)\b/) ||
     lower.match(/(\d+)\s*[x×]\s*\d+/) ||
     lower.match(/(\d+)\s+de\s+/);
   const pesoMatch =
-    lower.match(/(\d+(?:[.,]\d+)?)\s*(?:kg|kilos?)/) || lower.match(/\d+\s*[x×]\s*(\d+(?:[.,]\d+)?)/);
+    lower.match(/(\d+(?:[.,]\d+)?)\s*(?:kg|kilos?)\b/) ||
+    lower.match(/\d+\s*[x×]\s*(\d+(?:[.,]\d+)?)/);
   const serieMatch = lower.match(/serie\s*(?:n(?:u|ú)mero\s*)?(\d+)\b/);
 
   let ejercicio = raw
-    .replace(/registra(r)?/gi, '')
-    .replace(/apunta(r)?/gi, '')
-    .replace(/una?\s+serie(\s+de)?/gi, '')
-    .replace(/\d+\s*(reps?|repeticiones)/gi, '')
-    .replace(/con\s+\d+(?:[.,]\d+)?\s*(kg|kilos?)/gi, '')
-    .replace(/\d+(?:[.,]\d+)?\s*(kg|kilos?)/gi, '')
-    .replace(/serie\s*(n(?:u|ú)mero\s*)?\d+/gi, '')
-    .replace(/\b(de|del|con|en|por|el|la|los|las|un|una)\b/gi, ' ')
+    .replace(/reg(?:i|í)stra(?:r|me)?/gi, '')
+    .replace(/apunta(?:r|me)?/gi, '')
+    .replace(/\d+\s*series?(?:\s+de)?/gi, '')
+    .replace(/una?\s+serie(?:\s+de)?/gi, '')
+    .replace(/\d+\s*(?:repeticiones|reps?)\b/gi, '')
+    .replace(/con\s+\d+(?:[.,]\d+)?\s*(?:kg|kilos?)\b/gi, '')
+    .replace(/\d+(?:[.,]\d+)?\s*(?:kg|kilos?)\b/gi, '')
+    .replace(/serie\s*(?:n(?:u|ú)mero\s*)?\d+/gi, '')
+    .replace(/\bseries?\b/gi, ' ')
+    .replace(/\b(de|del|con|en|por|el|la|los|las|un|una|me)\b/gi, ' ')
+    .replace(/\b\d+\b/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 

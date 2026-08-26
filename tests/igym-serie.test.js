@@ -54,7 +54,46 @@ test('pickBestEjercicio ignora mayúsculas y no exige el nombre exacto', () => {
 
   const amb = pickBestEjercicio(payload, 'press banca');
   assert.equal(amb.ambiguous, true);
+  assert.equal(amb.best, null);
   assert.ok(amb.close.length >= 2);
+});
+
+test('pickBestEjercicio pregunta si hay varios remo', () => {
+  const payload = {
+    data: [
+      { id: 1, nombre: 'Remo con barra' },
+      { id: 2, nombre: 'Remo unilateral con mancuerna' },
+      { id: 3, nombre: 'Remo en máquina' },
+      { id: 4, nombre: 'Remo' },
+      { id: 5, nombre: 'Press banca' },
+    ],
+  };
+  const amb = pickBestEjercicio(payload, 'remo');
+  assert.equal(amb.ambiguous, true);
+  assert.equal(amb.best, null);
+  assert.ok(amb.close.length >= 3);
+  assert.ok(amb.close.every((e) => /remo/i.test(e.nombre)));
+  assert.ok(!amb.close.some((e) => /press/i.test(e.nombre)));
+});
+
+test('parseSetFromText entiende registrame 1 serie de remo', () => {
+  const parsed = parseSetFromText(
+    'registrame 1 serie de 8 repeticiones de 50 kilos de remo',
+  );
+  assert.ok(parsed);
+  assert.equal(parsed.repeticiones, 8);
+  assert.equal(parsed.peso_kg, 50);
+  assert.equal(parsed.ejercicio.toLowerCase(), 'remo');
+});
+
+test('parseSetFromText limpia regístrame y repeticiones', () => {
+  const parsed = parseSetFromText(
+    'regístrame una serie de 8 repeticiones de press inclinado con 30 kilos',
+  );
+  assert.ok(parsed);
+  assert.equal(parsed.repeticiones, 8);
+  assert.equal(parsed.peso_kg, 30);
+  assert.match(parsed.ejercicio.toLowerCase(), /^press inclinado$/);
 });
 
 test('findActiveEntrenamiento ignora sesiones cerradas', () => {
