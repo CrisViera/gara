@@ -15,8 +15,8 @@ const copy = computed(() => {
   return {
     listening: n ? `Te escucho, ${n}` : 'Te escucho',
     thinking: n ? `${n}, un momento…` : 'Pensando…',
-    speaking: 'Gara está hablando',
-    idle: 'Modo voz',
+    speaking: 'Gara responde',
+    idle: 'Manos libres',
   }
 })
 
@@ -30,666 +30,438 @@ const lively = computed(
   () => props.turn === 'speaking' || (props.turn === 'listening' && Boolean(props.transcript)),
 )
 
+const hint = computed(() => {
+  if (props.turn === 'speaking') return 'Toca el orbe para callarla'
+  if (props.turn === 'thinking') return 'Estoy preparando la respuesta'
+  return 'Habla con naturalidad'
+})
+
 function onStageActivate() {
   if (props.turn === 'speaking' || props.turn === 'thinking') emit('barge')
 }
 </script>
 
 <template>
-  <div
-    class="voice-hud"
-    :data-turn="phase"
-    :data-lively="lively"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Modo escucha"
-  >
-    <div class="wash" aria-hidden="true">
-      <span class="turn-wash" data-turn="listening" />
-      <span class="turn-wash" data-turn="thinking" />
-      <span class="turn-wash" data-turn="speaking" />
-      <span class="blob b1" />
-      <span class="blob b2" />
-      <span class="blob b3" />
-      <span class="veil" />
-    </div>
+  <div class="voice-hud" :data-turn="phase" :data-lively="lively" role="dialog" aria-modal="true" aria-label="Modo manos libres">
+    <button type="button" class="voice-backdrop" aria-label="Salir del modo voz" @click="emit('stop')" />
 
-    <div
-      class="stage"
-      role="button"
-      tabindex="0"
-      :aria-label="copy[turn] || copy.idle"
-      @click="onStageActivate"
-      @keydown.enter.prevent="onStageActivate"
-    >
-      <span class="ring r1" aria-hidden="true" />
-      <span class="ring r2" aria-hidden="true" />
-      <span class="ring r3" aria-hidden="true" />
-      <span class="orbit" aria-hidden="true">
-        <i /><i /><i />
-      </span>
-      <span class="core" aria-hidden="true">
-        <span class="wave" data-kind="listen">
-          <i /><i /><i /><i /><i />
-        </span>
-        <span class="think" data-kind="think" aria-hidden="true">
-          <i /><i /><i />
-        </span>
-        <span class="speak" data-kind="speak" aria-hidden="true">
-          <i /><i /><i /><i /><i /><i /><i />
-        </span>
-      </span>
-    </div>
+    <div class="voice-panel">
+      <div class="panel-glow" aria-hidden="true" />
 
-    <p class="status">{{ copy[turn] || copy.idle }}</p>
-    <p v-if="transcript && transcript !== '…'" class="heard">{{ transcript }}</p>
-    <p v-else class="hint">
-      {{
-        turn === 'speaking'
-          ? 'Toca para callarla'
-          : turn === 'thinking'
-            ? 'Estoy dándole forma a la respuesta'
-            : 'Habla con naturalidad'
-      }}
-    </p>
-
-    <p v-if="error" class="hud-error">{{ error }}</p>
-    <div class="hud-actions">
-      <button type="button" class="stop" @click="emit('stop')">Parar</button>
       <button
-        v-if="turn === 'listening'"
         type="button"
-        class="ready"
-        @click="emit('ready')"
+        class="orb-stage"
+        :aria-label="copy[turn] || copy.idle"
+        @click="onStageActivate"
       >
-        Ya he terminado
+        <span class="ring r1" aria-hidden="true" />
+        <span class="ring r2" aria-hidden="true" />
+        <span class="orb-core" aria-hidden="true">
+          <span class="glyph listen"><i /><i /><i /><i /><i /></span>
+          <span class="glyph think"><i /><i /><i /></span>
+          <span class="glyph speak"><i /><i /><i /><i /><i /></span>
+        </span>
       </button>
+
+      <div class="voice-copy">
+        <p class="status">{{ copy[turn] || copy.idle }}</p>
+        <p v-if="transcript && transcript !== '…'" class="heard">{{ transcript }}</p>
+        <p v-else class="hint">{{ hint }}</p>
+        <p v-if="error" class="hud-error">{{ error }}</p>
+      </div>
+
+      <div class="voice-actions">
+        <button v-if="turn === 'listening'" type="button" class="btn ready" @click="emit('ready')">
+          Ya he terminado
+        </button>
+        <button type="button" class="btn stop" @click="emit('stop')">Parar</button>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
 .voice-hud {
-  --hud-a: #0a7ea4;
-  --hud-b: #1aade6;
-  --hud-c: #7ee0ff;
-  --hud-glow: rgba(78, 202, 245, 0.35);
-  --hud-bg0: #061018;
+  --orb: var(--sea-deep, #1aade6);
+  --orb-soft: var(--sea, #4ecaf5);
+  --orb-glow: color-mix(in srgb, var(--sea) 42%, transparent);
+  --panel-bg: color-mix(in srgb, var(--surface) 92%, transparent);
 
   position: fixed;
   inset: 0;
   z-index: 35;
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
-  gap: 0.85rem;
-  padding: calc(1.2rem + var(--safe-top)) 1.25rem calc(1.6rem + var(--safe-bottom));
-  color: #e8f4fb;
-  overflow: hidden;
-  background: var(--hud-bg0);
-  transition:
-    color 0.7s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
-    background-color 0.9s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  pointer-events: none;
+  padding: 0 0 max(0.55rem, var(--safe-bottom));
 }
 
 .voice-hud[data-turn='listening'] {
-  --hud-a: #0a7ea4;
-  --hud-b: #1aade6;
-  --hud-c: #9ae8ff;
-  --hud-glow: rgba(90, 210, 255, 0.42);
-  --hud-bg0: #041018;
-  color: #e8f4fb;
+  --orb: var(--sea-deep, #1aade6);
+  --orb-soft: var(--sea, #4ecaf5);
+  --orb-glow: color-mix(in srgb, var(--sea) 48%, transparent);
 }
 
 .voice-hud[data-turn='thinking'] {
-  --hud-a: #2a6b72;
-  --hud-b: #3d9aa0;
-  --hud-c: #c9e8a8;
-  --hud-glow: rgba(180, 200, 120, 0.28);
-  --hud-bg0: #0a1210;
-  color: #eef6ea;
+  --orb: #3d8fa8;
+  --orb-soft: #6eb8cc;
+  --orb-glow: color-mix(in srgb, #6eb8cc 36%, transparent);
 }
 
 .voice-hud[data-turn='speaking'] {
-  --hud-a: #0d6b5c;
-  --hud-b: #1fbfa0;
-  --hud-c: #7dffd4;
-  --hud-glow: rgba(80, 230, 190, 0.45);
-  --hud-bg0: #041410;
-  color: #e8fff8;
+  --orb: #1a9a82;
+  --orb-soft: #3fd4b5;
+  --orb-glow: color-mix(in srgb, #3fd4b5 44%, transparent);
 }
 
-.wash {
+.voice-backdrop {
   position: absolute;
   inset: 0;
-  z-index: 0;
-  pointer-events: none;
-}
-
-.turn-wash {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  transform: scale(1.04);
-  transition:
-    opacity 1s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
-    transform 1.15s var(--ease-spring, cubic-bezier(0.28, 1.15, 0.42, 1));
-  will-change: opacity, transform;
-}
-.turn-wash[data-turn='listening'] {
-  background:
-    radial-gradient(ellipse 80% 55% at 50% 36%, rgba(26, 173, 230, 0.32), transparent 62%),
-    linear-gradient(180deg, #0b2432 0%, #041018 52%, #071820 100%);
-}
-.turn-wash[data-turn='thinking'] {
-  background:
-    radial-gradient(ellipse 80% 55% at 50% 36%, rgba(90, 158, 154, 0.28), transparent 62%),
-    linear-gradient(180deg, #13241f 0%, #0a1210 52%, #0c1614 100%);
-}
-.turn-wash[data-turn='speaking'] {
-  background:
-    radial-gradient(ellipse 80% 55% at 50% 36%, rgba(31, 191, 160, 0.32), transparent 62%),
-    linear-gradient(180deg, #0c2a24 0%, #041410 52%, #071a16 100%);
-}
-
-.voice-hud[data-turn='listening'] .turn-wash[data-turn='listening'],
-.voice-hud[data-turn='thinking'] .turn-wash[data-turn='thinking'],
-.voice-hud[data-turn='speaking'] .turn-wash[data-turn='speaking'] {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+  backdrop-filter: blur(10px) saturate(1.15);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
   opacity: 1;
-  transform: scale(1);
+  transition: opacity 0.55s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-.blob {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(52px);
-  opacity: 0.55;
-  will-change: transform;
-  transition:
-    background 0.9s ease,
-    opacity 0.9s ease;
-}
-
-.b1 {
-  width: min(70vw, 28rem);
-  height: min(70vw, 28rem);
-  left: -12%;
-  top: 8%;
-  background: color-mix(in srgb, var(--hud-b) 55%, transparent);
-  animation: drift-a 9s ease-in-out infinite alternate;
-}
-
-.b2 {
-  width: min(85vw, 34rem);
-  height: min(85vw, 34rem);
-  right: -18%;
-  bottom: 0%;
-  background: color-mix(in srgb, var(--hud-a) 50%, transparent);
-  animation: drift-b 11s ease-in-out infinite alternate;
-}
-
-.b3 {
-  width: min(48vw, 18rem);
-  height: min(48vw, 18rem);
-  left: 38%;
-  top: 58%;
-  background: color-mix(in srgb, var(--hud-c) 35%, transparent);
-  animation: drift-c 7.5s ease-in-out infinite alternate;
-}
-
-.veil {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(circle at 50% 42%, transparent 18%, rgba(0, 0, 0, 0.28) 72%),
-    radial-gradient(circle at 50% 100%, rgba(0, 0, 0, 0.35), transparent 42%);
-  opacity: 0.85;
-  transition: opacity 0.8s ease;
-}
-
-.stage,
-.status,
-.heard,
-.hint,
-.hud-error,
-.hud-actions {
+.voice-panel {
   position: relative;
   z-index: 1;
+  width: min(100%, 40rem);
+  margin: 0 clamp(0.55rem, 2vw, 1rem);
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  grid-template-areas:
+    'orb copy'
+    'actions actions';
+  gap: 0.65rem 1rem;
+  padding: 1rem 1.1rem 1.05rem;
+  border-radius: 1.65rem;
+  border: 0.5px solid var(--bar-border);
+  background: var(--panel-bg);
+  backdrop-filter: var(--glass-blur, blur(20px));
+  -webkit-backdrop-filter: var(--glass-blur, blur(20px));
+  box-shadow:
+    var(--glass-shine, inset 0 1px 0 rgba(255, 255, 255, 0.7)),
+    0 -8px 40px color-mix(in srgb, var(--orb) 14%, transparent),
+    0 20px 48px color-mix(in srgb, var(--ink) 12%, transparent);
+  color: var(--ink);
+  overflow: hidden;
+  transform-origin: 50% 100%;
+  transition:
+    box-shadow 0.65s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    border-color 0.55s ease;
 }
 
-.stage {
-  width: min(58vmin, 20rem);
-  height: min(58vmin, 20rem);
+.panel-glow {
+  position: absolute;
+  inset: -30% -10% auto;
+  height: 70%;
+  background: radial-gradient(ellipse 80% 70% at 22% 40%, var(--orb-glow), transparent 68%);
+  pointer-events: none;
+  opacity: 0.85;
+  transition: opacity 0.6s ease, background 0.65s ease;
+}
+
+.orb-stage {
+  grid-area: orb;
+  position: relative;
+  width: 5.5rem;
+  height: 5.5rem;
   border: 0;
   background: none;
   cursor: pointer;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-}
-
-.ring,
-.core,
-.orbit {
-  position: absolute;
-  border-radius: 50%;
+  align-self: center;
+  flex-shrink: 0;
 }
 
 .ring {
-  inset: 6%;
-  border: 1.5px solid color-mix(in srgb, var(--hud-c) 42%, transparent);
-  animation: sonar 2.6s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) infinite;
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--orb-soft) 55%, transparent);
+  animation: pulse-ring 2.4s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) infinite;
   transition: border-color 0.5s ease;
 }
 
 .r2 {
-  animation-delay: 0.85s;
-}
-.r3 {
-  animation-delay: 1.7s;
+  animation-delay: 0.8s;
 }
 
-.orbit {
-  inset: 18%;
-  border: 0;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.4s ease;
-}
-.orbit i {
+.orb-core {
   position: absolute;
-  width: 0.55rem;
-  height: 0.55rem;
+  inset: 18%;
   border-radius: 50%;
-  background: var(--hud-c);
-  box-shadow: 0 0 12px var(--hud-glow);
-  top: 50%;
-  left: 50%;
-  margin: -0.28rem;
-}
-
-.core {
-  inset: 28%;
-  background:
-    radial-gradient(circle at 50% 40%, var(--hud-c) 0%, var(--hud-b) 40%, var(--hud-a) 78%, color-mix(in srgb, var(--hud-a) 70%, #000) 100%);
+  background: radial-gradient(circle at 35% 28%, #fff 0%, var(--orb-soft) 38%, var(--orb) 100%);
   box-shadow:
-    0 0 0 6px color-mix(in srgb, var(--hud-glow) 55%, transparent),
-    0 14px 40px color-mix(in srgb, var(--hud-a) 55%, transparent),
-    0 0 48px var(--hud-glow);
+    0 0 0 4px color-mix(in srgb, var(--orb-glow) 70%, transparent),
+    0 10px 28px color-mix(in srgb, var(--orb) 38%, transparent);
   display: grid;
   place-items: center;
-  animation: glow-listen 2.4s ease-in-out infinite;
+  animation: breathe 2.2s ease-in-out infinite;
   transition:
-    inset 0.45s var(--ease-spring, cubic-bezier(0.28, 1.2, 0.42, 1)),
-    box-shadow 0.45s ease,
-    filter 0.45s ease;
+    box-shadow 0.55s var(--ease-spring, cubic-bezier(0.28, 1.2, 0.42, 1)),
+    transform 0.55s var(--ease-spring, cubic-bezier(0.28, 1.2, 0.42, 1)),
+    background 0.55s ease;
 }
 
-.wave,
-.think,
-.speak {
+.glyph {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.28rem;
+  gap: 0.22rem;
   opacity: 0;
-  transform: scale(0.92);
+  transform: scale(0.86);
   transition:
-    opacity 0.35s ease,
-    transform 0.45s var(--ease-spring, cubic-bezier(0.28, 1.2, 0.42, 1));
-  pointer-events: none;
+    opacity 0.42s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform 0.52s var(--ease-spring, cubic-bezier(0.28, 1.2, 0.42, 1));
 }
 
-.wave {
-  height: auto;
-  width: 46%;
-  margin: auto;
-  inset: auto;
-  gap: 0.28rem;
+.glyph i {
+  display: block;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
 }
-.think {
-  gap: 0.42rem;
-}
-.speak {
-  width: 58%;
-  height: auto;
-  margin: auto;
-  inset: auto;
+
+.listen {
+  width: 52%;
   gap: 0.2rem;
 }
-
-.wave i,
-.speak i {
-  display: block;
-  width: 0.28rem;
-  height: 28%;
-  border-radius: 999px;
-  background: #f4fcff;
-  opacity: 0.92;
-  transform-origin: center;
+.listen i {
+  width: 0.24rem;
+  height: 1.1rem;
+  transform-origin: center bottom;
 }
 
+.think {
+  gap: 0.38rem;
+}
 .think i {
   width: 0.42rem;
   height: 0.42rem;
   border-radius: 50%;
-  background: #f6fff0;
-  opacity: 0.85;
-  box-shadow: 0 0 10px color-mix(in srgb, var(--hud-c) 60%, transparent);
 }
 
-/* ——— Escuchando: sonar abierto + barras de mic ——— */
-.voice-hud[data-turn='listening'] .wave {
-  opacity: 1;
-  transform: none;
+.speak {
+  width: 58%;
+  gap: 0.16rem;
 }
-.voice-hud[data-turn='listening'] .wave i {
-  animation: bar-listen 1.15s ease-in-out infinite;
-}
-.voice-hud[data-turn='listening'] .wave i:nth-child(1) { animation-delay: 0s; }
-.voice-hud[data-turn='listening'] .wave i:nth-child(2) { animation-delay: 0.12s; height: 46%; }
-.voice-hud[data-turn='listening'] .wave i:nth-child(3) { animation-delay: 0.24s; height: 72%; }
-.voice-hud[data-turn='listening'] .wave i:nth-child(4) { animation-delay: 0.12s; height: 46%; }
-.voice-hud[data-turn='listening'] .wave i:nth-child(5) { animation-delay: 0s; }
-
-.voice-hud[data-turn='listening'] .ring {
-  animation-name: sonar;
-  animation-duration: 2.15s;
-}
-.voice-hud[data-turn='listening'][data-lively='true'] .ring {
-  animation-duration: 1.25s;
-  border-color: color-mix(in srgb, var(--hud-c) 70%, transparent);
-}
-.voice-hud[data-turn='listening'][data-lively='true'] .core {
-  animation-duration: 0.85s;
-  box-shadow:
-    0 0 0 9px color-mix(in srgb, var(--hud-glow) 70%, transparent),
-    0 14px 44px color-mix(in srgb, var(--hud-a) 60%, transparent),
-    0 0 64px var(--hud-glow);
-}
-.voice-hud[data-turn='listening'][data-lively='true'] .wave i {
-  animation-duration: 0.5s;
-}
-.voice-hud[data-turn='listening'] .b1,
-.voice-hud[data-turn='listening'] .b2,
-.voice-hud[data-turn='listening'] .b3 {
-  animation-duration: 8s, 10s, 7s;
+.speak i {
+  width: 0.22rem;
+  height: 0.95rem;
+  transform-origin: center bottom;
 }
 
-/* ——— Pensando: órbita lenta + puntos ——— */
-.voice-hud[data-turn='thinking'] .think {
-  opacity: 1;
-  transform: none;
-}
-.voice-hud[data-turn='thinking'] .think i {
-  animation: think-dot 1.4s ease-in-out infinite;
-}
-.voice-hud[data-turn='thinking'] .think i:nth-child(1) { animation-delay: 0s; }
-.voice-hud[data-turn='thinking'] .think i:nth-child(2) { animation-delay: 0.22s; }
-.voice-hud[data-turn='thinking'] .think i:nth-child(3) { animation-delay: 0.44s; }
-
-.voice-hud[data-turn='thinking'] .orbit {
-  opacity: 1;
-  animation: spin 4.8s linear infinite;
-}
-.voice-hud[data-turn='thinking'] .orbit i:nth-child(1) {
-  transform: rotate(0deg) translateX(min(18vmin, 6.2rem));
-}
-.voice-hud[data-turn='thinking'] .orbit i:nth-child(2) {
-  transform: rotate(120deg) translateX(min(18vmin, 6.2rem));
-}
-.voice-hud[data-turn='thinking'] .orbit i:nth-child(3) {
-  transform: rotate(240deg) translateX(min(18vmin, 6.2rem));
-}
-
-.voice-hud[data-turn='thinking'] .ring {
-  animation-name: sonar-soft;
-  animation-duration: 4.2s;
-  opacity: 0.45;
-}
-.voice-hud[data-turn='thinking'] .core {
-  inset: 30%;
-  animation-name: glow-think;
-  animation-duration: 3.2s;
-  filter: saturate(0.9) brightness(0.95);
-}
-.voice-hud[data-turn='thinking'] .b1 {
-  animation-duration: 14s;
-  opacity: 0.4;
-}
-.voice-hud[data-turn='thinking'] .b2 {
-  animation-duration: 16s;
-  opacity: 0.38;
-}
-.voice-hud[data-turn='thinking'] .b3 {
-  animation-duration: 12s;
-  opacity: 0.32;
-}
-
-/* ——— Respondiendo: expansión viva + ecualizador ——— */
+.voice-hud[data-turn='listening'] .listen,
+.voice-hud[data-turn='thinking'] .think,
 .voice-hud[data-turn='speaking'] .speak {
   opacity: 1;
-  transform: none;
+  transform: scale(1);
 }
-.voice-hud[data-turn='speaking'] .speak i {
-  animation: bar-speak 0.7s ease-in-out infinite;
-  height: 34%;
-}
-.voice-hud[data-turn='speaking'] .speak i:nth-child(1) { animation-delay: 0s; height: 28%; }
-.voice-hud[data-turn='speaking'] .speak i:nth-child(2) { animation-delay: 0.07s; height: 52%; }
-.voice-hud[data-turn='speaking'] .speak i:nth-child(3) { animation-delay: 0.14s; height: 78%; }
-.voice-hud[data-turn='speaking'] .speak i:nth-child(4) { animation-delay: 0.05s; height: 94%; }
-.voice-hud[data-turn='speaking'] .speak i:nth-child(5) { animation-delay: 0.16s; height: 70%; }
-.voice-hud[data-turn='speaking'] .speak i:nth-child(6) { animation-delay: 0.09s; height: 48%; }
-.voice-hud[data-turn='speaking'] .speak i:nth-child(7) { animation-delay: 0.02s; height: 30%; }
 
-.voice-hud[data-turn='speaking'] .ring {
-  animation-name: sonar-speak;
-  animation-duration: 1.15s;
-  border-color: color-mix(in srgb, var(--hud-c) 65%, transparent);
+.voice-hud[data-turn='listening'] .listen i {
+  animation: bar 1.05s ease-in-out infinite;
 }
-.voice-hud[data-turn='speaking'] .core {
-  inset: 26%;
-  animation-name: glow-speak;
+.voice-hud[data-turn='listening'] .listen i:nth-child(1) { animation-delay: 0s; }
+.voice-hud[data-turn='listening'] .listen i:nth-child(2) { animation-delay: 0.1s; height: 0.75rem; }
+.voice-hud[data-turn='listening'] .listen i:nth-child(3) { animation-delay: 0.2s; height: 1.25rem; }
+.voice-hud[data-turn='listening'] .listen i:nth-child(4) { animation-delay: 0.1s; height: 0.75rem; }
+.voice-hud[data-turn='listening'] .listen i:nth-child(5) { animation-delay: 0s; }
+
+.voice-hud[data-turn='listening'][data-lively='true'] .listen i {
+  animation-duration: 0.52s;
+}
+.voice-hud[data-turn='listening'][data-lively='true'] .orb-core {
   animation-duration: 0.95s;
-  box-shadow:
-    0 0 0 10px color-mix(in srgb, var(--hud-glow) 65%, transparent),
-    0 16px 48px color-mix(in srgb, var(--hud-a) 55%, transparent),
-    0 0 72px var(--hud-glow);
+  transform: scale(1.04);
 }
-.voice-hud[data-turn='speaking'] .b1,
-.voice-hud[data-turn='speaking'] .b2,
-.voice-hud[data-turn='speaking'] .b3 {
-  animation-duration: 5.5s, 6.5s, 5s;
-  opacity: 0.62;
+
+.voice-hud[data-turn='thinking'] .think i {
+  animation: dot 1.2s ease-in-out infinite;
+}
+.voice-hud[data-turn='thinking'] .think i:nth-child(1) { animation-delay: 0s; }
+.voice-hud[data-turn='thinking'] .think i:nth-child(2) { animation-delay: 0.18s; }
+.voice-hud[data-turn='thinking'] .think i:nth-child(3) { animation-delay: 0.36s; }
+.voice-hud[data-turn='thinking'] .orb-core {
+  animation-duration: 3s;
+  inset: 22%;
+}
+
+.voice-hud[data-turn='speaking'] .speak i {
+  animation: bar 0.62s ease-in-out infinite;
+}
+.voice-hud[data-turn='speaking'] .speak i:nth-child(1) { animation-delay: 0s; height: 0.55rem; }
+.voice-hud[data-turn='speaking'] .speak i:nth-child(2) { animation-delay: 0.07s; height: 0.9rem; }
+.voice-hud[data-turn='speaking'] .speak i:nth-child(3) { animation-delay: 0.14s; height: 1.15rem; }
+.voice-hud[data-turn='speaking'] .speak i:nth-child(4) { animation-delay: 0.05s; height: 0.8rem; }
+.voice-hud[data-turn='speaking'] .speak i:nth-child(5) { animation-delay: 0.11s; height: 0.6rem; }
+.voice-hud[data-turn='speaking'] .orb-core {
+  animation-duration: 0.85s;
+  inset: 14%;
+}
+
+.voice-copy {
+  grid-area: copy;
+  min-width: 0;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
 }
 
 .status {
-  margin: 0.4rem 0 0;
+  margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(1.6rem, 6vw, 2.4rem);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-align: center;
+  font-size: clamp(1.15rem, 4.5vw, 1.45rem);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
   transition: color 0.45s ease;
 }
 
 .heard,
-.hint {
+.hint,
+.hud-error {
   margin: 0;
-  max-width: 22rem;
-  text-align: center;
-  min-height: 1.4em;
+  font-size: 0.92rem;
+  line-height: 1.35;
 }
 
 .heard {
-  font-size: 1.05rem;
-  color: color-mix(in srgb, #fff 88%, var(--hud-c));
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .hint {
-  font-size: 0.92rem;
-  color: color-mix(in srgb, #fff 55%, transparent);
+  color: var(--ink-soft);
 }
 
 .hud-error {
-  margin: 0;
-  color: #ffb4ad;
-  font-size: 0.88rem;
-  text-align: center;
-  max-width: 22rem;
+  color: #c4554a;
+  font-size: 0.86rem;
 }
 
-.hud-actions {
+.voice-actions {
+  grid-area: actions;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.7rem;
-  width: min(100%, 22rem);
-  margin-top: 0.6rem;
-}
-
-.stop {
+  gap: 0.55rem;
   width: 100%;
-  min-height: 3.4rem;
-  border: 0;
+}
+
+.btn {
+  flex: 1;
+  min-height: 2.85rem;
   border-radius: 999px;
-  background: #f3fbff;
-  color: #102028;
-  font-weight: 800;
-  font-size: 1.05rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: pointer;
-  touch-action: manipulation;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
-  transition: background 0.35s ease, color 0.35s ease;
-}
-
-.voice-hud[data-turn='thinking'] .stop {
-  background: #f4faf0;
-  color: #142018;
-}
-.voice-hud[data-turn='speaking'] .stop {
-  background: #eefcf7;
-  color: #0e221c;
-}
-
-.stop:active {
-  transform: scale(0.98);
-}
-
-.ready {
-  border: 0;
-  background: none;
-  color: color-mix(in srgb, var(--hud-c) 80%, #fff);
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   cursor: pointer;
-  padding: 0.45rem 0.8rem;
-  min-height: 2.6rem;
   touch-action: manipulation;
+  transition:
+    transform 0.28s var(--ease-spring, cubic-bezier(0.28, 1.2, 0.42, 1)),
+    background 0.35s ease,
+    color 0.35s ease;
 }
 
-@keyframes drift-a {
-  from { transform: translate3d(0, 0, 0) scale(1); }
-  to { transform: translate3d(6%, 4%, 0) scale(1.08); }
-}
-@keyframes drift-b {
-  from { transform: translate3d(0, 0, 0) scale(1.05); }
-  to { transform: translate3d(-5%, -6%, 0) scale(1); }
-}
-@keyframes drift-c {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(4%, -8%, 0); }
+.btn:active {
+  transform: scale(0.97);
 }
 
-@keyframes sonar {
-  0% { transform: scale(0.72); opacity: 0.55; }
-  70% { opacity: 0.12; }
-  100% { transform: scale(1.18); opacity: 0; }
-}
-@keyframes sonar-soft {
-  0% { transform: scale(0.78); opacity: 0.35; }
-  100% { transform: scale(1.08); opacity: 0; }
-}
-@keyframes sonar-speak {
-  0% { transform: scale(0.68); opacity: 0.7; }
-  55% { opacity: 0.18; }
-  100% { transform: scale(1.28); opacity: 0; }
+.btn.stop {
+  border: 0;
+  background: var(--ink);
+  color: var(--foam);
 }
 
-@keyframes glow-listen {
-  0%, 100% { transform: scale(1); filter: brightness(1); }
-  50% { transform: scale(1.04); filter: brightness(1.1); }
-}
-@keyframes glow-think {
-  0%, 100% { transform: scale(1) rotate(0deg); filter: brightness(0.95) saturate(0.9); }
-  50% { transform: scale(1.03) rotate(2deg); filter: brightness(1.05) saturate(1); }
-}
-@keyframes glow-speak {
-  0%, 100% { transform: scale(1); filter: brightness(1.05); }
-  50% { transform: scale(1.07); filter: brightness(1.18); }
+.btn.ready {
+  border: 1px solid color-mix(in srgb, var(--orb) 35%, var(--bar-border));
+  background: color-mix(in srgb, var(--sea-soft) 55%, var(--surface));
+  color: var(--ink);
 }
 
-@keyframes bar-listen {
-  0%, 100% { transform: scaleY(0.45); }
-  50% { transform: scaleY(1); }
-}
-@keyframes bar-speak {
-  0%, 100% { transform: scaleY(0.35); }
-  40% { transform: scaleY(1.05); }
-  70% { transform: scaleY(0.55); }
-}
-@keyframes think-dot {
-  0%, 100% { transform: translateY(0); opacity: 0.45; }
-  50% { transform: translateY(-0.35rem); opacity: 1; }
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-@media (max-height: 560px) {
-  .stage {
-    width: min(38vmin, 12.5rem);
-    height: min(38vmin, 12.5rem);
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.82);
+    opacity: 0.55;
   }
-  .status {
-    font-size: 1.25rem;
-    margin-top: 0;
+  100% {
+    transform: scale(1.22);
+    opacity: 0;
   }
-  .hud-actions {
-    margin-top: 0.2rem;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.035);
+  }
+}
+
+@keyframes bar {
+  0%,
+  100% {
+    transform: scaleY(0.42);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes dot {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translateY(-0.28rem);
+    opacity: 1;
+  }
+}
+
+@media (max-width: 420px) {
+  .voice-panel {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      'orb'
+      'copy'
+      'actions';
+    justify-items: center;
+    text-align: center;
+    padding-top: 1.15rem;
+  }
+
+  .voice-copy {
+    align-items: center;
+  }
+
+  .voice-actions {
+    flex-direction: column-reverse;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ring,
-  .core,
-  .orbit,
-  .blob,
-  .wave i,
-  .think i,
-  .speak i {
+  .orb-core,
+  .glyph i {
     animation: none !important;
   }
-  .ring {
-    opacity: 0.25;
-  }
-  .orbit {
-    opacity: 0;
-  }
-  .wave,
-  .think,
-  .speak {
-    transition: none;
-  }
-  .turn-wash {
-    transition: opacity 0.2s ease;
-    transform: none !important;
+  .glyph,
+  .voice-panel,
+  .voice-backdrop {
+    transition: none !important;
   }
 }
 </style>

@@ -386,15 +386,7 @@ const displayName = computed(() => {
   if (first.length < 2) return ''
   return first.charAt(0).toUpperCase() + first.slice(1)
 })
-const voiceHudOpen = computed(() => {
-  return (
-    voiceMode.value ||
-    listening.value ||
-    speaking.value ||
-    voiceTurn.value === 'thinking' ||
-    voiceHold.value
-  )
-})
+const voiceHudOpen = computed(() => voiceMode.value || voiceHold.value)
 
 /** Ambiente del chat: tú escribes → ella piensa → ella responde */
 const chatMood = computed(() => {
@@ -2085,6 +2077,7 @@ function formatTime(ts) {
     :data-sidebar-dragging="sidebarDragging ? 'true' : 'false'"
     :data-hand="handedness"
     :data-voice="voiceMode"
+    :data-voice-active="voiceHudOpen ? 'true' : 'false'"
     :data-mood="chatMood"
     @pointerdown="onSidebarGestureStart"
     @pointermove="onSidebarGestureMove"
@@ -2696,7 +2689,7 @@ function formatTime(ts) {
         </div>
       </section>
     </div>
-    <Transition name="hud">
+    <Transition name="voice-sheet">
       <VoiceListenOverlay
         v-if="voiceHudOpen"
         :turn="voiceTurn"
@@ -2765,6 +2758,32 @@ function formatTime(ts) {
 
 .app[data-sidebar='closed'] {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.app[data-voice-active='true'] .main {
+  transform: scale(0.985);
+  filter: saturate(0.92) blur(1.5px);
+  opacity: 0.72;
+  pointer-events: none;
+  transition:
+    transform 0.62s var(--ease-spring),
+    filter 0.55s var(--ease-out),
+    opacity 0.55s var(--ease-out);
+}
+
+.app[data-voice-active='true'] .sidebar {
+  filter: blur(2px);
+  opacity: 0.55;
+  pointer-events: none;
+  transition: filter 0.55s ease, opacity 0.55s ease;
+}
+
+.app .main,
+.app .sidebar {
+  transition:
+    transform 0.62s var(--ease-spring),
+    filter 0.55s var(--ease-out),
+    opacity 0.55s var(--ease-out);
 }
 
 .fx {
@@ -4467,6 +4486,34 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   transform: scale(0.2);
   clip-path: circle(0% at 8% 50%);
   filter: blur(5px);
+}
+
+.voice-sheet-enter-active,
+.voice-sheet-leave-active {
+  transition: none;
+}
+
+.voice-sheet-enter-active :deep(.voice-backdrop),
+.voice-sheet-leave-active :deep(.voice-backdrop) {
+  transition: opacity 0.52s var(--ease-out);
+}
+
+.voice-sheet-enter-active :deep(.voice-panel),
+.voice-sheet-leave-active :deep(.voice-panel) {
+  transition:
+    transform 0.68s var(--ease-spring),
+    opacity 0.48s var(--ease-out);
+}
+
+.voice-sheet-enter-from :deep(.voice-backdrop),
+.voice-sheet-leave-to :deep(.voice-backdrop) {
+  opacity: 0;
+}
+
+.voice-sheet-enter-from :deep(.voice-panel),
+.voice-sheet-leave-to :deep(.voice-panel) {
+  opacity: 0;
+  transform: translateY(calc(100% + 1.5rem)) scale(0.94);
 }
 
 .hud-enter-active,
