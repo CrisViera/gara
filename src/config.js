@@ -50,7 +50,10 @@ export const config = {
   groqTimeoutMs: Number(process.env.GROQ_TIMEOUT_MS || 20000),
   /** Scout apagado 2026-07-17; Qwen 3.6 es el reemplazo multimodal recomendado. */
   groqVisionModel: process.env.GROQ_VISION_MODEL || 'qwen/qwen3.6-27b',
-  groqWhisperModel: process.env.GROQ_WHISPER_MODEL || 'whisper-large-v3-turbo',
+  /** whisper-large-v3 (no turbo) suele acertar más en nombres propios; turbo = más rápido. */
+  groqWhisperModel: process.env.GROQ_WHISPER_MODEL || 'whisper-large-v3',
+  groqWhisperLanguage: process.env.GROQ_WHISPER_LANGUAGE || 'es',
+  groqWhisperPrompt: process.env.GROQ_WHISPER_PROMPT || '',
   planHistoryLimit: Number(process.env.GARA_PLAN_HISTORY || 28),
   synthHistoryLimit: Number(process.env.GARA_SYNTH_HISTORY || 16),
   planMaxTokens: Number(process.env.GARA_PLAN_MAX_TOKENS_CTX || 7000),

@@ -110,7 +110,9 @@ router.post('/voice/transcribe', async (req, res) => {
     if (!buffer.length) {
       return res.status(400).json({ error: 'Audio vacío.' });
     }
-    const text = await transcribeAudioBuffer(buffer, mime);
+    const links = getDecryptedLinks(req.garaUser.id);
+    const linkedApps = Object.keys(links || {}).filter((k) => links[k]);
+    const text = await transcribeAudioBuffer(buffer, mime, { linkedApps });
     res.json({ text });
   } catch (err) {
     console.error(err);

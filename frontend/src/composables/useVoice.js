@@ -50,8 +50,12 @@ function sanitizeSpeak(text) {
     .trim()
 }
 
-const SILENCE_MS = 1300
-const RMS_SPEECH = 0.042
+const SILENCE_MS = 1500
+const RMS_SPEECH_BASE = 0.035
+const RMS_SPEECH_MIN = 0.028
+const RMS_CALIBRATION_MS = 600
+const MIN_BLOB_BYTES = 600
+const TRANSCRIBE_RETRIES = 2
 const RMS_BARGE = 0.14
 const BARGE_FRAMES = 12
 const RECORDER_STOP_MS = 1600
@@ -104,6 +108,10 @@ export function useVoice({
   let ttsKeepAlive = 0
   let ttsGeneration = 0
   let audioUnlocked = false
+  let rmsSpeechThreshold = RMS_SPEECH_BASE
+  let calibrating = false
+  let calibSamples = []
+  let calibStartedAt = 0
 
   function setState(next) {
     if (state === next) return
@@ -215,6 +223,30 @@ export function useVoice({
     }
   }
 
+  function finishRmsCalibration() {
+    if (!calibSamples.length) {
+      rmsSpeechThreshold = RMS_SPEECH_BASE
+    } else {
+      const avg = calibSamples.reduce((a, b) => a + b, 0) / calibSamples.length
+      rmsSpeechThreshold = Math.max(RMS_SPEECH_MIN, Math.min(0.08, avg * 2.8 + 0.012))
+    }
+    calibrating = false
+    calibSamples = []
+  }
+
+  async function transcribeWithRetry(blob) {
+    let lastErr = null
+    for (let attempt = 0; attempt < TRANSCRIBE_RETRIES; attempt++) {
+      try {
+        return await transcribe?.(blob)
+      } catch (err) {
+        lastErr = err
+        if (attempt < TRANSCRIBE_RETRIES - 1) await waitMs(350 * (attempt + 1))
+      }
+    }
+    throw lastErr
+  }
+
   function rmsNow() {
     if (!analyser) return 0
     const data = new Uint8Array(analyser.fftSize)
@@ -233,9 +265,12 @@ export function useVoice({
     chunks = []
     const mime = pickRecorderMime()
     try {
-      recorder = mime ? new MediaRecorder(mediaStream, { mimeType: mime }) : new MediaRecorder(mediaStream)
+      const opts = { audioBitsPerSecond: 128000 }
+      recorder = mime
+        ? new MediaRecorder(mediaStream, { mimeType: mime, ...opts })
+        : new MediaRecorder(mediaStream, opts)
     } catch {
-      recorder = new MediaRecorder(mediaStream)
+      recorder = mime ? new MediaRecorder(mediaStream, { mimeType: mime }) : new MediaRecorder(mediaStream)
     }
     recorder.ondataavailable = (e) => {
       if (e.data?.size) chunks.push(e.data)
@@ -284,7 +319,7 @@ export function useVoice({
       setState('idle')
       return
     }
-    if (blob.size < 1200) {
+    if (blob.size < MIN_BLOB_BYTES) {
       if (continuous && !paused) {
         setState('listening')
         startRecorder()
@@ -292,7 +327,7 @@ export function useVoice({
       return
     }
     try {
-      const result = await transcribe?.(blob)
+      const result = await transcribeWithRetry(blob)
       const text = String(result?.text || result || '').trim()
       if (!text) {
         onPartial?.('')
@@ -312,15 +347,8 @@ export function useVoice({
     } catch (err) {
       onError?.(err?.message || 'No pude transcribir')
       if (wantListen && !paused) {
-        useWebSpeech = Boolean(getRecognitionCtor())
-        if (useWebSpeech) {
-          killMedia()
-          setState('listening')
-          tryStartWeb()
-        } else {
-          setState('listening')
-          startRecorder()
-        }
+        setState('listening')
+        startRecorder()
       } else {
         setState(wantListen ? 'listening' : 'idle')
       }
@@ -349,7 +377,13 @@ export function useVoice({
       pollId = requestAnimationFrame(pollRms)
       return
     }
-    if (rms > RMS_SPEECH) {
+    if (calibrating) {
+      calibSamples.push(rms)
+      if (Date.now() - calibStartedAt >= RMS_CALIBRATION_MS) finishRmsCalibration()
+      pollId = requestAnimationFrame(pollRms)
+      return
+    }
+    if (rms > rmsSpeechThreshold) {
       voiced = true
       onPartial?.('…')
       clearTimeout(silenceTimer)
@@ -360,7 +394,12 @@ export function useVoice({
 
   async function startMediaListen() {
     mediaStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+      },
     })
     audioCtx = new AudioContext()
     if (audioCtx.state === 'suspended') await audioCtx.resume()
@@ -369,6 +408,10 @@ export function useVoice({
     analyser.fftSize = 2048
     src.connect(analyser)
     useWebSpeech = false
+    rmsSpeechThreshold = RMS_SPEECH_BASE
+    calibrating = true
+    calibSamples = []
+    calibStartedAt = Date.now()
     setState('listening')
     startRecorder()
     pollRms()
