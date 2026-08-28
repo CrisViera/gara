@@ -517,6 +517,14 @@ const voice = useVoice({
   lang: 'es-ES',
   transcribe: transcribeAudio,
   synthesize: synthesizeSpeech,
+  getTranscribeContext: () =>
+    messages.value
+      .filter((m) => m.role === 'user' || m.role === 'gara')
+      .slice(-6)
+      .map((m) => ({
+        role: m.role === 'gara' ? 'assistant' : 'user',
+        content: m.text || '',
+      })),
   getTtsOptions: () => ({
     ttsEngine: devicePrefs.prefs.value.ttsEngine,
     neuralVoice: devicePrefs.prefs.value.neuralVoice,
@@ -1380,7 +1388,7 @@ async function submit(text, opts = {}) {
     }
   }
   voice.stopSpeaking()
-  if (fromVoiceUi && ttsEnabled.value) {
+  if (ttsEnabled.value) {
     void voice.preparePlayback()
   }
   if (!fromVoiceUi) {
@@ -1432,7 +1440,7 @@ async function submit(text, opts = {}) {
           if (ev.type === 'token' && ev.delta) {
             streamPhase.value = 'Escribiendo…'
             patchMessage(garaId, (m) => ({ ...m, text: `${m.text || ''}${ev.delta}` }))
-            if (ttsEnabled.value && (opts.fromVoice || voiceMode.value)) {
+            if (ttsEnabled.value) {
               speakBuf += ev.delta
               const { sentences, rest } = pullSentences(speakBuf)
               speakBuf = rest
@@ -1493,7 +1501,7 @@ async function submit(text, opts = {}) {
     sending.value = false
     streamPhase.value = ''
     if (outbox.list().length) nextTick(() => flushOutbox())
-    if (ttsEnabled.value && (opts.fromVoice || voiceMode.value)) {
+    if (ttsEnabled.value) {
       if (streamedSpeech || speakBuf.trim()) {
         voice.flushSpeak(speakBuf, { resumeListen: Boolean(voiceMode.value) })
       } else {
@@ -1529,7 +1537,7 @@ async function submit(text, opts = {}) {
       }))
       persistActive({})
     }
-    if (ttsEnabled.value && (opts.fromVoice || voiceMode.value)) {
+    if (ttsEnabled.value) {
       voice.speak('Perdona, algo ha fallado. ¿Lo intentamos otra vez?', {
         resumeListen: Boolean(voiceMode.value),
       })

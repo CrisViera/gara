@@ -54,6 +54,9 @@ export const config = {
   groqWhisperModel: process.env.GROQ_WHISPER_MODEL || 'whisper-large-v3',
   groqWhisperLanguage: process.env.GROQ_WHISPER_LANGUAGE || 'es',
   groqWhisperPrompt: process.env.GROQ_WHISPER_PROMPT || '',
+  /** Post-corrección LLM de transcripciones (homófonos, nombres de app). */
+  groqWhisperRepair: boolEnv('GROQ_WHISPER_REPAIR', true),
+  groqWhisperRepairModel: process.env.GROQ_WHISPER_REPAIR_MODEL || process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
   /** Voz neural TTS (Microsoft Edge). */
   garaTtsVoice: process.env.GARA_TTS_VOICE || 'es-ES-ElviraNeural',
   planHistoryLimit: Number(process.env.GARA_PLAN_HISTORY || 28),

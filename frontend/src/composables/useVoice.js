@@ -76,6 +76,7 @@ export function useVoice({
   lang = 'es-ES',
   transcribe,
   synthesize,
+  getTranscribeContext,
   onPartial,
   onFinal,
   onError,
@@ -273,9 +274,11 @@ export function useVoice({
 
   async function transcribeWithRetry(blob) {
     let lastErr = null
+    const context =
+      typeof getTranscribeContext === 'function' ? getTranscribeContext() || [] : []
     for (let attempt = 0; attempt < TRANSCRIBE_RETRIES; attempt++) {
       try {
-        return await transcribe?.(blob)
+        return await transcribe?.(blob, { context })
       } catch (err) {
         lastErr = err
         if (attempt < TRANSCRIBE_RETRIES - 1) await waitMs(350 * (attempt + 1))
@@ -302,7 +305,7 @@ export function useVoice({
     chunks = []
     const mime = pickRecorderMime()
     try {
-      const opts = { audioBitsPerSecond: 128000 }
+      const opts = { audioBitsPerSecond: 192000 }
       recorder = mime
         ? new MediaRecorder(mediaStream, { mimeType: mime, ...opts })
         : new MediaRecorder(mediaStream, opts)
@@ -312,7 +315,7 @@ export function useVoice({
     recorder.ondataavailable = (e) => {
       if (e.data?.size) chunks.push(e.data)
     }
-    recorder.start(200)
+    recorder.start(150)
   }
 
   async function stopRecorderBlob() {
@@ -436,9 +439,10 @@ export function useVoice({
         noiseSuppression: true,
         autoGainControl: true,
         channelCount: 1,
+        sampleRate: { ideal: 48000 },
       },
     })
-    audioCtx = new AudioContext()
+    audioCtx = new AudioContext({ sampleRate: 48000 })
     if (audioCtx.state === 'suspended') await audioCtx.resume()
     const src = audioCtx.createMediaStreamSource(mediaStream)
     analyser = audioCtx.createAnalyser()
@@ -619,6 +623,42 @@ export function useVoice({
     }
   }
 
+  function normVoiceName(s) {
+    return String(s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+  }
+
+  function ensureVoicesLoaded() {
+    if (typeof window === 'undefined' || !window.speechSynthesis) {
+      return Promise.resolve([])
+    }
+    const ready = window.speechSynthesis.getVoices?.() || []
+    if (ready.length) return Promise.resolve(ready)
+    return new Promise((resolve) => {
+      let settled = false
+      const finish = () => {
+        if (settled) return
+        const voices = window.speechSynthesis.getVoices?.() || []
+        if (!voices.length) return
+        settled = true
+        window.speechSynthesis.removeEventListener?.('voiceschanged', finish)
+        resolve(voices)
+      }
+      window.speechSynthesis.addEventListener?.('voiceschanged', finish)
+      window.speechSynthesis.onvoiceschanged = finish
+      window.speechSynthesis.getVoices?.()
+      setTimeout(() => {
+        if (settled) return
+        settled = true
+        window.speechSynthesis.removeEventListener?.('voiceschanged', finish)
+        resolve(window.speechSynthesis.getVoices?.() || [])
+      }, 900)
+    })
+  }
+
   function voiceScore(v) {
     const name = String(v.name || '').toLowerCase()
     let score = 0
@@ -629,15 +669,27 @@ export function useVoice({
   }
 
   function pickVoice() {
-    const opts = typeof getTtsOptions === 'function' ? getTtsOptions() : null
+    const opts = typeof getTtsOptions === 'function' ? getTtsOptions() || {} : {}
     const voices = window.speechSynthesis.getVoices?.() || []
     if (opts?.voiceURI) {
       const hit = voices.find((v) => v.voiceURI === opts.voiceURI)
       if (hit) return hit
     }
     if (opts?.voiceName) {
-      const hit = voices.find((v) => v.name === opts.voiceName)
-      if (hit) return hit
+      const want = normVoiceName(opts.voiceName)
+      const byName = voices.find((v) => normVoiceName(v.name) === want)
+      if (byName) return byName
+      const partial = voices.find(
+        (v) => normVoiceName(v.name).includes(want) || want.includes(normVoiceName(v.name)),
+      )
+      if (partial) return partial
+    }
+    if (opts?.voiceURI) {
+      const tail = String(opts.voiceURI).split(/[/\\]/).pop()?.toLowerCase() || ''
+      if (tail) {
+        const byTail = voices.find((v) => String(v.voiceURI).toLowerCase().includes(tail))
+        if (byTail) return byTail
+      }
     }
     const wantLang = opts?.lang || lang
     const es = voices.filter(
@@ -695,7 +747,7 @@ export function useVoice({
     void setCaptureLive(false).then(() => {
       if (gen !== ttsGeneration) return
       if (useNeural) speakNeuralChunk(next, gen)
-      else speakBrowserChunk(next, gen)
+      else void speakBrowserChunk(next, gen)
     })
   }
 
@@ -751,7 +803,7 @@ export function useVoice({
       clearTimeout(watchdog)
       cleanupAudio()
       if (typeof window !== 'undefined' && window.speechSynthesis) {
-        speakBrowserChunk(next, gen)
+        await speakBrowserChunk(next, gen)
       } else {
         ttsBusy = false
         onError?.('No pude reproducir la voz')
@@ -760,7 +812,9 @@ export function useVoice({
     }
   }
 
-  function speakBrowserChunk(next, gen) {
+  async function speakBrowserChunk(next, gen) {
+    if (gen !== ttsGeneration) return
+    await ensureVoicesLoaded()
     if (gen !== ttsGeneration) return
     const opts = typeof getTtsOptions === 'function' ? getTtsOptions() || {} : {}
     const utter = new SpeechSynthesisUtterance(next)

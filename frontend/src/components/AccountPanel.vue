@@ -180,6 +180,7 @@ function onVoiceSelect(e) {
   const uri = e.target.value
   const hit = voices.value.find((v) => v.uri === uri)
   patch({
+    ttsEngine: 'browser',
     voiceURI: uri,
     voiceName: hit?.name || '',
     lang: hit?.lang || prefs.value.lang,

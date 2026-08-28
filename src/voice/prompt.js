@@ -1,12 +1,19 @@
 /**
  * Prompt inicial para Whisper: sesga vocabulario y estilo del ecosistema Gara.
- * Whisper usa las últimas ~224 tokens como contexto léxico, no instrucciones.
+ * Whisper usa sobre todo los últimos ~224 tokens como contexto léxico.
  */
 export const DEFAULT_WHISPER_PROMPT =
   'Transcripción en español castellano. Usuario hablando con Gara, asistente personal. ' +
   'Apps: Gara, Mindra, iGym, QueFalta, Questly, Musametrica, MediaTools. ' +
-  'Ejemplos: añade leche a QueFalta, registra mi entrenamiento en iGym, ' +
-  'anota cómo me siento en Mindra, crea una tarea en Questly.';
+  'Ejemplos: añade leche a QueFalta, registra mi entrenamiento en iGym, anota cómo me siento en Mindra. ' +
+  'Conversación: charlar un rato, hablar contigo, cuéntame, qué tal, un momento, gracias, vale, perfecto, ' +
+  'explícame, ayúdame, recuérdame, apunta, anota, busca, abre, cierra, para, cancela.';
+
+/** Segundo intento cuando la primera pasada suena a homófono mal oído. */
+export const CONVERSATIONAL_WHISPER_PROMPT =
+  'Español de España. Usuario charlando con Gara. Frases habituales: charlar un rato, hablar un rato, ' +
+  'hablar contigo, cuéntame algo, qué tal estás, un momento por favor, gracias Gara, vale perfecto, ' +
+  'explícamelo, ayúdame con, recuérdame que, apunta en Mindra, registra en iGym, añade en QueFalta.';
 
 const APP_LABELS = {
   mindra: 'Mindra',
@@ -17,7 +24,7 @@ const APP_LABELS = {
   mediatools: 'MediaTools',
 };
 
-export function buildWhisperPrompt(extra = '', linkedApps = []) {
+export function buildWhisperPrompt(extra = '', linkedApps = [], { conversational = false } = {}) {
   const custom = String(extra || '').trim();
   if (custom) return custom.slice(0, 800);
 
@@ -28,8 +35,16 @@ export function buildWhisperPrompt(extra = '', linkedApps = []) {
   }
   if (apps.length <= 1) apps.push(...Object.values(APP_LABELS));
 
-  return (
+  const base =
     `Transcripción en español castellano. Usuario hablando con Gara. Apps: ${apps.join(', ')}. ` +
-    'Ejemplos: añade leche a QueFalta, registra mi entrenamiento en iGym, anota en Mindra.'
-  ).slice(0, 800);
+    'Ejemplos: añade leche a QueFalta, registra mi entrenamiento en iGym, anota en Mindra, crea tarea en Questly.';
+
+  const tail =
+    ' charlar un rato, hablar contigo, cuéntame, qué tal, un momento, gracias, vale, perfecto, ' +
+    'explícame, ayúdame, recuérdame, apunta, anota, busca, abre.';
+
+  if (conversational) {
+    return (CONVERSATIONAL_WHISPER_PROMPT + ' ' + tail).slice(0, 800);
+  }
+  return (base + tail).slice(0, 800);
 }

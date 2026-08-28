@@ -113,7 +113,8 @@ router.post('/voice/transcribe', async (req, res) => {
     }
     const links = getDecryptedLinks(req.garaUser.id);
     const linkedApps = Object.keys(links || {}).filter((k) => links[k]);
-    const text = await transcribeAudioBuffer(buffer, mime, { linkedApps });
+    const context = Array.isArray(req.body?.context) ? req.body.context : [];
+    const text = await transcribeAudioBuffer(buffer, mime, { linkedApps, context });
     res.json({ text });
   } catch (err) {
     console.error(err);

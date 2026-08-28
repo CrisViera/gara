@@ -360,7 +360,6 @@ function onStageActivate() {
 }
 
 .listen {
-  width: 52%;
   gap: 0.2rem;
 }
 .listen i {
@@ -379,7 +378,6 @@ function onStageActivate() {
 }
 
 .speak {
-  width: 58%;
   gap: 0.16rem;
 }
 .speak i {

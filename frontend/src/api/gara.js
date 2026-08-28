@@ -111,14 +111,14 @@ export async function saveMemory(memory) {
   return request('/api/memory', { method: 'PUT', body: { memory } })
 }
 
-export async function transcribeAudio(blob) {
+export async function transcribeAudio(blob, { context = [] } = {}) {
   const audio = await blobToBase64(blob)
   const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), 18000)
+  const timer = setTimeout(() => ctrl.abort(), 28000)
   try {
     return await request('/api/voice/transcribe', {
       method: 'POST',
-      body: { audio, mime: blob.type || 'audio/webm' },
+      body: { audio, mime: blob.type || 'audio/webm', context },
       signal: ctrl.signal,
     })
   } catch (err) {
