@@ -7,9 +7,11 @@ const defaults = () => ({
   micOn: false,
   cameraOn: false,
   ttsOn: true,
+  ttsEngine: 'neural',
+  neuralVoice: 'es-ES-ElviraNeural',
   voiceURI: '',
   voiceName: '',
-  rate: 1,
+  rate: 0.95,
   pitch: 1,
   lang: 'es-ES',
   /** 'right' = diestro, 'left' = zurdo */
@@ -34,9 +36,11 @@ function read() {
     return {
       ...defaults(),
       ...raw,
-      rate: clamp(Number(raw.rate) || 1, 0.7, 1.4),
+      rate: clamp(Number(raw.rate) || 0.95, 0.7, 1.4),
       pitch: clamp(Number(raw.pitch) || 1, 0.7, 1.3),
       lang: String(raw.lang || 'es-ES').slice(0, 16),
+      ttsEngine: raw.ttsEngine === 'browser' ? 'browser' : 'neural',
+      neuralVoice: String(raw.neuralVoice || 'es-ES-ElviraNeural').slice(0, 80),
       voiceURI: String(raw.voiceURI || '').slice(0, 200),
       voiceName: String(raw.voiceName || '').slice(0, 120),
       locationOn: Boolean(raw.locationOn),
@@ -126,6 +130,8 @@ export function useDevicePrefs() {
             rate: voice.rate ?? prefs.value.rate,
             pitch: voice.pitch ?? prefs.value.pitch,
             lang: voice.lang ?? prefs.value.lang,
+            ttsEngine: voice.ttsEngine ?? prefs.value.ttsEngine,
+            neuralVoice: voice.neuralVoice ?? prefs.value.neuralVoice,
           }
         : {}),
     })
@@ -146,6 +152,8 @@ export function useDevicePrefs() {
         rate: p.rate,
         pitch: p.pitch,
         lang: p.lang,
+        ttsEngine: p.ttsEngine,
+        neuralVoice: p.neuralVoice,
       },
     }
   }

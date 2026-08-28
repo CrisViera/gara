@@ -131,6 +131,30 @@ export async function transcribeAudio(blob) {
   }
 }
 
+export async function fetchNeuralVoices() {
+  const data = await request('/api/voice/voices')
+  return Array.isArray(data?.voices) ? data.voices : []
+}
+
+export async function synthesizeSpeech(text, { voice, rate, pitch } = {}) {
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 15000)
+  try {
+    return await request('/api/voice/speak', {
+      method: 'POST',
+      body: { text, voice, rate, pitch },
+      signal: ctrl.signal,
+    })
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error('La síntesis de voz tardó demasiado')
+    }
+    throw err
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()

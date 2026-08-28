@@ -1,5 +1,6 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { fetchNeuralVoices } from '../api/gara.js'
 import { useAuth } from '../composables/useAuth.js'
 import { useDevicePrefs, useSpeechVoices } from '../composables/useDevicePrefs.js'
 import { useLocation } from '../composables/useLocation.js'
@@ -32,6 +33,19 @@ const { isDark, toggle: toggleTheme } = useTheme()
 const geo = useLocation()
 const { prefs, patch } = useDevicePrefs()
 const { voices, refresh: refreshVoices } = useSpeechVoices()
+const neuralVoices = ref([])
+
+async function loadNeuralVoices() {
+  try {
+    neuralVoices.value = await fetchNeuralVoices()
+  } catch {
+    neuralVoices.value = []
+  }
+}
+
+onMounted(() => {
+  loadNeuralVoices()
+})
 
 const selected = ref('')
 const identifier = ref('')
@@ -150,6 +164,16 @@ async function toggleCamera() {
     patch({ cameraOn: false })
     persistDevice()
   }
+}
+
+function onEngineSelect(e) {
+  patch({ ttsEngine: e.target.value === 'browser' ? 'browser' : 'neural' })
+  persistDevice()
+}
+
+function onNeuralVoiceSelect(e) {
+  patch({ neuralVoice: e.target.value })
+  persistDevice()
 }
 
 function onVoiceSelect(e) {
@@ -428,6 +452,22 @@ async function logout() {
       <section class="voice-prefs">
         <p class="kicker">Voz de Gara</p>
         <label class="field">
+          Motor
+          <select :value="prefs.ttsEngine" @change="onEngineSelect">
+            <option value="neural">Natural (recomendada)</option>
+            <option value="browser">Navegador (básica)</option>
+          </select>
+        </label>
+        <label v-if="prefs.ttsEngine !== 'browser'" class="field">
+          Voz
+          <select :value="prefs.neuralVoice" @change="onNeuralVoiceSelect">
+            <option v-if="!neuralVoices.length" value="es-ES-ElviraNeural">Elvira (España)</option>
+            <option v-for="v in neuralVoices" :key="v.id" :value="v.id">
+              {{ v.name }} ({{ v.locale }})
+            </option>
+          </select>
+        </label>
+        <label v-else class="field">
           Voz
           <select :value="prefs.voiceURI" @change="onVoiceSelect">
             <option value="">Automática (español)</option>

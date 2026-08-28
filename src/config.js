@@ -54,6 +54,8 @@ export const config = {
   groqWhisperModel: process.env.GROQ_WHISPER_MODEL || 'whisper-large-v3',
   groqWhisperLanguage: process.env.GROQ_WHISPER_LANGUAGE || 'es',
   groqWhisperPrompt: process.env.GROQ_WHISPER_PROMPT || '',
+  /** Voz neural TTS (Microsoft Edge). */
+  garaTtsVoice: process.env.GARA_TTS_VOICE || 'es-ES-ElviraNeural',
   planHistoryLimit: Number(process.env.GARA_PLAN_HISTORY || 28),
   synthHistoryLimit: Number(process.env.GARA_SYNTH_HISTORY || 16),
   planMaxTokens: Number(process.env.GARA_PLAN_MAX_TOKENS_CTX || 7000),

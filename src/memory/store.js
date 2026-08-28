@@ -132,9 +132,11 @@ function sanitizeVoicePrefs(raw) {
   return {
     voiceURI: String(v.voiceURI || '').slice(0, 200),
     voiceName: String(v.voiceName || '').slice(0, 120),
-    rate: Number.isFinite(rate) ? Math.min(1.4, Math.max(0.7, rate)) : 1,
+    rate: Number.isFinite(rate) ? Math.min(1.4, Math.max(0.7, rate)) : 0.95,
     pitch: Number.isFinite(pitch) ? Math.min(1.3, Math.max(0.7, pitch)) : 1,
     lang: String(v.lang || 'es-ES').slice(0, 16) || 'es-ES',
+    ttsEngine: v.ttsEngine === 'browser' ? 'browser' : 'neural',
+    neuralVoice: String(v.neuralVoice || 'es-ES-ElviraNeural').slice(0, 80),
   }
 }
 

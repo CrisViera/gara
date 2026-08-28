@@ -10,6 +10,7 @@ import { getDecryptedLinks } from '../identity/store.js';
 import { buildGreeting } from '../present/greeting.js';
 import { suggestTitle } from '../present/title.js';
 import { transcribeAudioBuffer } from '../voice/transcribe.js';
+import { listSpanishNeuralVoices, synthesizeSpeech } from '../voice/speak.js';
 
 const router = Router();
 
@@ -117,6 +118,34 @@ router.post('/voice/transcribe', async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(err.status || 500).json({ error: err.message || 'No pude transcribir.' });
+  }
+});
+
+router.get('/voice/voices', async (_req, res) => {
+  try {
+    const voices = await listSpanishNeuralVoices();
+    res.json({ voices });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message || 'No pude listar voces.' });
+  }
+});
+
+router.post('/voice/speak', async (req, res) => {
+  try {
+    const text = String(req.body?.text || '').trim();
+    if (!text) {
+      return res.status(400).json({ error: 'Falta el texto.' });
+    }
+    const result = await synthesizeSpeech(text, {
+      voice: req.body?.voice,
+      rate: req.body?.rate,
+      pitch: req.body?.pitch,
+    });
+    res.json(result);
+  } catch (err) {
+    console.error(err);
+    res.status(err.status || 500).json({ error: err.message || 'No pude sintetizar voz.' });
   }
 });
 

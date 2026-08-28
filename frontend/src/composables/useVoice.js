@@ -73,6 +73,7 @@ function waitMs(ms) {
 export function useVoice({
   lang = 'es-ES',
   transcribe,
+  synthesize,
   onPartial,
   onFinal,
   onError,
@@ -112,6 +113,8 @@ export function useVoice({
   let calibrating = false
   let calibSamples = []
   let calibStartedAt = 0
+  let activeAudio = null
+  let activeObjectUrl = null
 
   function setState(next) {
     if (state === next) return
@@ -566,6 +569,31 @@ export function useVoice({
     setState('idle')
   }
 
+  function cleanupAudio() {
+    if (activeAudio) {
+      try {
+        activeAudio.pause()
+        activeAudio.src = ''
+      } catch {
+        /* ignore */
+      }
+      activeAudio = null
+    }
+    if (activeObjectUrl) {
+      URL.revokeObjectURL(activeObjectUrl)
+      activeObjectUrl = null
+    }
+  }
+
+  function voiceScore(v) {
+    const name = String(v.name || '').toLowerCase()
+    let score = 0
+    if (/premium|enhanced|neural|natural|google|microsoft|online/i.test(name)) score += 4
+    if (v.localService === false) score += 2
+    if (/monica|paulina|lucia|elvira|helena|laura|sabina|mujer|female/i.test(name)) score += 1
+    return score
+  }
+
   function pickVoice() {
     const opts = typeof getTtsOptions === 'function' ? getTtsOptions() : null
     const voices = window.speechSynthesis.getVoices?.() || []
@@ -583,11 +611,8 @@ export function useVoice({
         new RegExp(`^${String(wantLang).slice(0, 2)}`, 'i').test(v.lang) ||
         /spanish|español/i.test(v.name),
     )
-    return (
-      es.find((v) => /female|mujer|monica|paulina|lucia|sabina|google español/i.test(v.name)) ||
-      es[0] ||
-      null
-    )
+    const ranked = [...es].sort((a, b) => voiceScore(b) - voiceScore(a))
+    return ranked[0] || es[0] || null
   }
 
   function clearTtsKeepAlive() {
@@ -633,8 +658,68 @@ export function useVoice({
     setState('speaking')
     void setCaptureLive(false).then(() => {
       if (gen !== ttsGeneration) return
-      speakBrowserChunk(next, gen)
+      const opts = typeof getTtsOptions === 'function' ? getTtsOptions() || {} : {}
+      const useNeural = opts.ttsEngine !== 'browser' && typeof synthesize === 'function'
+      if (useNeural) speakNeuralChunk(next, gen)
+      else speakBrowserChunk(next, gen)
     })
+  }
+
+  function speakNeuralChunk(next, gen) {
+    if (gen !== ttsGeneration) return
+    const opts = typeof getTtsOptions === 'function' ? getTtsOptions() || {} : {}
+    let finished = false
+    const finish = () => {
+      if (finished || gen !== ttsGeneration) return
+      finished = true
+      clearTimeout(watchdog)
+      cleanupAudio()
+      ttsBusy = false
+      pumpTts()
+    }
+    const watchdog = setTimeout(finish, Math.min(45000, Math.max(8000, next.length * 180)))
+    synthesize?.(next, {
+      voice: opts.neuralVoice,
+      rate: opts.rate,
+      pitch: opts.pitch,
+    })
+      .then((result) => {
+        if (finished || gen !== ttsGeneration) return
+        const mime = result?.mime || 'audio/mpeg'
+        const b64 = result?.audio
+        if (!b64) {
+          finished = true
+          clearTimeout(watchdog)
+          speakBrowserChunk(next, gen)
+          return
+        }
+        const binary = atob(b64)
+        const bytes = new Uint8Array(binary.length)
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+        const blob = new Blob([bytes], { type: mime })
+        activeObjectUrl = URL.createObjectURL(blob)
+        activeAudio = new Audio(activeObjectUrl)
+        activeAudio.onended = finish
+        activeAudio.onerror = () => {
+          finished = true
+          clearTimeout(watchdog)
+          cleanupAudio()
+          speakBrowserChunk(next, gen)
+        }
+        return activeAudio.play()
+      })
+      .then(() => {
+        if (finished || gen !== ttsGeneration) return
+        paused = false
+        setState('speaking')
+      })
+      .catch(() => {
+        if (finished || gen !== ttsGeneration) return
+        finished = true
+        clearTimeout(watchdog)
+        cleanupAudio()
+        speakBrowserChunk(next, gen)
+      })
   }
 
   function speakBrowserChunk(next, gen) {
@@ -644,10 +729,10 @@ export function useVoice({
     utter.lang = opts.lang || lang
     const rate = Number(opts.rate)
     utter.rate = Number.isFinite(rate)
-      ? Math.min(1.4, Math.max(0.7, rate))
+      ? Math.min(1.35, Math.max(0.75, rate))
       : isIos()
-        ? 1
-        : 1.12
+        ? 0.95
+        : 0.95
     const pitch = Number(opts.pitch)
     utter.pitch = Number.isFinite(pitch) ? Math.min(1.3, Math.max(0.7, pitch)) : 1
     utter.volume = 1
@@ -706,6 +791,7 @@ export function useVoice({
     ttsBusy = false
     resumeAfterTts = false
     clearTtsKeepAlive()
+    cleanupAudio()
     if (typeof window !== 'undefined' && window.speechSynthesis) {
       window.speechSynthesis.cancel()
     }

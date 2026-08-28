@@ -12,6 +12,7 @@ import {
   sendChat,
   sendChatStream,
   transcribeAudio,
+  synthesizeSpeech,
   undoRemoteAction,
   exportAccount,
   deleteAccount,
@@ -106,6 +107,149 @@ async function toggleSidebar() {
     syncBubbleOrigin()
   }
 }
+
+const SIDEBAR_EDGE = 28
+const SIDEBAR_OPEN_RATIO = 0.34
+const sidebarDragging = ref(false)
+const sidebarDragOffset = ref(0)
+let sidebarDragPointerId = null
+let sidebarDragStartX = 0
+let sidebarDragStartY = 0
+let sidebarDragBase = 0
+let sidebarDragWidth = 300
+/** @type {'x' | 'y' | null} */
+let sidebarDragAxis = null
+/** @type {{ pointerId: number, x: number, y: number } | null} */
+let sidebarPendingClose = null
+
+function sidebarFromLeft() {
+  return handedness.value !== 'left'
+}
+
+function getSidebarWidth() {
+  if (typeof window === 'undefined') return 300
+  return Math.min(Math.round(window.innerWidth * 0.86), 340)
+}
+
+function sidebarDragStyle() {
+  if (!isCompact.value || !sidebarDragging.value) return undefined
+  const offset = sidebarDragOffset.value
+  if (sidebarFromLeft()) {
+    return { transform: `translateX(calc(-100% - 18px + ${offset}px))` }
+  }
+  return { transform: `translateX(calc(100% + 18px - ${offset}px))` }
+}
+
+function resetSidebarDrag() {
+  sidebarDragging.value = false
+  sidebarDragOffset.value = 0
+  sidebarDragPointerId = null
+  sidebarDragAxis = null
+  sidebarPendingClose = null
+  appRoot.value?.style.removeProperty('--sidebar-progress')
+}
+
+function beginSidebarDrag(e, base) {
+  sidebarDragPointerId = e.pointerId
+  sidebarDragStartX = e.clientX
+  sidebarDragStartY = e.clientY
+  sidebarDragAxis = null
+  sidebarDragBase = base
+  sidebarDragWidth = getSidebarWidth()
+  sidebarDragging.value = true
+  sidebarDragOffset.value = base
+  sidebarPendingClose = null
+  try {
+    appRoot.value?.setPointerCapture(e.pointerId)
+  } catch {
+    /* ignore */
+  }
+}
+
+function onSidebarGestureStart(e) {
+  if (!isCompact.value) return
+  if (accountOpen.value || showOnboarding.value || showAnalytics.value) return
+  if (e.pointerType === 'mouse' && e.button !== 0) return
+
+  const t = e.target
+  if (t?.closest?.('.account-panel, .voice-hud, .onboard, .overlay:not(.scrim), .analytics')) return
+  if (t?.closest?.('.conv-row')) return
+
+  const fromLeft = sidebarFromLeft()
+  const inEdge = fromLeft ? e.clientX <= SIDEBAR_EDGE : e.clientX >= window.innerWidth - SIDEBAR_EDGE
+
+  if (!sidebarOpen.value && inEdge) {
+    beginSidebarDrag(e, 0)
+    return
+  }
+
+  if (sidebarOpen.value) {
+    if (t?.closest?.('.scrim')) {
+      beginSidebarDrag(e, sidebarDragWidth)
+      return
+    }
+    if (t?.closest?.('.sidebar') && !t?.closest?.('.conv-row, .conv-search input, button, a, select')) {
+      beginSidebarDrag(e, sidebarDragWidth)
+      return
+    }
+    if (t?.closest?.('.main .stage, .main .thread, .main .topbar, .main .composer')) {
+      sidebarPendingClose = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
+    }
+  }
+}
+
+function onSidebarGestureMove(e) {
+  if (sidebarPendingClose && e.pointerId === sidebarPendingClose.pointerId && !sidebarDragging.value) {
+    const dx = e.clientX - sidebarPendingClose.x
+    const dy = e.clientY - sidebarPendingClose.y
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return
+    if (Math.abs(dx) <= Math.abs(dy) * 1.15) {
+      sidebarPendingClose = null
+      return
+    }
+    const closing = sidebarFromLeft() ? dx < 0 : dx > 0
+    if (!closing) {
+      sidebarPendingClose = null
+      return
+    }
+    beginSidebarDrag(e, sidebarDragWidth)
+  }
+
+  if (!sidebarDragging.value || e.pointerId !== sidebarDragPointerId) return
+
+  const dx = e.clientX - sidebarDragStartX
+  const dy = e.clientY - sidebarDragStartY
+  if (!sidebarDragAxis) {
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+    sidebarDragAxis = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'x' : 'y'
+  }
+  if (sidebarDragAxis !== 'x') return
+
+  const signedDx = sidebarFromLeft() ? dx : -dx
+  const offset = Math.max(0, Math.min(sidebarDragWidth, sidebarDragBase + signedDx))
+  sidebarDragOffset.value = offset
+  appRoot.value?.style.setProperty('--sidebar-progress', String(offset / sidebarDragWidth))
+}
+
+function onSidebarGestureEnd(e) {
+  if (sidebarPendingClose?.pointerId === e.pointerId) sidebarPendingClose = null
+  if (!sidebarDragging.value || (e.pointerId !== sidebarDragPointerId && e.type !== 'pointercancel')) return
+
+  try {
+    appRoot.value?.releasePointerCapture(sidebarDragPointerId)
+  } catch {
+    /* ignore */
+  }
+
+  const threshold = sidebarDragWidth * SIDEBAR_OPEN_RATIO
+  const shouldOpen = sidebarDragOffset.value >= threshold
+  sidebarOpen.value = shouldOpen
+  if (shouldOpen) {
+    void nextTick(syncBubbleOrigin)
+  }
+  resetSidebarDrag()
+}
+
 const menuOpenId = ref(null)
 const swipeOpenId = ref(null)
 const swipeDragId = ref(null)
@@ -333,7 +477,10 @@ function pullSentences(buf) {
 const voice = useVoice({
   lang: 'es-ES',
   transcribe: transcribeAudio,
+  synthesize: synthesizeSpeech,
   getTtsOptions: () => ({
+    ttsEngine: devicePrefs.prefs.value.ttsEngine,
+    neuralVoice: devicePrefs.prefs.value.neuralVoice,
     voiceURI: devicePrefs.prefs.value.voiceURI,
     voiceName: devicePrefs.prefs.value.voiceName,
     rate: devicePrefs.prefs.value.rate,
@@ -1882,9 +2029,14 @@ function formatTime(ts) {
     ref="appRoot"
     class="app"
     :data-sidebar="sidebarOpen ? 'open' : 'closed'"
+    :data-sidebar-dragging="sidebarDragging ? 'true' : 'false'"
     :data-hand="handedness"
     :data-voice="voiceMode"
     :data-mood="chatMood"
+    @pointerdown="onSidebarGestureStart"
+    @pointermove="onSidebarGestureMove"
+    @pointerup="onSidebarGestureEnd"
+    @pointercancel="onSidebarGestureEnd"
   >
     <Transition name="onboard">
       <Onboarding v-if="showOnboarding" @done="finishOnboarding" />
@@ -1919,7 +2071,7 @@ function formatTime(ts) {
       />
     </Transition>
 
-    <aside class="sidebar">
+    <aside class="sidebar" :style="sidebarDragStyle()">
       <div v-if="isCompact" class="side-top">
         <button
           type="button"
@@ -3204,6 +3356,7 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   max-height: 100%;
   overflow: hidden;
   padding: var(--pad) var(--pad) 1.15rem;
+  touch-action: pan-y;
 }
 
 .brand-block {
@@ -4528,6 +4681,24 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
     z-index: 20;
     background: rgba(45, 63, 77, 0.28);
     backdrop-filter: blur(2px);
+    touch-action: none;
+  }
+
+  .app[data-sidebar-dragging='true'] .sidebar {
+    transition: none !important;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .app[data-sidebar-dragging='true'] .scrim {
+    display: block;
+    transition: none !important;
+    opacity: calc(0.12 + var(--sidebar-progress, 0) * 0.28);
+  }
+
+  .app[data-sidebar-dragging='true'][data-sidebar='closed'] .sidebar {
+    visibility: visible;
+    pointer-events: none;
   }
 
   .sidebar {
