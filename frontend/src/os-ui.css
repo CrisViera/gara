@@ -1071,6 +1071,19 @@ html[data-ui='glass'] #app .fan-leave-active .attach-opt {
     left: auto;
     right: 0.5rem;
   }
+
+  html[data-ui='glass'] #app .app[data-sidebar-dragging='true'] .sidebar {
+    clip-path: none !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    transition: none !important;
+    transform: translateX(calc(-100% - 18px + var(--sidebar-drag-x, 0px))) !important;
+  }
+
+  html[data-ui='glass'] #app .app[data-hand='left'][data-sidebar-dragging='true'] .sidebar {
+    transform: translateX(calc(100% + 18px - var(--sidebar-drag-x, 0px))) !important;
+  }
 }
 
 @media (max-width: 959px) and (prefers-reduced-motion: reduce) {

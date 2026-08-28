@@ -60,6 +60,8 @@ const RMS_BARGE = 0.14
 const BARGE_FRAMES = 12
 const RECORDER_STOP_MS = 1600
 const THINKING_MAX_MS = 25000
+const SILENT_MP3 =
+  'data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4LjEwAAAAAAAAAAAAAAA//tQxAA8AAA0gAAAAABTEFNRTMuOTguMTAApDAAAAAAAAAA//tQxBUAAADSAAAAABMMTAw//tQxA4AAADSAAAAABMMTAw'
 
 function isIos() {
   if (typeof navigator === 'undefined') return false
@@ -184,8 +186,7 @@ export function useVoice({
   }
 
   async function unlockAudio() {
-    if (audioUnlocked || typeof window === 'undefined') return
-    audioUnlocked = true
+    if (typeof window === 'undefined') return false
     try {
       window.speechSynthesis?.getVoices?.()
       const silent = new SpeechSynthesisUtterance(' ')
@@ -194,23 +195,56 @@ export function useVoice({
       silent.lang = lang
       window.speechSynthesis?.speak(silent)
     } catch {
-      audioUnlocked = false
+      /* ignore */
     }
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext
-      if (!Ctx) return
-      const ctx = new Ctx()
-      const buf = ctx.createBuffer(1, 1, 22050)
-      const src = ctx.createBufferSource()
-      src.buffer = buf
-      src.connect(ctx.destination)
-      src.start(0)
-      if (ctx.state === 'suspended') await ctx.resume()
-      await waitMs(20)
-      await ctx.close()
+      if (Ctx) {
+        const ctx = new Ctx()
+        const buf = ctx.createBuffer(1, 1, 22050)
+        const src = ctx.createBufferSource()
+        src.buffer = buf
+        src.connect(ctx.destination)
+        src.start(0)
+        if (ctx.state === 'suspended') await ctx.resume()
+        await waitMs(20)
+        await ctx.close()
+      }
     } catch {
-      /* el desbloqueo del TTS ya basta */
+      /* ignore */
     }
+    try {
+      const probe = new Audio(SILENT_MP3)
+      probe.volume = 0.001
+      await probe.play()
+      probe.pause()
+      audioUnlocked = true
+      return true
+    } catch {
+      audioUnlocked = false
+      return false
+    }
+  }
+
+  async function preparePlayback() {
+    return unlockAudio()
+  }
+
+  async function playAudioBlob(blob, gen) {
+    cleanupAudio()
+    activeObjectUrl = URL.createObjectURL(blob)
+    activeAudio = new Audio(activeObjectUrl)
+    await new Promise((resolve, reject) => {
+      if (gen !== ttsGeneration) {
+        reject(new Error('cancelled'))
+        return
+      }
+      const fail = () => reject(new Error('audio-play'))
+      activeAudio.onended = resolve
+      activeAudio.onerror = fail
+      const p = activeAudio.play()
+      if (p?.catch) p.catch(fail)
+    })
   }
 
   async function setCaptureLive(on) {
@@ -636,7 +670,9 @@ export function useVoice({
       notifyIdle()
       return
     }
-    if (typeof window === 'undefined' || !window.speechSynthesis) {
+    const opts = typeof getTtsOptions === 'function' ? getTtsOptions() || {} : {}
+    const useNeural = opts.ttsEngine !== 'browser' && typeof synthesize === 'function'
+    if (!useNeural && (typeof window === 'undefined' || !window.speechSynthesis)) {
       ttsQueue = []
       ttsBusy = false
       void setCaptureLive(true)
@@ -658,14 +694,12 @@ export function useVoice({
     setState('speaking')
     void setCaptureLive(false).then(() => {
       if (gen !== ttsGeneration) return
-      const opts = typeof getTtsOptions === 'function' ? getTtsOptions() || {} : {}
-      const useNeural = opts.ttsEngine !== 'browser' && typeof synthesize === 'function'
       if (useNeural) speakNeuralChunk(next, gen)
       else speakBrowserChunk(next, gen)
     })
   }
 
-  function speakNeuralChunk(next, gen) {
+  async function speakNeuralChunk(next, gen) {
     if (gen !== ttsGeneration) return
     const opts = typeof getTtsOptions === 'function' ? getTtsOptions() || {} : {}
     let finished = false
@@ -678,48 +712,52 @@ export function useVoice({
       pumpTts()
     }
     const watchdog = setTimeout(finish, Math.min(45000, Math.max(8000, next.length * 180)))
-    synthesize?.(next, {
-      voice: opts.neuralVoice,
-      rate: opts.rate,
-      pitch: opts.pitch,
-    })
-      .then((result) => {
-        if (finished || gen !== ttsGeneration) return
-        const mime = result?.mime || 'audio/mpeg'
-        const b64 = result?.audio
-        if (!b64) {
-          finished = true
-          clearTimeout(watchdog)
-          speakBrowserChunk(next, gen)
-          return
-        }
-        const binary = atob(b64)
-        const bytes = new Uint8Array(binary.length)
-        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-        const blob = new Blob([bytes], { type: mime })
-        activeObjectUrl = URL.createObjectURL(blob)
-        activeAudio = new Audio(activeObjectUrl)
-        activeAudio.onended = finish
-        activeAudio.onerror = () => {
-          finished = true
-          clearTimeout(watchdog)
-          cleanupAudio()
-          speakBrowserChunk(next, gen)
-        }
-        return activeAudio.play()
+
+    const synthOnce = () =>
+      synthesize?.(next, {
+        voice: opts.neuralVoice,
+        rate: opts.rate,
+        pitch: opts.pitch,
       })
-      .then(() => {
-        if (finished || gen !== ttsGeneration) return
-        paused = false
-        setState('speaking')
-      })
-      .catch(() => {
-        if (finished || gen !== ttsGeneration) return
-        finished = true
-        clearTimeout(watchdog)
-        cleanupAudio()
+
+    try {
+      let result = await synthOnce()
+      if (gen !== ttsGeneration || finished) return
+      let b64 = result?.audio
+      if (!b64) {
+        result = await synthOnce()
+        b64 = result?.audio
+      }
+      if (!b64) throw new Error('empty-audio')
+
+      const mime = result?.mime || 'audio/mpeg'
+      const binary = atob(b64)
+      const bytes = new Uint8Array(binary.length)
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+      const blob = new Blob([bytes], { type: mime })
+
+      try {
+        await playAudioBlob(blob, gen)
+      } catch {
+        await unlockAudio()
+        await playAudioBlob(blob, gen)
+      }
+
+      if (finished || gen !== ttsGeneration) return
+      finish()
+    } catch {
+      if (finished || gen !== ttsGeneration) return
+      finished = true
+      clearTimeout(watchdog)
+      cleanupAudio()
+      if (typeof window !== 'undefined' && window.speechSynthesis) {
         speakBrowserChunk(next, gen)
-      })
+      } else {
+        ttsBusy = false
+        onError?.('No pude reproducir la voz')
+        pumpTts()
+      }
+    }
   }
 
   function speakBrowserChunk(next, gen) {
@@ -806,6 +844,7 @@ export function useVoice({
       if (resumeListen && wantListen) resumeListening()
       return false
     }
+    await preparePlayback()
     ttsGeneration += 1
     ttsQueue = []
     ttsBusy = false
@@ -845,6 +884,7 @@ export function useVoice({
     enqueueSpeak,
     flushSpeak,
     commitNow: () => commitUtterance(),
+    preparePlayback,
     destroy,
     get state() {
       return state

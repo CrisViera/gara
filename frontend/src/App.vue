@@ -109,7 +109,8 @@ async function toggleSidebar() {
 }
 
 const SIDEBAR_EDGE = 28
-const SIDEBAR_OPEN_RATIO = 0.34
+const SIDEBAR_OPEN_RATIO = 0.28
+const SIDEBAR_CLOSE_RATIO = 0.52
 const sidebarDragging = ref(false)
 const sidebarDragOffset = ref(0)
 let sidebarDragPointerId = null
@@ -117,10 +118,12 @@ let sidebarDragStartX = 0
 let sidebarDragStartY = 0
 let sidebarDragBase = 0
 let sidebarDragWidth = 300
+let sidebarDidDrag = false
 /** @type {'x' | 'y' | null} */
 let sidebarDragAxis = null
 /** @type {{ pointerId: number, x: number, y: number } | null} */
 let sidebarPendingClose = null
+let sidebarDragListeners = false
 
 function sidebarFromLeft() {
   return handedness.value !== 'left'
@@ -131,13 +134,27 @@ function getSidebarWidth() {
   return Math.min(Math.round(window.innerWidth * 0.86), 340)
 }
 
-function sidebarDragStyle() {
-  if (!isCompact.value || !sidebarDragging.value) return undefined
-  const offset = sidebarDragOffset.value
-  if (sidebarFromLeft()) {
-    return { transform: `translateX(calc(-100% - 18px + ${offset}px))` }
-  }
-  return { transform: `translateX(calc(100% + 18px - ${offset}px))` }
+function syncSidebarDragCss(offset) {
+  if (!appRoot.value) return
+  const w = sidebarDragWidth || getSidebarWidth()
+  appRoot.value.style.setProperty('--sidebar-drag-x', `${offset}px`)
+  appRoot.value.style.setProperty('--sidebar-progress', String(w ? offset / w : 0))
+}
+
+function attachSidebarDragListeners() {
+  if (sidebarDragListeners || typeof window === 'undefined') return
+  sidebarDragListeners = true
+  window.addEventListener('pointermove', onSidebarGestureMove, { passive: false })
+  window.addEventListener('pointerup', onSidebarGestureEnd)
+  window.addEventListener('pointercancel', onSidebarGestureEnd)
+}
+
+function detachSidebarDragListeners() {
+  if (!sidebarDragListeners || typeof window === 'undefined') return
+  sidebarDragListeners = false
+  window.removeEventListener('pointermove', onSidebarGestureMove)
+  window.removeEventListener('pointerup', onSidebarGestureEnd)
+  window.removeEventListener('pointercancel', onSidebarGestureEnd)
 }
 
 function resetSidebarDrag() {
@@ -146,6 +163,8 @@ function resetSidebarDrag() {
   sidebarDragPointerId = null
   sidebarDragAxis = null
   sidebarPendingClose = null
+  detachSidebarDragListeners()
+  appRoot.value?.style.removeProperty('--sidebar-drag-x')
   appRoot.value?.style.removeProperty('--sidebar-progress')
 }
 
@@ -158,12 +177,23 @@ function beginSidebarDrag(e, base) {
   sidebarDragWidth = getSidebarWidth()
   sidebarDragging.value = true
   sidebarDragOffset.value = base
+  sidebarDidDrag = false
   sidebarPendingClose = null
+  syncSidebarDragCss(base)
+  attachSidebarDragListeners()
   try {
-    appRoot.value?.setPointerCapture(e.pointerId)
+    appRoot.value?.setPointerCapture?.(e.pointerId)
   } catch {
-    /* ignore */
+    /* Safari a veces falla; usamos listeners en window */
   }
+}
+
+function onScrimClick() {
+  if (sidebarDidDrag) {
+    sidebarDidDrag = false
+    return
+  }
+  sidebarOpen.value = false
 }
 
 function onSidebarGestureStart(e) {
@@ -183,18 +213,22 @@ function onSidebarGestureStart(e) {
     return
   }
 
-  if (sidebarOpen.value) {
-    if (t?.closest?.('.scrim')) {
-      beginSidebarDrag(e, sidebarDragWidth)
-      return
-    }
-    if (t?.closest?.('.sidebar') && !t?.closest?.('.conv-row, .conv-search input, button, a, select')) {
-      beginSidebarDrag(e, sidebarDragWidth)
-      return
-    }
-    if (t?.closest?.('.main .stage, .main .thread, .main .topbar, .main .composer')) {
-      sidebarPendingClose = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
-    }
+  if (!sidebarOpen.value) return
+
+  if (t?.closest?.('.scrim')) {
+    beginSidebarDrag(e, getSidebarWidth())
+    return
+  }
+
+  if (t?.closest?.('.sidebar') && !t?.closest?.('.conv-row, .conv-search input, button, a, select')) {
+    beginSidebarDrag(e, getSidebarWidth())
+    return
+  }
+
+  if (t?.closest?.('.main')) {
+    if (t?.closest?.('input, textarea, select, button, a, .attach-wrap, .msg-more, .composer')) return
+    sidebarPendingClose = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
+    attachSidebarDragListeners()
   }
 }
 
@@ -202,8 +236,8 @@ function onSidebarGestureMove(e) {
   if (sidebarPendingClose && e.pointerId === sidebarPendingClose.pointerId && !sidebarDragging.value) {
     const dx = e.clientX - sidebarPendingClose.x
     const dy = e.clientY - sidebarPendingClose.y
-    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return
-    if (Math.abs(dx) <= Math.abs(dy) * 1.15) {
+    if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return
+    if (Math.abs(dx) <= Math.abs(dy) * 1.1) {
       sidebarPendingClose = null
       return
     }
@@ -212,7 +246,7 @@ function onSidebarGestureMove(e) {
       sidebarPendingClose = null
       return
     }
-    beginSidebarDrag(e, sidebarDragWidth)
+    beginSidebarDrag(e, getSidebarWidth())
   }
 
   if (!sidebarDragging.value || e.pointerId !== sidebarDragPointerId) return
@@ -220,31 +254,44 @@ function onSidebarGestureMove(e) {
   const dx = e.clientX - sidebarDragStartX
   const dy = e.clientY - sidebarDragStartY
   if (!sidebarDragAxis) {
-    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
-    sidebarDragAxis = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'x' : 'y'
+    if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return
+    sidebarDragAxis = Math.abs(dx) > Math.abs(dy) * 1.1 ? 'x' : 'y'
   }
   if (sidebarDragAxis !== 'x') return
 
+  sidebarDidDrag = true
   const signedDx = sidebarFromLeft() ? dx : -dx
   const offset = Math.max(0, Math.min(sidebarDragWidth, sidebarDragBase + signedDx))
   sidebarDragOffset.value = offset
-  appRoot.value?.style.setProperty('--sidebar-progress', String(offset / sidebarDragWidth))
+  syncSidebarDragCss(offset)
 }
 
 function onSidebarGestureEnd(e) {
-  if (sidebarPendingClose?.pointerId === e.pointerId) sidebarPendingClose = null
-  if (!sidebarDragging.value || (e.pointerId !== sidebarDragPointerId && e.type !== 'pointercancel')) return
+  if (sidebarPendingClose?.pointerId === e.pointerId && !sidebarDragging.value) {
+    const dx = e.clientX - sidebarPendingClose.x
+    const dy = e.clientY - sidebarPendingClose.y
+    const closing = sidebarFromLeft() ? dx < -50 : dx > 50
+    if (Math.abs(dx) > Math.abs(dy) * 1.1 && closing) {
+      sidebarOpen.value = false
+    }
+    sidebarPendingClose = null
+    detachSidebarDragListeners()
+    return
+  }
+
+  if (!sidebarDragging.value) return
+  if (e.pointerId !== sidebarDragPointerId && e.type !== 'pointercancel') return
 
   try {
-    appRoot.value?.releasePointerCapture(sidebarDragPointerId)
+    appRoot.value?.releasePointerCapture?.(sidebarDragPointerId)
   } catch {
     /* ignore */
   }
 
-  const threshold = sidebarDragWidth * SIDEBAR_OPEN_RATIO
-  const shouldOpen = sidebarDragOffset.value >= threshold
-  sidebarOpen.value = shouldOpen
-  if (shouldOpen) {
+  const wasOpen = sidebarDragBase >= sidebarDragWidth * 0.5
+  const threshold = sidebarDragWidth * (wasOpen ? SIDEBAR_CLOSE_RATIO : SIDEBAR_OPEN_RATIO)
+  sidebarOpen.value = sidebarDragOffset.value >= threshold
+  if (sidebarOpen.value) {
     void nextTick(syncBubbleOrigin)
   }
   resetSidebarDrag()
@@ -705,6 +752,7 @@ onBeforeUnmount(() => {
   if (onOfflineHandler) window.removeEventListener('offline', onOfflineHandler)
   document.removeEventListener('pointerdown', onDocPointerDown)
   window.removeEventListener('keydown', onConvKeydown)
+  detachSidebarDragListeners()
   chatAbort?.abort()
   if (convSyncTimer) clearTimeout(convSyncTimer)
   schedule.stop()
@@ -1241,7 +1289,9 @@ function saveDevicePrefs() {
 
 function previewVoice() {
   if (!ttsEnabled.value) ttsEnabled.value = true
-  voice.speak('Hola, soy Gara. Así sueno con tu configuración.', { resumeListen: false })
+  void voice.preparePlayback?.().then(() => {
+    voice.speak('Hola, soy Gara. Así sueno con tu configuración.', { resumeListen: false })
+  })
 }
 
 function toggleTts() {
@@ -1338,6 +1388,9 @@ async function submit(text, opts = {}) {
     }
   }
   voice.stopSpeaking()
+  if (fromVoiceUi && ttsEnabled.value) {
+    void voice.preparePlayback()
+  }
   if (!fromVoiceUi) {
     feedback.haptic('medium')
     flyBubbleFromSend(msgId)
@@ -2067,11 +2120,11 @@ function formatTime(ts) {
         v-if="sidebarOpen"
         class="scrim"
         aria-hidden="true"
-        @click="sidebarOpen = false"
+        @click="onScrimClick"
       />
     </Transition>
 
-    <aside class="sidebar" :style="sidebarDragStyle()">
+    <aside class="sidebar">
       <div v-if="isCompact" class="side-top">
         <button
           type="button"
@@ -4686,8 +4739,13 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 
   .app[data-sidebar-dragging='true'] .sidebar {
     transition: none !important;
-    visibility: visible;
-    pointer-events: auto;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    transform: translateX(calc(-100% - 18px + var(--sidebar-drag-x, 0px))) !important;
+  }
+
+  .app[data-hand='left'][data-sidebar-dragging='true'] .sidebar {
+    transform: translateX(calc(100% + 18px - var(--sidebar-drag-x, 0px))) !important;
   }
 
   .app[data-sidebar-dragging='true'] .scrim {

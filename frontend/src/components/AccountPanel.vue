@@ -172,7 +172,7 @@ function onEngineSelect(e) {
 }
 
 function onNeuralVoiceSelect(e) {
-  patch({ neuralVoice: e.target.value })
+  patch({ neuralVoice: e.target.value, ttsEngine: 'neural' })
   persistDevice()
 }
 
