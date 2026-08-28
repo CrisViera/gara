@@ -2761,14 +2761,14 @@ function formatTime(ts) {
 }
 
 .app[data-voice-active='true'] .main {
-  transform: scale(0.985);
-  filter: saturate(0.92) blur(1.5px);
-  opacity: 0.72;
+  transform: scale(0.978) translateY(2px);
+  filter: saturate(0.9) blur(2px);
+  opacity: 0.7;
   pointer-events: none;
   transition:
-    transform 0.62s var(--ease-spring),
-    filter 0.55s var(--ease-out),
-    opacity 0.55s var(--ease-out);
+    transform 0.72s var(--ease-spring),
+    filter 0.62s var(--ease-out),
+    opacity 0.62s var(--ease-out);
 }
 
 .app[data-voice-active='true'] .sidebar {
@@ -4495,25 +4495,41 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 
 .voice-sheet-enter-active :deep(.voice-backdrop),
 .voice-sheet-leave-active :deep(.voice-backdrop) {
-  transition: opacity 0.52s var(--ease-out);
+  transition:
+    opacity 0.58s var(--ease-out),
+    backdrop-filter 0.58s var(--ease-out);
 }
 
 .voice-sheet-enter-active :deep(.voice-panel),
 .voice-sheet-leave-active :deep(.voice-panel) {
   transition:
-    transform 0.68s var(--ease-spring),
-    opacity 0.48s var(--ease-out);
+    transform 0.78s cubic-bezier(0.22, 1.22, 0.36, 1),
+    opacity 0.52s var(--ease-out),
+    filter 0.48s var(--ease-out);
 }
 
 .voice-sheet-enter-from :deep(.voice-backdrop),
 .voice-sheet-leave-to :deep(.voice-backdrop) {
   opacity: 0;
+  backdrop-filter: blur(0);
+  -webkit-backdrop-filter: blur(0);
 }
 
 .voice-sheet-enter-from :deep(.voice-panel),
 .voice-sheet-leave-to :deep(.voice-panel) {
   opacity: 0;
-  transform: translateY(calc(100% + 1.5rem)) scale(0.94);
+  transform: translateY(calc(100% + 2rem)) scale(0.9);
+  filter: blur(4px);
+}
+
+.voice-sheet-enter-to :deep(.voice-panel) {
+  animation: sheet-settle 0.55s cubic-bezier(0.22, 1.22, 0.36, 1) 0.35s both;
+}
+
+@keyframes sheet-settle {
+  0% { transform: translateY(0) scale(1); }
+  55% { transform: translateY(-5px) scale(1.012); }
+  100% { transform: translateY(0) scale(1); }
 }
 
 .hud-enter-active,
@@ -5118,6 +5134,9 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   .bubble-text[data-stream='true'],
   .mood-layer .mood-blob {
     animation: none;
+  }
+  .voice-sheet-enter-to :deep(.voice-panel) {
+    animation: none !important;
   }
   .mood-layer {
     transition: opacity 0.2s ease;
