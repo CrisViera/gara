@@ -3791,7 +3791,8 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   align-items: stretch;
   gap: 0.4rem;
 }
-.bubble[data-role='gara']:has(.data-visuals) {
+.bubble[data-role='gara']:has(.data-visuals),
+.bubble[data-role='gara']:has(.rt-table-wrap) {
   max-width: min(94%, 56rem);
   min-width: min(100%, 20rem);
 }
@@ -3870,6 +3871,133 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   padding: 0.05em 0.28em;
   border-radius: 0.3em;
   background: color-mix(in srgb, var(--sea-soft) 55%, transparent);
+}
+
+.bubble-rich .rt-table-wrap {
+  margin: 0.55rem 0 0.2rem;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 0.85rem;
+  border: 0.5px solid color-mix(in srgb, var(--line) 85%, var(--sea));
+  background: color-mix(in srgb, var(--surface) 88%, var(--sea-soft));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.bubble-rich .rt-table {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+  font-size: 0.86em;
+  line-height: 1.35;
+}
+.bubble-rich .rt-table th,
+.bubble-rich .rt-table td {
+  padding: 0.48rem 0.62rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 0.5px solid color-mix(in srgb, var(--line) 80%, transparent);
+}
+.bubble-rich .rt-table th {
+  font-weight: 720;
+  font-size: 0.78em;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--sea-soft) 55%, transparent);
+  white-space: nowrap;
+}
+.bubble-rich .rt-table td {
+  color: var(--ink);
+  word-break: break-word;
+}
+.bubble-rich .rt-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.bubble-rich .rt-table tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--sea-soft) 28%, transparent);
+}
+.bubble[data-role='user'] .bubble-rich .rt-table-wrap {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: none;
+}
+.bubble[data-role='user'] .bubble-rich .rt-table th {
+  color: rgba(255, 255, 255, 0.78);
+  background: rgba(255, 255, 255, 0.1);
+}
+.bubble[data-role='user'] .bubble-rich .rt-table td {
+  color: #fff;
+  border-bottom-color: rgba(255, 255, 255, 0.16);
+}
+.bubble[data-role='user'] .bubble-rich .rt-table tbody tr:nth-child(even) td {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+@media (max-width: 560px) {
+  .bubble-rich .rt-table-wrap {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  .bubble-rich .rt-table,
+  .bubble-rich .rt-table thead,
+  .bubble-rich .rt-table tbody,
+  .bubble-rich .rt-table th,
+  .bubble-rich .rt-table td,
+  .bubble-rich .rt-table tr {
+    display: block;
+    width: 100%;
+  }
+  .bubble-rich .rt-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  .bubble-rich .rt-table tr {
+    margin: 0 0 0.45rem;
+    padding: 0.35rem 0.55rem 0.45rem;
+    border-radius: 0.85rem;
+    border: 0.5px solid color-mix(in srgb, var(--line) 85%, var(--sea));
+    background: color-mix(in srgb, var(--surface) 88%, var(--sea-soft));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  }
+  .bubble-rich .rt-table tbody tr:nth-child(even) td {
+    background: transparent;
+  }
+  .bubble-rich .rt-table td {
+    display: grid;
+    grid-template-columns: minmax(5.5rem, 38%) 1fr;
+    gap: 0.35rem 0.55rem;
+    align-items: baseline;
+    padding: 0.32rem 0;
+    border-bottom: 0.5px solid color-mix(in srgb, var(--line) 55%, transparent);
+  }
+  .bubble-rich .rt-table td:last-child {
+    border-bottom: 0;
+  }
+  .bubble-rich .rt-table td::before {
+    content: attr(data-label);
+    font-weight: 700;
+    font-size: 0.78em;
+    color: var(--ink-soft);
+    line-height: 1.3;
+  }
+  .bubble[data-role='user'] .bubble-rich .rt-table tr {
+    border-color: rgba(255, 255, 255, 0.28);
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow: none;
+  }
+  .bubble[data-role='user'] .bubble-rich .rt-table td {
+    border-bottom-color: rgba(255, 255, 255, 0.14);
+  }
+  .bubble[data-role='user'] .bubble-rich .rt-table td::before {
+    color: rgba(255, 255, 255, 0.72);
+  }
 }
 
 .data-block {
@@ -5083,7 +5211,8 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
     max-width: min(86%, 52rem);
   }
 
-  .bubble[data-role='gara']:has(.data-visuals) {
+  .bubble[data-role='gara']:has(.data-visuals),
+  .bubble[data-role='gara']:has(.rt-table-wrap) {
     max-width: min(94%, 56rem);
   }
 

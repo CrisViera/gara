@@ -26,3 +26,29 @@ test('renderRichText escapa HTML peligroso', () => {
   assert.doesNotMatch(html, /<script>/);
   assert.match(html, /<strong>ok<\/strong>/);
 });
+
+test('renderRichText convierte tablas Markdown en HTML con data-label', () => {
+  const md = [
+    '## Hoy',
+    '',
+    '| Ejercicio | Series | Peso |',
+    '| --- | --- | --- |',
+    '| **Remo** | 4 | 40 kg |',
+    '| Jalón | 3 | 35 kg |',
+  ].join('\n');
+  const html = renderRichText(md);
+  assert.match(html, /class="rt-table-wrap"/);
+  assert.match(html, /class="rt-table"/);
+  assert.match(html, /<th scope="col">Ejercicio<\/th>/);
+  assert.match(html, /data-label="Ejercicio"/);
+  assert.match(html, /data-label="Series"/);
+  assert.match(html, /<strong>Remo<\/strong>/);
+  assert.match(html, /40 kg/);
+  assert.doesNotMatch(html, /\| ---/);
+});
+
+test('renderRichText ignora filas sueltas con pipe que no son tabla', () => {
+  const html = renderRichText('El código es a | b sin más');
+  assert.doesNotMatch(html, /rt-table/);
+  assert.match(html, /class="rt-p"/);
+});
