@@ -10,6 +10,8 @@ const props = defineProps({
   index: { type: Number, default: 0 },
   size: { type: Number, default: 5.4 },
   ui: { type: String, default: 'material' },
+  /** Si false, puntos clásicos en vez de la cara de Javi */
+  useJavi: { type: Boolean, default: false },
 })
 
 const rolling = ref(false)
@@ -153,6 +155,7 @@ defineExpose({ rollTo })
     class="die-wrap"
     :data-ui="ui"
     :data-rolling="rolling ? 'true' : 'false'"
+    :data-javi="useJavi ? 'true' : 'false'"
     :style="{
       '--die': `${size}rem`,
       '--half': `${size / 2}rem`,
@@ -183,22 +186,24 @@ defineExpose({ rollTo })
                 :data-on="face.cells.includes(cell) ? 'true' : 'false'"
               >
                 <img
-                  v-if="face.cells.includes(cell)"
+                  v-if="useJavi && face.cells.includes(cell)"
                   :src="JAVI"
                   alt=""
                   class="javi"
                   draggable="false"
                 />
+                <span v-else-if="face.cells.includes(cell)" class="dot" aria-hidden="true" />
               </span>
             </div>
             <div v-else class="fate-face">
               <img
-                v-if="face.pips > 0"
+                v-if="useJavi && face.pips > 0"
                 :src="JAVI"
                 alt=""
                 class="javi fate"
                 draggable="false"
               />
+              <span v-else-if="face.pips > 0" class="dot fate-dot" aria-hidden="true" />
               <span class="fate-sym">{{ face.symbol }}</span>
             </div>
           </div>
@@ -208,8 +213,9 @@ defineExpose({ rollTo })
       <div v-else class="poly" :data-shape="polyShape(type)">
         <div class="poly-core">
           <template v-if="!showValue">
-            <img :src="JAVI" alt="" class="javi solo" draggable="false" />
-            <span class="poly-tag">{{ type.toUpperCase() }}</span>
+            <img v-if="useJavi" :src="JAVI" alt="" class="javi solo" draggable="false" />
+            <span v-else class="poly-blank">{{ type.toUpperCase() }}</span>
+            <span v-if="useJavi" class="poly-tag">{{ type.toUpperCase() }}</span>
           </template>
           <template v-else-if="Number(value) <= 6">
             <div class="pips poly-pips">
@@ -220,17 +226,18 @@ defineExpose({ rollTo })
                 :data-on="polyPips.includes(cell) ? 'true' : 'false'"
               >
                 <img
-                  v-if="polyPips.includes(cell)"
+                  v-if="useJavi && polyPips.includes(cell)"
                   :src="JAVI"
                   alt=""
                   class="javi"
                   draggable="false"
                 />
+                <span v-else-if="polyPips.includes(cell)" class="dot" aria-hidden="true" />
               </span>
             </div>
           </template>
           <template v-else>
-            <div class="javi-grid">
+            <div v-if="useJavi" class="javi-grid">
               <img
                 v-for="n in Math.min(Number(value), 16)"
                 :key="n"
@@ -240,8 +247,9 @@ defineExpose({ rollTo })
                 draggable="false"
               />
             </div>
-            <span v-if="polyOverflow" class="poly-more">+{{ polyOverflow }}</span>
-            <span class="poly-num-sm">{{ value }}</span>
+            <span v-else class="poly-num-lg">{{ value }}</span>
+            <span v-if="polyOverflow && useJavi" class="poly-more">+{{ polyOverflow }}</span>
+            <span v-if="useJavi" class="poly-num-sm">{{ value }}</span>
           </template>
         </div>
         <div class="poly-side s1" />
@@ -435,6 +443,42 @@ defineExpose({ rollTo })
   display: block;
   pointer-events: none;
   border-radius: 0;
+}
+
+.dot {
+  width: 58%;
+  height: 58%;
+  max-width: 1.35rem;
+  max-height: 1.35rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #4a5560 0%, #1c252c 70%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25);
+  display: block;
+}
+
+.die-wrap[data-ui='glass'] .dot {
+  background: radial-gradient(circle at 32% 28%, #2a6f92 0%, #0d3a52 72%);
+}
+
+.dot.fate-dot {
+  width: 42%;
+  height: 42%;
+  max-width: 2.4rem;
+  max-height: 2.4rem;
+}
+
+.poly-blank {
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #6b6560;
+}
+
+.poly-num-lg {
+  font-size: clamp(1.4rem, 8vw, 2.4rem);
+  font-weight: 800;
+  color: #1a1714;
+  line-height: 1;
 }
 
 .javi.solo {

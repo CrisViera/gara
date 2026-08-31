@@ -50,6 +50,10 @@ const resultMode = ref(
   saved?.resultMode === 'total' || saved?.resultMode === 'breakdown' ? saved.resultMode : 'both',
 )
 const soundOn = ref(saved?.soundOn !== false)
+/** null = aún no respondió; true = cara de Javi; false = puntos */
+const isJaviTemisas = ref(
+  saved?.isJaviTemisas === true ? true : saved?.isJaviTemisas === false ? false : null,
+)
 const history = ref(loadOlivitoHistory())
 const shareHint = ref('')
 const viewport = ref({ w: 390, h: 844, landscape: false })
@@ -153,6 +157,7 @@ function persist() {
     turnIndex: turnIndex.value,
     resultMode: resultMode.value,
     soundOn: soundOn.value,
+    isJaviTemisas: isJaviTemisas.value,
   })
 }
 
@@ -204,6 +209,18 @@ function setResultMode(mode) {
 function toggleSound() {
   soundOn.value = !soundOn.value
   if (soundOn.value) resumeOlivitoAudio()
+  persist()
+}
+
+function answerJaviGate(yes) {
+  isJaviTemisas.value = Boolean(yes)
+  persist()
+  hapticDice('land')
+  if (soundOn.value) playRevealSound()
+}
+
+function toggleJaviFace() {
+  isJaviTemisas.value = !isJaviTemisas.value
   persist()
 }
 
@@ -431,7 +448,7 @@ function showReveal(values) {
 }
 
 async function rollDice() {
-  if (rolling.value || settingsOpen.value || revealOpen.value) return
+  if (rolling.value || settingsOpen.value || revealOpen.value || isJaviTemisas.value == null) return
   if (!availableDice.value.includes(selectedType.value)) {
     selectedType.value = selectedGame.value.defaultType
   }
@@ -514,6 +531,7 @@ onBeforeUnmount(() => {
           :index="i"
           :size="dieSize"
           :ui="uiMode"
+          :use-javi="isJaviTemisas === true"
         />
       </div>
 
@@ -525,7 +543,8 @@ onBeforeUnmount(() => {
       <Transition name="fade">
         <div v-if="showBreakdown" class="breakdown" @click.stop>
           <span v-for="(v, i) in lastRoll" :key="`r-${i}-${v}`" class="pip-chip">
-            <img src="/olivito/javi.png" alt="" />
+            <img v-if="isJaviTemisas" src="/olivito/javi.png" alt="" />
+            <span v-else class="chip-dot" aria-hidden="true" />
             {{ formatDieValue(selectedType, v) }}
           </span>
         </div>
@@ -594,6 +613,18 @@ onBeforeUnmount(() => {
                 @click="toggleSound"
               >
                 {{ soundOn ? 'On' : 'Off' }}
+              </button>
+            </div>
+            <div v-if="isJaviTemisas != null" class="count-row">
+              <span>Cara de Javi</span>
+              <button
+                type="button"
+                class="toggle"
+                :data-on="isJaviTemisas"
+                :aria-pressed="isJaviTemisas"
+                @click="toggleJaviFace"
+              >
+                {{ isJaviTemisas ? 'On' : 'Off' }}
               </button>
             </div>
             <div class="field">
@@ -703,6 +734,33 @@ onBeforeUnmount(() => {
         </div>
       </Transition>
     </footer>
+
+
+    <Transition name="gate">
+      <div
+        v-if="isJaviTemisas == null"
+        class="javi-gate"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="javi-gate-title"
+        @click.stop
+      >
+        <div class="javi-gate-card">
+          <div class="javi-gate-orb" aria-hidden="true" />
+          <p class="javi-gate-kicker">Olivito</p>
+          <h2 id="javi-gate-title" class="javi-gate-title">¿Eres Javi Temisas?</h2>
+          <p class="javi-gate-sub">Si lo eres, los dados llevan tu cara. Si no, solo puntos clásicos.</p>
+          <div class="javi-gate-actions">
+            <button type="button" class="chip-btn primary gate-yes" @click="answerJaviGate(true)">
+              Sí, soy yo
+            </button>
+            <button type="button" class="chip-btn ghost gate-no" @click="answerJaviGate(false)">
+              No
+            </button>
+          </div>
+        </div>
+      </div>
+    </Transition>
 
     <Transition name="reveal">
       <div
@@ -1587,4 +1645,148 @@ onBeforeUnmount(() => {
 .olivito[data-landscape='true'] .breakdown {
   max-width: min(28rem, 90vw);
 }
+
+.chip-dot {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: #1c252c;
+  flex-shrink: 0;
+}
+
+.javi-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: calc(env(safe-area-inset-top, 0px) + 1rem) 1.1rem calc(env(safe-area-inset-bottom, 0px) + 1rem);
+  background: color-mix(in srgb, #07141e 55%, transparent);
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+}
+
+.javi-gate-card {
+  position: relative;
+  width: min(100%, 22rem);
+  padding: 1.6rem 1.25rem 1.35rem;
+  border-radius: calc(var(--radius) + 0.35rem);
+  background: color-mix(in srgb, var(--surface-solid) 92%, transparent);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  text-align: center;
+  overflow: hidden;
+  animation: gate-pop 0.55s cubic-bezier(0.18, 1.2, 0.32, 1) both;
+}
+
+.javi-gate-orb {
+  position: absolute;
+  width: 12rem;
+  height: 12rem;
+  left: 50%;
+  top: -4.5rem;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 45%, transparent), transparent 70%);
+  pointer-events: none;
+  animation: gate-pulse 2.2s ease-in-out infinite;
+}
+
+.javi-gate-kicker {
+  position: relative;
+  margin: 0 0 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  animation: gate-fade 0.5s ease 0.08s both;
+}
+
+.javi-gate-title {
+  position: relative;
+  margin: 0;
+  font-size: clamp(1.35rem, 5.5vw, 1.75rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  animation: gate-fade 0.5s ease 0.14s both;
+}
+
+.javi-gate-sub {
+  position: relative;
+  margin: 0.65rem 0 0;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  color: var(--muted);
+  animation: gate-fade 0.5s ease 0.2s both;
+}
+
+.javi-gate-actions {
+  position: relative;
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 1.25rem;
+  animation: gate-fade 0.5s ease 0.28s both;
+}
+
+.javi-gate-actions .chip-btn {
+  width: 100%;
+}
+
+.gate-enter-active,
+.gate-leave-active {
+  transition: opacity 0.32s ease;
+}
+
+.gate-enter-active .javi-gate-card,
+.gate-leave-active .javi-gate-card {
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+}
+
+.gate-enter-from,
+.gate-leave-to {
+  opacity: 0;
+}
+
+.gate-enter-from .javi-gate-card,
+.gate-leave-to .javi-gate-card {
+  opacity: 0;
+  transform: translateY(1.2rem) scale(0.94);
+}
+
+@keyframes gate-pop {
+  from {
+    opacity: 0;
+    transform: translateY(1.4rem) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes gate-fade {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes gate-pulse {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: translateX(-50%) scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.06);
+  }
+}
+
 </style>
