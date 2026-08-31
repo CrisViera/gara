@@ -1,0 +1,38 @@
+# Desarrollo / local — Olivito + Gara
+# Uso: docker compose up -d --build
+# App: http://localhost:8080
+
+name: gara
+
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+      args:
+        VITE_GARA_API_KEY: ${GARA_API_KEY}
+    container_name: gara_frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+    ports:
+      - "8080:80"
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+    container_name: gara_backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 4050
+      GARA_DRY_RUN: ${GARA_DRY_RUN:-false}
+      GARA_IDENTITY_FILE: /app/data/identity.json
+    volumes:
+      - ./data:/app/data
+    expose:
+      - "4050"

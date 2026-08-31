@@ -42,10 +42,12 @@ import { isNetworkError, useOfflineQueue } from './composables/useOfflineQueue.j
 import { useSchedule } from './composables/useSchedule.js'
 import { consumeShareTarget } from './composables/useShareTarget.js'
 import { useVoice, voiceCapabilities } from './composables/useVoice.js'
+import { useOlivitoNav, isOlivitoOpenIntent } from './composables/useOlivitoNav.js'
 import { cookiesText, privacyText } from './legal/texts.js'
 
 const auth = useAuth()
 const { user, ready } = auth
+const { goOlivito } = useOlivitoNav()
 const showAnalytics = ref(false)
 const geo = useLocation()
 const devicePrefs = useDevicePrefs()
@@ -1309,6 +1311,17 @@ async function submit(text, opts = {}) {
   if (!active.value) return
   const content = String(text ?? input.value).trim()
   if ((!content && !pendingImage.value && !pendingFile.value) || sending.value) return
+
+  // Abrir Olivito por comando o frase natural (sin API)
+  if (isOlivitoOpenIntent(content) && !pendingImage.value && !pendingFile.value) {
+    input.value = ''
+    liveTranscript.value = ''
+    nextTick(resizeInput)
+    feedback.haptic('light')
+    goOlivito()
+    return
+  }
+
   const fromVoiceUi = Boolean(opts.fromVoice || voiceMode.value || voiceHudOpen.value)
   if (fromVoiceUi) {
     voiceHold.value = true

@@ -1,6 +1,6 @@
 import { createApp } from 'vue'
 import { registerSW } from 'virtual:pwa-register'
-import App from './App.vue'
+import RootApp from './RootApp.vue'
 import './style.css'
 import './os-ui.css'
 import { applyPlatform } from './platform.js'
@@ -31,13 +31,21 @@ function themeColorFor(ui, dark) {
 }
 
 try {
-  const mode = localStorage.getItem('gara.theme') || 'system'
-  const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches
-  const dark = mode === 'dark' || (mode !== 'light' && prefersDark)
-  const ui = document.documentElement.dataset.ui || 'material'
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-  const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.setAttribute('content', themeColorFor(ui, dark))
+  const onOlivito = (() => {
+    const path = window.location.pathname.replace(/\/$/, '') || '/'
+    return path === '/olivito' || path.startsWith('/olivito/')
+  })()
+  if (!onOlivito) {
+    const mode = localStorage.getItem('gara.theme') || 'system'
+    const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches
+    const dark = mode === 'dark' || (mode !== 'light' && prefersDark)
+    const ui = document.documentElement.dataset.ui || 'material'
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.setAttribute('content', themeColorFor(ui, dark))
+  } else {
+    document.documentElement.dataset.app = 'olivito'
+  }
 } catch {
   /* ignore */
 }
@@ -57,4 +65,4 @@ if (import.meta.env.PROD) {
   }
 }
 
-createApp(App).mount('#app')
+createApp(RootApp).mount('#app')

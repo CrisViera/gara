@@ -13,6 +13,8 @@ services:
     build:
       context: ../frontend
       dockerfile: Dockerfile.prod
+      args:
+        VITE_GARA_API_KEY: ${GARA_API_KEY}
     container_name: gara_frontend_prod
     restart: unless-stopped
     depends_on:

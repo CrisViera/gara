@@ -5,6 +5,7 @@ import { useAuth } from '../composables/useAuth.js'
 import { useDevicePrefs, useSpeechVoices } from '../composables/useDevicePrefs.js'
 import { useLocation } from '../composables/useLocation.js'
 import { useTheme } from '../composables/useTheme.js'
+import { useOlivitoNav } from '../composables/useOlivitoNav.js'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -28,6 +29,12 @@ const emit = defineEmits([
   'preview-voice',
 ])
 const auth = useAuth()
+const { goOlivito } = useOlivitoNav()
+
+function openOlivito() {
+  emit('close')
+  goOlivito()
+}
 const { user, links, catalog } = auth
 const { isDark, toggle: toggleTheme } = useTheme()
 const geo = useLocation()
@@ -597,6 +604,14 @@ async function logout() {
         <p v-else-if="confirmDelete" class="hint">
           Se borra la cuenta de Gara, chats, memoria, avisos y vínculos. Las otras apps no se tocan.
         </p>
+      </section>
+
+      <section class="legal">
+        <p class="kicker">Otras apps</p>
+        <p class="hint">Abre Olivito para tirar dados sin salir del ecosistema.</p>
+        <div class="legal-links">
+          <button type="button" class="linkish" @click="openOlivito">Olivito — dados</button>
+        </div>
       </section>
 
       <section class="legal">
