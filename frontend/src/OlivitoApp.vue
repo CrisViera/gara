@@ -572,164 +572,168 @@ onBeforeUnmount(() => {
       </div>
 
       <Transition name="sheet">
-        <div v-if="settingsOpen" class="sheet">
-          <label class="field">
-            <span>Juego</span>
-            <select v-model="selectedGameKey" @change="onGameChange">
-              <option v-for="g in GAMES" :key="g.key" :value="g.key">{{ g.name }}</option>
-            </select>
-          </label>
+        <div v-if="settingsOpen" class="sheet-panel" key="settings">
+          <div class="sheet-clip">
+            <div class="sheet">
+              <label class="field">
+                <span>Juego</span>
+                <select v-model="selectedGameKey" @change="onGameChange">
+                  <option v-for="g in GAMES" :key="g.key" :value="g.key">{{ g.name }}</option>
+                </select>
+              </label>
 
-          <div class="dice-row">
-            <button
-              v-for="type in availableDice"
-              :key="type"
-              type="button"
-              class="type-btn"
-              :data-on="selectedType === type"
-              @click="pickType(type)"
-            >
-              {{ type.toUpperCase() }}
-            </button>
-          </div>
-
-          <div class="count-row">
-            <span>Cantidad</span>
-            <div class="count-ctrl">
-              <button type="button" aria-label="Menos" @click="bumpCount(-1)">−</button>
-              <strong>{{ diceCount }}</strong>
-              <button type="button" aria-label="Más" @click="bumpCount(1)">+</button>
-            </div>
-          </div>
-
-          <div class="prefs-block">
-            <div class="count-row">
-              <span>Sonido</span>
-              <button
-                type="button"
-                class="toggle"
-                :data-on="soundOn"
-                :aria-pressed="soundOn"
-                @click="toggleSound"
-              >
-                {{ soundOn ? 'On' : 'Off' }}
-              </button>
-            </div>
-            <div v-if="isJaviTemisas != null" class="count-row">
-              <span>Cara de Javi</span>
-              <button
-                type="button"
-                class="toggle"
-                :data-on="isJaviTemisas"
-                :aria-pressed="isJaviTemisas"
-                @click="toggleJaviFace"
-              >
-                {{ isJaviTemisas ? 'On' : 'Off' }}
-              </button>
-            </div>
-            <div class="field">
-              <span>Resultado</span>
-              <div class="mode-row">
-                <button type="button" class="type-btn" :data-on="resultMode === 'both'" @click="setResultMode('both')">
-                  Ambos
-                </button>
-                <button type="button" class="type-btn" :data-on="resultMode === 'total'" @click="setResultMode('total')">
-                  Solo total
-                </button>
+              <div class="dice-row">
                 <button
+                  v-for="type in availableDice"
+                  :key="type"
                   type="button"
                   class="type-btn"
-                  :data-on="resultMode === 'breakdown'"
-                  @click="setResultMode('breakdown')"
+                  :data-on="selectedType === type"
+                  @click="pickType(type)"
                 >
-                  Desglose
+                  {{ type.toUpperCase() }}
                 </button>
               </div>
-            </div>
-          </div>
 
-          <div v-if="turnsViable" class="players-block">
-            <div class="count-row">
-              <span>Varios jugadores</span>
-              <button
-                type="button"
-                class="toggle"
-                :data-on="multiplayer"
-                :aria-pressed="multiplayer"
-                @click="toggleMultiplayer"
-              >
-                {{ multiplayer ? 'On' : 'Off' }}
-              </button>
-            </div>
-
-            <template v-if="multiplayer">
-              <p class="players-hint">
-                {{ playersConfig.min }}–{{ playersConfig.max }} jugadores · turnos automáticos
-              </p>
-              <div class="mode-row">
-                <button type="button" class="type-btn" @click="shufflePlayers">Mezclar orden</button>
-                <button type="button" class="type-btn" @click="pickWhoStarts">Quién empieza</button>
+              <div class="count-row">
+                <span>Cantidad</span>
+                <div class="count-ctrl">
+                  <button type="button" aria-label="Menos" @click="bumpCount(-1)">−</button>
+                  <strong>{{ diceCount }}</strong>
+                  <button type="button" aria-label="Más" @click="bumpCount(1)">+</button>
+                </div>
               </div>
-              <ul class="player-list">
-                <li v-for="(name, i) in playerNames" :key="`p-${i}`" class="player-row">
-                  <button
-                    type="button"
-                    class="turn-dot"
-                    :data-on="turnIndex === i"
-                    :aria-label="`Turno de ${name}`"
-                    @click="setTurn(i)"
-                  />
-                  <input
-                    class="player-input"
-                    :value="name"
-                    maxlength="18"
-                    @change="renamePlayer(i, $event)"
-                    @click.stop
-                  />
-                  <button
-                    type="button"
-                    class="player-rm"
-                    :disabled="playerNames.length <= playersConfig.min"
-                    aria-label="Quitar jugador"
-                    @click="removePlayer(i)"
-                  >
-                    ×
-                  </button>
-                </li>
-              </ul>
-              <button
-                type="button"
-                class="add-player"
-                :disabled="playerNames.length >= playersConfig.max"
-                @click="addPlayer"
-              >
-                + Añadir jugador
-              </button>
-            </template>
-          </div>
 
-          <div class="history-block">
-            <div class="count-row">
-              <span>Historial</span>
-              <button type="button" class="type-btn" :disabled="!history.length" @click="wipeHistory">
-                Borrar
-              </button>
+              <div class="prefs-block">
+                <div class="count-row">
+                  <span>Sonido</span>
+                  <button
+                    type="button"
+                    class="toggle"
+                    :data-on="soundOn"
+                    :aria-pressed="soundOn"
+                    @click="toggleSound"
+                  >
+                    {{ soundOn ? 'On' : 'Off' }}
+                  </button>
+                </div>
+                <div v-if="isJaviTemisas != null" class="count-row">
+                  <span>Cara de Javi</span>
+                  <button
+                    type="button"
+                    class="toggle"
+                    :data-on="isJaviTemisas"
+                    :aria-pressed="isJaviTemisas"
+                    @click="toggleJaviFace"
+                  >
+                    {{ isJaviTemisas ? 'On' : 'Off' }}
+                  </button>
+                </div>
+                <div class="field">
+                  <span>Resultado</span>
+                  <div class="mode-row">
+                    <button type="button" class="type-btn" :data-on="resultMode === 'both'" @click="setResultMode('both')">
+                      Ambos
+                    </button>
+                    <button type="button" class="type-btn" :data-on="resultMode === 'total'" @click="setResultMode('total')">
+                      Solo total
+                    </button>
+                    <button
+                      type="button"
+                      class="type-btn"
+                      :data-on="resultMode === 'breakdown'"
+                      @click="setResultMode('breakdown')"
+                    >
+                      Desglose
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div v-if="turnsViable" class="players-block">
+                <div class="count-row">
+                  <span>Varios jugadores</span>
+                  <button
+                    type="button"
+                    class="toggle"
+                    :data-on="multiplayer"
+                    :aria-pressed="multiplayer"
+                    @click="toggleMultiplayer"
+                  >
+                    {{ multiplayer ? 'On' : 'Off' }}
+                  </button>
+                </div>
+
+                <template v-if="multiplayer">
+                  <p class="players-hint">
+                    {{ playersConfig.min }}–{{ playersConfig.max }} jugadores · turnos automáticos
+                  </p>
+                  <div class="mode-row">
+                    <button type="button" class="type-btn" @click="shufflePlayers">Mezclar orden</button>
+                    <button type="button" class="type-btn" @click="pickWhoStarts">Quién empieza</button>
+                  </div>
+                  <ul class="player-list">
+                    <li v-for="(name, i) in playerNames" :key="`p-${i}`" class="player-row">
+                      <button
+                        type="button"
+                        class="turn-dot"
+                        :data-on="turnIndex === i"
+                        :aria-label="`Turno de ${name}`"
+                        @click="setTurn(i)"
+                      />
+                      <input
+                        class="player-input"
+                        :value="name"
+                        maxlength="18"
+                        @change="renamePlayer(i, $event)"
+                        @click.stop
+                      />
+                      <button
+                        type="button"
+                        class="player-rm"
+                        :disabled="playerNames.length <= playersConfig.min"
+                        aria-label="Quitar jugador"
+                        @click="removePlayer(i)"
+                      >
+                        ×
+                      </button>
+                    </li>
+                  </ul>
+                  <button
+                    type="button"
+                    class="add-player"
+                    :disabled="playerNames.length >= playersConfig.max"
+                    @click="addPlayer"
+                  >
+                    + Añadir jugador
+                  </button>
+                </template>
+              </div>
+
+              <div class="history-block">
+                <div class="count-row">
+                  <span>Historial</span>
+                  <button type="button" class="type-btn" :disabled="!history.length" @click="wipeHistory">
+                    Borrar
+                  </button>
+                </div>
+                <ul v-if="historyPreview.length" class="history-list">
+                  <li v-for="h in historyPreview" :key="h.id" class="history-row">
+                    <span class="history-who">{{ h.player || '—' }}</span>
+                    <span class="history-vals">
+                      <template v-if="h.values?.length > 1">
+                        {{ h.values.map((v) => formatDieValue(h.type, v)).join('+') }} = {{ h.total }}
+                      </template>
+                      <template v-else>
+                        {{ formatDieValue(h.type, h.values?.[0]) }}
+                      </template>
+                    </span>
+                    <span class="history-time">{{ formatHistoryTime(h.at) }}</span>
+                  </li>
+                </ul>
+                <p v-else class="players-hint">Aún no hay tiradas</p>
+              </div>
             </div>
-            <ul v-if="historyPreview.length" class="history-list">
-              <li v-for="h in historyPreview" :key="h.id" class="history-row">
-                <span class="history-who">{{ h.player || '—' }}</span>
-                <span class="history-vals">
-                  <template v-if="h.values?.length > 1">
-                    {{ h.values.map((v) => formatDieValue(h.type, v)).join('+') }} = {{ h.total }}
-                  </template>
-                  <template v-else>
-                    {{ formatDieValue(h.type, h.values?.[0]) }}
-                  </template>
-                </span>
-                <span class="history-time">{{ formatHistoryTime(h.at) }}</span>
-              </li>
-            </ul>
-            <p v-else class="players-hint">Aún no hay tiradas</p>
           </div>
         </div>
       </Transition>
@@ -1111,6 +1115,18 @@ onBeforeUnmount(() => {
   justify-items: stretch;
 }
 
+.sheet-panel {
+  display: grid;
+  grid-template-rows: 1fr;
+  min-width: 0;
+  transform-origin: bottom center;
+}
+
+.sheet-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
 .sheet {
   display: grid;
   gap: 0.85rem;
@@ -1119,6 +1135,7 @@ onBeforeUnmount(() => {
   max-height: min(42vh, 22rem);
   overflow: auto;
   min-width: 0;
+  transform-origin: bottom center;
 }
 
 .field {
@@ -1405,18 +1422,92 @@ onBeforeUnmount(() => {
 }
 
 .fade-enter-active,
-.fade-leave-active,
-.sheet-enter-active,
-.sheet-leave-active {
+.fade-leave-active {
   transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .fade-enter-from,
-.fade-leave-to,
-.sheet-enter-from,
-.sheet-leave-to {
+.fade-leave-to {
   opacity: 0;
   transform: translateY(10px);
+}
+
+.sheet-enter-active {
+  transition:
+    grid-template-rows 0.46s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.34s ease;
+}
+
+.sheet-leave-active {
+  transition:
+    grid-template-rows 0.36s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.28s ease;
+}
+
+.sheet-enter-active .sheet,
+.sheet-leave-active .sheet {
+  transition:
+    opacity 0.32s ease,
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sheet-enter-from,
+.sheet-leave-to {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.sheet-enter-from .sheet,
+.sheet-leave-to .sheet {
+  opacity: 0;
+  transform: translateY(1.15rem) scale(0.97);
+}
+
+.sheet-enter-active .sheet > * {
+  animation: sheet-item-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sheet-enter-active .sheet > *:nth-child(1) {
+  animation-delay: 0.06s;
+}
+.sheet-enter-active .sheet > *:nth-child(2) {
+  animation-delay: 0.1s;
+}
+.sheet-enter-active .sheet > *:nth-child(3) {
+  animation-delay: 0.14s;
+}
+.sheet-enter-active .sheet > *:nth-child(4) {
+  animation-delay: 0.18s;
+}
+.sheet-enter-active .sheet > *:nth-child(5) {
+  animation-delay: 0.22s;
+}
+.sheet-enter-active .sheet > *:nth-child(6) {
+  animation-delay: 0.26s;
+}
+
+@keyframes sheet-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.55rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-enter-active,
+  .sheet-leave-active,
+  .sheet-enter-active .sheet,
+  .sheet-leave-active .sheet {
+    transition-duration: 0.01ms !important;
+  }
+
+  .sheet-enter-active .sheet > * {
+    animation: none !important;
+  }
 }
 
 .reveal {
