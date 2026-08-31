@@ -1,5 +1,5 @@
-import Groq from 'groq-sdk';
 import { config } from '../config.js';
+import { getOptionalChatClient } from '../llm/client.js';
 
 function fallbackTitle(messages) {
   const firstUser = (messages || []).find((m) => m.role === 'user' || m.role === 'usuario');
@@ -25,7 +25,10 @@ function cleanTitle(raw) {
  */
 export async function suggestTitle(messages = []) {
   const fallback = fallbackTitle(messages);
-  if (!config.groqApiKey) return fallback;
+  const client = getOptionalChatClient({
+    timeoutMs: Math.min(config.llmTimeoutMs || 20000, 8000),
+  });
+  if (!client) return fallback;
 
   const snippet = (messages || [])
     .slice(0, 4)
@@ -34,13 +37,8 @@ export async function suggestTitle(messages = []) {
     .slice(0, 500);
 
   try {
-    const client = new Groq({
-      apiKey: config.groqApiKey,
-      timeout: Math.min(config.groqTimeoutMs || 20000, 8000),
-      maxRetries: 0,
-    });
     const completion = await client.chat.completions.create({
-      model: config.groqModel,
+      model: config.llmModel,
       temperature: 0.2,
       max_tokens: 24,
       messages: [

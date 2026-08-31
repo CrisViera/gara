@@ -51,7 +51,9 @@ app.get('/health', async (_req, res) => {
     ok: true,
     service: 'gara',
     dryRun: config.dryRun,
-    hasGroqKey: Boolean(config.groqApiKey),
+    hasLlmKey: Boolean(config.llmApiKey),
+    llmProvider: config.llmProvider,
+    hasGroqKey: Boolean(config.llmApiKey),
     auth: authStatus(),
     apps,
   });
@@ -66,7 +68,7 @@ app.use('/api', mediaRouter);
 function listen(server, proto) {
   server.listen(config.port, '0.0.0.0', () => {
     console.log(
-      `Gara en ${proto}://0.0.0.0:${config.port} (dryRun=${config.dryRun}, groq=${Boolean(config.groqApiKey)})`,
+      `Gara en ${proto}://0.0.0.0:${config.port} (dryRun=${config.dryRun}, llm=${config.llmProvider}:${Boolean(config.llmApiKey)})`,
     );
   });
 }

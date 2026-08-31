@@ -18,7 +18,7 @@ export const privacyText = {
     },
     {
       heading: 'Conservación y encargados',
-      body: 'Se conservan mientras tengas cuenta. La transcripción y las respuestas pueden pasar por el proveedor de modelo (Groq) y, si usas ubicación, por servicios de geocodificación y meteorología. No vendemos datos ni hacemos publicidad.',
+      body: 'Se conservan mientras tengas cuenta. La transcripción y las respuestas pueden pasar por el proveedor de modelo (OpenAI o Groq) y, si usas ubicación, por servicios de geocodificación y meteorología. No vendemos datos ni hacemos publicidad.',
     },
     {
       heading: 'Tus derechos (LOPD / RGPD)',

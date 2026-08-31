@@ -39,24 +39,65 @@ const mediaToolsApiFallback =
     ? 'https://mediatools.cristianvieracruz.es/api'
     : 'http://127.0.0.1:4321/api';
 
+const llmProviderRaw = String(process.env.LLM_PROVIDER || '').trim().toLowerCase();
+const llmProvider =
+  llmProviderRaw === 'openai' || llmProviderRaw === 'groq'
+    ? llmProviderRaw
+    : process.env.OPENAI_API_KEY
+      ? 'openai'
+      : 'groq';
+
+const openaiDefaults = {
+  apiKey: process.env.OPENAI_API_KEY || '',
+  model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
+  chatModel: process.env.OPENAI_CHAT_MODEL || process.env.OPENAI_MODEL || 'gpt-4o-mini',
+  visionModel: process.env.OPENAI_VISION_MODEL || process.env.OPENAI_MODEL || 'gpt-4o-mini',
+  whisperModel: process.env.OPENAI_WHISPER_MODEL || 'whisper-1',
+  whisperRepairModel:
+    process.env.OPENAI_WHISPER_REPAIR_MODEL || process.env.OPENAI_MODEL || 'gpt-4o-mini',
+};
+
+const groqDefaults = {
+  apiKey: process.env.GROQ_API_KEY || '',
+  /** Plan/tools: 20B. llama-3.3-70b-versatile apagado en Groq (2026-08-16). */
+  model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
+  /** Voz/síntesis: 120B por defecto (mejor fidelidad en free tier). */
+  chatModel: process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b',
+  /** Scout apagado 2026-07-17; Qwen 3.6 es el reemplazo multimodal recomendado. */
+  visionModel: process.env.GROQ_VISION_MODEL || 'qwen/qwen3.6-27b',
+  /** whisper-large-v3 (no turbo) suele acertar más en nombres propios; turbo = más rápido. */
+  whisperModel: process.env.GROQ_WHISPER_MODEL || 'whisper-large-v3',
+  whisperRepairModel: process.env.GROQ_WHISPER_REPAIR_MODEL || process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
+};
+
+const activeLlm = llmProvider === 'openai' ? openaiDefaults : groqDefaults;
+
 export const config = {
   port: Number(process.env.PORT || 4050),
-  groqApiKey: process.env.GROQ_API_KEY || '',
-  /** Plan/tools: 20B. llama-3.3-70b-versatile apagado en Groq (2026-08-16). */
-  groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
-  /** Voz/síntesis: 120B por defecto (mejor fidelidad en free tier). */
-  groqChatModel: process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b',
+  /** openai | groq — por defecto openai si hay OPENAI_API_KEY. */
+  llmProvider,
+  llmApiKey: activeLlm.apiKey,
+  llmModel: activeLlm.model,
+  llmChatModel: activeLlm.chatModel,
+  llmVisionModel: activeLlm.visionModel,
+  llmWhisperModel: activeLlm.whisperModel,
+  llmWhisperRepairModel: activeLlm.whisperRepairModel,
+  llmTimeoutMs: Number(process.env.LLM_TIMEOUT_MS || process.env.GROQ_TIMEOUT_MS || 20000),
+  llmWhisperLanguage: process.env.LLM_WHISPER_LANGUAGE || process.env.GROQ_WHISPER_LANGUAGE || 'es',
+  llmWhisperPrompt: process.env.LLM_WHISPER_PROMPT || process.env.GROQ_WHISPER_PROMPT || '',
+  llmWhisperRepair: boolEnv('LLM_WHISPER_REPAIR', boolEnv('GROQ_WHISPER_REPAIR', true)),
   groqReasoningEffort: process.env.GROQ_REASONING_EFFORT || 'low',
-  groqTimeoutMs: Number(process.env.GROQ_TIMEOUT_MS || 20000),
-  /** Scout apagado 2026-07-17; Qwen 3.6 es el reemplazo multimodal recomendado. */
-  groqVisionModel: process.env.GROQ_VISION_MODEL || 'qwen/qwen3.6-27b',
-  /** whisper-large-v3 (no turbo) suele acertar más en nombres propios; turbo = más rápido. */
-  groqWhisperModel: process.env.GROQ_WHISPER_MODEL || 'whisper-large-v3',
-  groqWhisperLanguage: process.env.GROQ_WHISPER_LANGUAGE || 'es',
-  groqWhisperPrompt: process.env.GROQ_WHISPER_PROMPT || '',
-  /** Post-corrección LLM de transcripciones (homófonos, nombres de app). */
-  groqWhisperRepair: boolEnv('GROQ_WHISPER_REPAIR', true),
-  groqWhisperRepairModel: process.env.GROQ_WHISPER_REPAIR_MODEL || process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
+  /** Alias legacy (tests / health). */
+  groqApiKey: activeLlm.apiKey,
+  groqModel: activeLlm.model,
+  groqChatModel: activeLlm.chatModel,
+  groqTimeoutMs: Number(process.env.LLM_TIMEOUT_MS || process.env.GROQ_TIMEOUT_MS || 20000),
+  groqVisionModel: activeLlm.visionModel,
+  groqWhisperModel: activeLlm.whisperModel,
+  groqWhisperLanguage: process.env.LLM_WHISPER_LANGUAGE || process.env.GROQ_WHISPER_LANGUAGE || 'es',
+  groqWhisperPrompt: process.env.LLM_WHISPER_PROMPT || process.env.GROQ_WHISPER_PROMPT || '',
+  groqWhisperRepair: boolEnv('LLM_WHISPER_REPAIR', boolEnv('GROQ_WHISPER_REPAIR', true)),
+  groqWhisperRepairModel: activeLlm.whisperRepairModel,
   /** Voz neural TTS (Microsoft Edge). */
   garaTtsVoice: process.env.GARA_TTS_VOICE || 'es-ES-ElviraNeural',
   planHistoryLimit: Number(process.env.GARA_PLAN_HISTORY || 28),

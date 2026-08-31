@@ -58,6 +58,12 @@ PORT=4050
 NODE_ENV=production
 GARA_DRY_RUN=false
 
+LLM_PROVIDER=openai
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-4o-mini
+OPENAI_CHAT_MODEL=gpt-4o-mini
+OPENAI_VISION_MODEL=gpt-4o-mini
+OPENAI_WHISPER_MODEL=whisper-1
 GROQ_API_KEY=
 GROQ_MODEL=openai/gpt-oss-20b
 GROQ_CHAT_MODEL=openai/gpt-oss-120b

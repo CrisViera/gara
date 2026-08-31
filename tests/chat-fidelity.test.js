@@ -121,7 +121,7 @@ test('prompts piden voz natural y estructura', () => {
 });
 
 test('config expone modelo de chat y ventanas', () => {
-  assert.ok(config.groqChatModel);
+  assert.ok(config.llmChatModel || config.groqChatModel);
   assert.ok(config.planHistoryLimit >= 20);
   assert.ok(config.synthMaxTokens >= 500);
   assert.ok(config.synthTemperature > 0);

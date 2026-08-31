@@ -1,4 +1,5 @@
 import { config } from '../config.js';
+import { hasLlmKey } from '../llm/client.js';
 import { executeTool } from '../adapters/index.js';
 import { undoAction } from '../adapters/undo.js';
 import { refreshIdentityLinks, getIdentity } from '../identity/context.js';
@@ -478,7 +479,7 @@ async function runTurn({
         recoveredFromLlmError: true,
       };
     }
-    if (!config.groqApiKey || isLlmConnectivityError(err)) {
+    if (!hasLlmKey() || isLlmConnectivityError(err)) {
       const fallback = await offlineHeuristic(userText);
       return softenHeuristicReply(fallback, userText, history, onToken, onEvent);
     }
@@ -783,7 +784,7 @@ async function composeReply({
   const fallback =
     local ||
     'Dime qué quieres hacer y lo gestiono en tus apps. Si era guardar algo, dímelo otra vez y lo apunto de verdad.';
-  if (!config.groqApiKey) {
+  if (!hasLlmKey()) {
     return scrubFinalReply(fallback, actions, userName);
   }
 
@@ -968,7 +969,7 @@ async function softenHeuristicReply(fallback, userText, history, onToken, onEven
     pending: fallback.pending,
     onToken,
     onEvent,
-    preferLocal: !config.groqApiKey,
+    preferLocal: !hasLlmKey(),
   });
 
   return { ...fallback, reply };

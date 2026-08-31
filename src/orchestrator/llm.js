@@ -1,46 +1,12 @@
-import Groq from 'groq-sdk';
 import { config } from '../config.js';
 import { toLlmTools } from '../contracts/tools.js';
 import { describeLinkStatus } from '../identity/catalog.js';
 import { getIdentity } from '../identity/context.js';
 import { firstName } from '../identity/name.js';
 import { getMemory, memoryPromptLines } from '../memory/store.js';
+import { getChatClient, hasLlmKey, withProviderParams } from '../llm/client.js';
 import { buildSystemPrompt, buildSynthPrompt, identityInstructions } from '../prompts/system.js';
 import { buildModelHistory, sliceByTokens, sliceForSynth, sliceHistory } from './context.js';
-
-let client;
-
-function getClient() {
-  if (!config.groqApiKey) {
-    throw new Error('Falta GROQ_API_KEY en el entorno');
-  }
-  if (!client) {
-    client = new Groq({
-      apiKey: config.groqApiKey,
-      timeout: config.groqTimeoutMs,
-      maxRetries: 0,
-    });
-  }
-  return client;
-}
-
-function usesReasoning(model) {
-  const id = String(model || '');
-  return id.includes('gpt-oss') || id.includes('qwen3');
-}
-
-function completionParams(extra = {}) {
-  const model = extra.model || config.groqModel;
-  const params = {
-    ...extra,
-    model,
-  };
-  if (usesReasoning(model)) {
-    params.reasoning_effort = config.groqReasoningEffort || 'low';
-    params.include_reasoning = false;
-  }
-  return params;
-}
 
 /**
  * @param {{ role: string, content: string }[]} messages
@@ -65,9 +31,9 @@ export async function planWithLlm(messages, opts = {}) {
     threadSummary,
   });
   try {
-    const completion = await getClient().chat.completions.create(
-      completionParams({
-        model: config.groqModel,
+    const completion = await getChatClient().chat.completions.create(
+      withProviderParams({
+        model: config.llmModel,
         temperature: 0.3,
         max_tokens: 700,
         tools: toLlmTools(false),
@@ -111,9 +77,9 @@ export async function planWithLlm(messages, opts = {}) {
 
 async function collectText({ temperature, max_tokens, messages, onToken, model }) {
   const stream = typeof onToken === 'function';
-  const completion = await getClient().chat.completions.create(
-    completionParams({
-      model: model || config.groqChatModel,
+  const completion = await getChatClient().chat.completions.create(
+    withProviderParams({
+      model: model || config.llmChatModel,
       temperature,
       max_tokens,
       messages,
@@ -134,12 +100,12 @@ async function collectText({ temperature, max_tokens, messages, onToken, model }
 }
 
 export async function generateCreativeText({ system, user, maxTokens = 500 } = {}) {
-  if (!config.groqApiKey) return null;
+  if (!hasLlmKey()) return null;
   try {
     return await collectText({
       temperature: 0.8,
       max_tokens: maxTokens,
-      model: config.groqChatModel,
+      model: config.llmChatModel,
       messages: [
         { role: 'system', content: system },
         { role: 'user', content: user },
@@ -155,7 +121,7 @@ export async function generateCreativeText({ system, user, maxTokens = 500 } = {
  * @param {{ userText: string, history?: object[], actionsSummary: string, draft?: string|null, verifiedBlocks?: string[], threadSummary?: string, onToken?: function }} input
  */
 export async function synthesizeReply(input) {
-  if (!config.groqApiKey) {
+  if (!hasLlmKey()) {
     return null;
   }
 
@@ -189,7 +155,7 @@ export async function synthesizeReply(input) {
     return await collectText({
       temperature: config.synthTemperature,
       max_tokens: config.synthMaxTokens,
-      model: config.groqChatModel,
+      model: config.llmChatModel,
       messages: [
         { role: 'system', content: buildSynthPrompt({ userName: firstName(getIdentity()?.user) }) },
         ...history,
@@ -206,7 +172,7 @@ export async function synthesizeReply(input) {
  * Charla pura cuando falla el planificador o no hace falta tool.
  */
 export async function chatAsPerson(messages, extra = {}) {
-  if (!config.groqApiKey) return null;
+  if (!hasLlmKey()) return null;
   const userName = firstName(getIdentity()?.user);
   const who = identityInstructions(userName);
   const mem = getMemory(getIdentity()?.user?.id);
@@ -223,7 +189,7 @@ export async function chatAsPerson(messages, extra = {}) {
     return await collectText({
       temperature: config.chatTemperature,
       max_tokens: config.chatMaxTokens,
-      model: config.groqChatModel,
+      model: config.llmChatModel,
       messages: [
         {
           role: 'system',
@@ -243,7 +209,7 @@ export async function chatAsPerson(messages, extra = {}) {
 
 /** Resumen corto del hilo (1 párrafo) con el modelo de voz. */
 export async function summarizeThreadWithLlm(history = [], { topic = '' } = {}) {
-  if (!config.groqApiKey) return null;
+  if (!hasLlmKey()) return null;
   const recent = sliceForSynth(history, 12);
   if (recent.length < 2) return null;
   const transcript = recent
@@ -254,7 +220,7 @@ export async function summarizeThreadWithLlm(history = [], { topic = '' } = {}) 
     const text = await collectText({
       temperature: 0.3,
       max_tokens: 120,
-      model: config.groqChatModel,
+      model: config.llmChatModel,
       messages: [
         {
           role: 'system',

@@ -1,19 +1,5 @@
-import Groq from 'groq-sdk';
 import { config } from '../config.js';
-
-let client;
-
-function getClient() {
-  if (!config.groqApiKey) return null;
-  if (!client) {
-    client = new Groq({
-      apiKey: config.groqApiKey,
-      timeout: config.groqTimeoutMs,
-      maxRetries: 0,
-    });
-  }
-  return client;
-}
+import { getOptionalChatClient } from '../llm/client.js';
 
 function normalizeMeal(tipo) {
   if (tipo === 'comida') return 'almuerzo';
@@ -40,11 +26,11 @@ function normalizeItem(raw) {
  * Interpreta una foto de comida. Devuelve todos los alimentos visibles.
  */
 export async function describeFoodImage(dataUrl) {
-  const groq = getClient();
-  if (!groq || !dataUrl) return null;
-  const model = config.groqVisionModel;
+  const client = getOptionalChatClient();
+  if (!client || !dataUrl) return null;
+  const model = config.llmVisionModel;
   try {
-    const completion = await groq.chat.completions.create({
+    const completion = await client.chat.completions.create({
       model,
       temperature: 0.2,
       max_tokens: 320,

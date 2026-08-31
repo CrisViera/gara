@@ -1,19 +1,5 @@
-import Groq from 'groq-sdk';
 import { config } from '../config.js';
-
-let client;
-
-function getClient() {
-  if (!config.groqApiKey) return null;
-  if (!client) {
-    client = new Groq({
-      apiKey: config.groqApiKey,
-      timeout: Math.min(config.groqTimeoutMs || 20000, 12000),
-      maxRetries: 0,
-    });
-  }
-  return client;
-}
+import { getOptionalChatClient } from '../llm/client.js';
 
 /** Patrones típicos de alucinación fonética de Whisper en español conversacional. */
 export const SUSPICIOUS_TRANSCRIPT =
@@ -48,10 +34,12 @@ function cleanRepairOutput(raw, original) {
  */
 export async function repairTranscript(raw, { context = [] } = {}) {
   const original = String(raw || '').trim();
-  if (!original || !config.groqWhisperRepair) return original;
+  if (!original || !config.llmWhisperRepair) return original;
 
-  const groq = getClient();
-  if (!groq) return original;
+  const client = getOptionalChatClient({
+    timeoutMs: Math.min(config.llmTimeoutMs || 20000, 12000),
+  });
+  if (!client) return original;
 
   const ctx = formatContext(context);
   const userBlock = ctx
@@ -59,8 +47,8 @@ export async function repairTranscript(raw, { context = [] } = {}) {
     : `Transcripción de voz (puede tener errores):\n${original}`;
 
   try {
-    const completion = await groq.chat.completions.create({
-      model: config.groqWhisperRepairModel,
+    const completion = await client.chat.completions.create({
+      model: config.llmWhisperRepairModel,
       temperature: 0,
       max_tokens: Math.min(320, Math.max(48, original.length + 40)),
       messages: [
