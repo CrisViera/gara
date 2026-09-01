@@ -462,6 +462,17 @@ button.open {
   gap: 0.4rem;
   margin-top: 0.55rem;
 }
+@media (min-width: 960px) {
+  .options {
+    gap: 0.45rem 0.5rem;
+  }
+  .chip {
+    flex: 1 1 auto;
+    min-width: min(100%, 10rem);
+    max-width: 100%;
+    text-align: left;
+  }
+}
 .chip {
   border: 1px solid var(--line);
   background: var(--surface);

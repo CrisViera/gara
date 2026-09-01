@@ -639,9 +639,11 @@ watch(sending, async (busy) => {
   if (busy) {
     liveTranscript.value = ''
     voice.pauseListening()
+    scheduleScrollThread('auto')
     return
   }
   await nextTick()
+  scheduleScrollThread('smooth')
   focusInput({ force: keepKeyboardAfterSend })
   keepKeyboardAfterSend = false
   resizeInput()
@@ -750,12 +752,28 @@ onBeforeUnmount(() => {
   voice.destroy()
 })
 
+function scrollThreadToBottom(behavior = 'smooth') {
+  const thread = threadEl.value
+  if (!thread) return
+  const b = prefersReducedMotion() ? 'auto' : behavior
+  thread.scrollTo({ top: thread.scrollHeight, behavior: b })
+}
+
+function scheduleScrollThread(behavior = 'smooth') {
+  nextTick(() => {
+    requestAnimationFrame(() => scrollThreadToBottom(behavior))
+  })
+}
+
+watch(streamPhase, (phase) => {
+  if (phase && sending.value) scheduleScrollThread('auto')
+})
+
 watch(
   messages,
   async () => {
     if (launchingId.value) return
-    await nextTick()
-    if (threadEl.value) threadEl.value.scrollTop = threadEl.value.scrollHeight
+    scheduleScrollThread('smooth')
   },
   { deep: true },
 )
@@ -1300,6 +1318,7 @@ async function submit(text, opts = {}) {
   if (!active.value) return
   const content = String(text ?? input.value).trim()
   if ((!content && !pendingImage.value && !pendingFile.value) || sending.value) return
+  const fromChip = Boolean(opts.fromChip)
 
   // Abrir Olivito por comando o frase natural (sin API)
   if (isOlivitoOpenIntent(content) && !pendingImage.value && !pendingFile.value) {
@@ -1393,11 +1412,12 @@ async function submit(text, opts = {}) {
   if (ttsEnabled.value) {
     void voice.preparePlayback()
   }
-  if (!fromVoiceUi) {
+  if (!fromVoiceUi && !fromChip) {
     feedback.haptic('medium')
     flyBubbleFromSend(msgId)
   } else {
     feedback.haptic('light')
+    scheduleScrollThread('smooth')
   }
   sending.value = true
   streamPhase.value = attachment && !image ? 'Preparando conversión…' : image ? 'Mirando la foto…' : 'Pensando…'
@@ -1442,6 +1462,7 @@ async function submit(text, opts = {}) {
           if (ev.type === 'token' && ev.delta) {
             streamPhase.value = 'Escribiendo…'
             patchMessage(garaId, (m) => ({ ...m, text: `${m.text || ''}${ev.delta}` }))
+            scheduleScrollThread('auto')
             if (ttsEnabled.value) {
               speakBuf += ev.delta
               const { sentences, rest } = pullSentences(speakBuf)
@@ -1457,6 +1478,7 @@ async function submit(text, opts = {}) {
               ...m,
               meta: { ...m.meta, actions: [...(m.meta?.actions || []), ev.action] },
             }))
+            scheduleScrollThread('smooth')
           }
           if (ev.type === 'done' && ev.result) {
             applyChatResult(garaId, ev.result)
@@ -1748,7 +1770,7 @@ function onCardOption(opt, msg, action) {
     }
     return
   }
-  submit(label)
+  submit(label, { fromChip: true })
 }
 
 async function persistMemoryPatch(patch) {
@@ -5316,12 +5338,27 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 
   .stage {
     width: 100%;
-    max-width: var(--chat-col);
-    margin-inline: auto;
+    max-width: 100%;
+    margin-inline: 0;
+  }
+
+  .bubble[data-role='gara']:has(.cards),
+  .bubble[data-role='gara']:has(.typing-wrap) {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .thread-block[data-kind='msg'] .bubble:has(.cards) {
+    width: 100%;
+    max-width: 100%;
   }
 
   .bubble {
-    max-width: var(--bubble-max);
+    max-width: min(88%, 44rem);
+  }
+
+  .bubble[data-role='user'] {
+    max-width: min(72%, 34rem);
   }
 
   .bubble[data-role='gara']:has(.data-visuals),
