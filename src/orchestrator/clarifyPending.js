@@ -144,6 +144,8 @@ export function applyClarifyReply(pending, userText) {
           fold(raw).startsWith(fold(args._ai_estimate.nombre)) &&
           /ia|kcal|estim/i.test(raw)));
 
+    const idx = Number.isFinite(Number(args._meal_index)) ? Number(args._meal_index) : 0;
+
     if (pickedAi) {
       args.accept_ai = true;
       args.confirmed = true;
@@ -162,7 +164,7 @@ export function applyClarifyReply(pending, userText) {
     }
     if (Array.isArray(args.items) && args.items.length) {
       args.items = args.items.map((it, i) =>
-        i === 0
+        i === idx
           ? {
               ...it,
               alimento: args.alimento,
@@ -172,7 +174,20 @@ export function applyClarifyReply(pending, userText) {
             }
           : it,
       );
+    } else {
+      args.items = [
+        {
+          alimento: args.alimento,
+          cantidad: args.cantidad,
+          unidad: args.unidad,
+          tipo_comida: args.tipo_comida,
+          confirmed: true,
+          accept_ai: Boolean(args.accept_ai),
+          _ai_estimate: args.accept_ai ? args._ai_estimate : undefined,
+        },
+      ];
     }
+    args._meal_index = idx;
     return { arguments: args, done: true };
   }
 

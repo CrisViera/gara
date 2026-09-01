@@ -328,3 +328,60 @@ test('confirmado con palabras del usuario no sustituye por otro producto del cat
   assert.equal(result.nombre, 'Pan de molde');
   assert.doesNotMatch(String(result.nombre), /ADPAN/i);
 });
+
+test('comida de varios ítems pregunta y registra uno a uno sin perder la cola', async () => {
+  const { resolveAlimentoAndRegister } = await import('../src/adapters/igymConsumo.js');
+  const { applyClarifyReply } = await import('../src/orchestrator/clarifyPending.js');
+  const { enrichConsumoFromUserText } = await import('../src/adapters/igymConsumo.js');
+
+  const phrase = 'desayune pan de molde con mortadela citerio y queso';
+  const consumos = [];
+  const apiFetch = async (_app, path, opts) => {
+    if (String(path).startsWith('/alimentos/buscar')) {
+      return { data: { productos: [] } };
+    }
+    if (path === '/nutricion/estimar') {
+      return {
+        data: {
+          nombre: opts?.body?.q || 'alimento',
+          gramos_estimados: 80,
+          calorias: 180,
+          proteinas_g: 8,
+          carbohidratos_g: 12,
+          grasas_g: 6,
+        },
+      };
+    }
+    if (path === '/alimentos/consumos') {
+      consumos.push(opts.body?.nombre);
+      return { id: consumos.length, ...opts.body };
+    }
+    throw new Error(`unexpected ${path}`);
+  };
+
+  const first = await resolveAlimentoAndRegister(
+    enrichConsumoFromUserText({ tipo_comida: 'desayuno' }, phrase),
+    { dryRun: false, apiFetch },
+  );
+  assert.equal(first.needs_context, true);
+  assert.equal(first.draft._meal_index, 0);
+  assert.equal(first.draft.items.length, 3);
+
+  let pendingArgs = first.draft;
+  for (const pick of ['pan de molde', 'mortadela citerio', 'queso']) {
+    const merged = applyClarifyReply(
+      { toolName: 'igym_register_consumo', await: 'ambiguous_food', arguments: pendingArgs },
+      `${pick} · IA (~80 g, ~180 kcal)`,
+    );
+    assert.equal(merged.done, true);
+    const normalized = enrichConsumoFromUserText({ ...merged.arguments, confirmed: true }, pick);
+    assert.equal(normalized.items.length, 3, `debe conservar los 3 ítems tras confirmar ${pick}`);
+    const result = await resolveAlimentoAndRegister(normalized, { dryRun: false, apiFetch });
+    if (result.needs_context) {
+      pendingArgs = result.draft;
+    } else {
+      assert.equal(consumos.length, 3);
+    }
+  }
+  assert.deepEqual(consumos, ['pan de molde', 'mortadela citerio', 'queso']);
+});

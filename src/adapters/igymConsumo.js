@@ -280,6 +280,9 @@ function withDefaults(item, tipoComida) {
     accept_ai: Boolean(item.accept_ai),
     _ai_estimate: item._ai_estimate && typeof item._ai_estimate === 'object' ? item._ai_estimate : undefined,
     alimento_catalogo_id: item.alimento_catalogo_id ?? null,
+    _registered: Boolean(item._registered),
+    _registered_nombre: item._registered_nombre || null,
+    _registered_gramos: item._registered_gramos ?? null,
   };
 }
 
@@ -300,8 +303,38 @@ function looksLikeMealRequest(text) {
 export function enrichConsumoFromUserText(args = {}, userText = '') {
   const tipo = args.tipo_comida || inferTipoComida(userText) || inferTipoComida(args.alimento) || 'snack';
 
-  // Tras elegir chip: un solo ítem confirmado (no re-expandir el bocadillo)
+  // Tras elegir chip: confirmar un ítem (en comidas de varios, conservar la cola)
   if (args.confirmed || args.accept_ai) {
+    if (Array.isArray(args.items) && args.items.length > 1) {
+      const idx = Number.isFinite(Number(args._meal_index))
+        ? Number(args._meal_index)
+        : args.items.findIndex((it) => !it._registered && !it.confirmed && !it.accept_ai);
+      const at = idx >= 0 ? idx : 0;
+      return {
+        tipo_comida: tipo,
+        _meal_index: at,
+        items: args.items
+          .map((it, i) =>
+            i === at
+              ? withDefaults(
+                  {
+                    ...it,
+                    alimento: args.alimento || it.alimento,
+                    cantidad: args.cantidad ?? it.cantidad,
+                    unidad: args.unidad ?? it.unidad,
+                    confirmed: args.confirmed,
+                    accept_ai: args.accept_ai,
+                    _ai_estimate: args._ai_estimate ?? it._ai_estimate,
+                    alimento_catalogo_id: args.alimento_catalogo_id ?? it.alimento_catalogo_id,
+                    quantity_from_user: args.quantity_from_user ?? it.quantity_from_user,
+                  },
+                  tipo,
+                )
+              : withDefaults(it, tipo),
+          )
+          .filter((i) => i.alimento.length >= 2),
+      };
+    }
     return {
       tipo_comida: tipo,
       items: [
@@ -436,6 +469,40 @@ function uniqueFoodOptions(labels) {
     if (out.length >= 5) break;
   }
   return out;
+}
+
+function buildMealDraft({ items, index, tipo_comida, itemDraft, registeredResults = [] }) {
+  const mergedItems = items.map((it, idx) => {
+    if (idx < index) {
+      const snap = registeredResults[idx];
+      return {
+        ...it,
+        _registered: true,
+        _registered_nombre: snap?.nombre || it.alimento,
+        _registered_gramos: snap?.gramos,
+      };
+    }
+    if (idx === index) return { ...it, ...(itemDraft || {}) };
+    return it;
+  });
+  return {
+    ...(itemDraft || {}),
+    tipo_comida,
+    items: mergedItems,
+    _meal_index: index,
+  };
+}
+
+function mealSummaryParts(items, registered) {
+  return items.map((it, idx) => {
+    const live = registered.find((r) => foldFood(r.query || r.nombre) === foldFood(it.alimento));
+    if (live) return `${live.nombre} (${live.gramos} g)`;
+    if (it._registered) {
+      const g = Number(it._registered_gramos);
+      return g > 0 ? `${it._registered_nombre || it.alimento} (${g} g)` : it._registered_nombre || it.alimento;
+    }
+    return null;
+  }).filter(Boolean);
 }
 
 function needFoodContext(reason, question, options, extra = {}) {
@@ -702,12 +769,22 @@ export async function resolveAlimentoAndRegister(args, { apiFetch, dryRun, userT
 
   const registered = [];
   const failures = [];
-  for (const item of normalized.items) {
+  for (let i = 0; i < normalized.items.length; i++) {
+    const item = normalized.items[i];
+    if (item._registered) continue;
     try {
       const one = await registerOne(item, { apiFetch, dryRun });
       if (one?.needs_context) {
-        if (!registered.length) return one;
-        break;
+        return {
+          ...one,
+          draft: buildMealDraft({
+            items: normalized.items,
+            index: i,
+            tipo_comida: normalized.tipo_comida,
+            itemDraft: one.draft,
+            registeredResults: registered.map((r) => ({ nombre: r.nombre, gramos: r.gramos })),
+          }),
+        };
       }
       registered.push(one);
     } catch (err) {
@@ -720,7 +797,7 @@ export async function resolveAlimentoAndRegister(args, { apiFetch, dryRun, userT
   }
 
   const tipoComida = normalized.tipo_comida;
-  const parts = registered.map((r) => `${r.nombre} (${r.gramos} g)`);
+  const parts = mealSummaryParts(normalized.items, registered);
   const failNote = failures.length
     ? `\nNo pude apuntar:\n${failures.map((f) => f.alimento).join('\n')}`
     : '';
