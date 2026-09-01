@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildQuickExamples } from '../frontend/src/lib/quickExamples.js';
+import { buildQuickExamples } from '../src/lib/quickExamples.js';
 
 test('sin apps vinculadas prioriza tiempo', () => {
   const ex = buildQuickExamples({});
