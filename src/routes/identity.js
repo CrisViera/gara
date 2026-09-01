@@ -15,6 +15,11 @@ import {
 import { listConversations, replaceConversations } from '../conversations/store.js';
 import { getMemory, replaceMemory } from '../memory/store.js';
 import { listReminders, markFired, wipeReminders } from '../reminders/store.js';
+import { getBriefing } from '../briefing/store.js';
+import { listPendingNotifications, ackNotification, wipeNotifications } from '../notifications/store.js';
+import { getPublicVapidKey } from '../push/vapid.js';
+import { isPushConfigured } from '../push/send.js';
+import { upsertSubscription, wipePushSubscriptions } from '../push/store.js';
 import { trackSessionStart } from '../analytics/track.js';
 import { rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -148,6 +153,44 @@ router.post('/reminders/:id/fired', requireGaraSession, (req, res) => {
   res.json({ reminders: listReminders(req.garaUser.id) });
 });
 
+router.get('/briefing/today', requireGaraSession, (req, res) => {
+  res.json({ briefing: getBriefing(req.garaUser.id) });
+});
+
+router.get('/notifications/pending', requireGaraSession, (req, res) => {
+  res.json({ notifications: listPendingNotifications(req.garaUser.id) });
+});
+
+router.post('/notifications/:id/ack', requireGaraSession, (req, res) => {
+  res.json({ notifications: ackNotification(req.garaUser.id, req.params.id) });
+});
+
+router.get('/push/vapid-public-key', (_req, res) => {
+  res.json({
+    publicKey: getPublicVapidKey(),
+    configured: isPushConfigured(),
+  });
+});
+
+router.post('/push/subscribe', requireGaraSession, (req, res) => {
+  if (!isPushConfigured()) {
+    return res.status(503).json({
+      error: 'Web Push no configurado en el servidor.',
+      code: 'PUSH_UNAVAILABLE',
+    });
+  }
+  const sub = upsertSubscription(req.garaUser.id, req.body?.subscription || req.body);
+  if (!sub) {
+    return res.status(400).json({ error: 'Suscripción inválida.', code: 'PUSH_INVALID' });
+  }
+  res.json({ ok: true, subscription: { id: sub.id, endpoint: sub.endpoint } });
+});
+
+router.delete('/push/subscribe', requireGaraSession, (req, res) => {
+  wipePushSubscriptions(req.garaUser.id);
+  res.json({ ok: true });
+});
+
 router.get('/me/export', requireGaraSession, (req, res) => {
   const id = req.garaUser.id;
   res.json({
@@ -166,6 +209,8 @@ router.delete('/auth/account', requireGaraSession, (req, res) => {
     replaceMemory(id, { wipe: true });
     replaceConversations(id, []);
     wipeReminders(id);
+    wipeNotifications(id);
+    wipePushSubscriptions(id);
     const dir = dirname(config.identityFile);
     for (const folder of ['memory', 'conversations', 'reminders']) {
       try {

@@ -73,7 +73,7 @@ import {
   withOptionalInvite,
 } from './mindraForms.js';
 
-export async function apiFetch(appKey, path, { method = 'GET', body, requireToken = true } = {}) {
+export async function apiFetch(appKey, path, { method = 'GET', body, requireToken = true, retries = 3 } = {}) {
   assertAppConfigured(appKey, { requireToken });
 
   const app = config.apps[appKey];
@@ -88,6 +88,23 @@ export async function apiFetch(appKey, path, { method = 'GET', body, requireToke
     };
   }
 
+  let lastErr = null;
+  for (let attempt = 1; attempt <= retries; attempt += 1) {
+    try {
+      return await apiFetchOnce(appKey, path, { method, body, app });
+    } catch (err) {
+      lastErr = err;
+      const status = Number(err?.status);
+      const retryable = status === 502 || status === 503 || status === 504 || status === 429 || err?.code === 'APP_UNREACHABLE';
+      if (!retryable || attempt >= retries) throw err;
+      await new Promise((r) => setTimeout(r, 250 * attempt));
+    }
+  }
+  throw lastErr;
+}
+
+async function apiFetchOnce(appKey, path, { method = 'GET', body, app: appIn }) {
+  const app = appIn || config.apps[appKey];
   const headers = getAppAuthHeaders(appKey);
   const res = await fetch(`${app.baseUrl.replace(/\/$/, '')}${path}`, {
     method,

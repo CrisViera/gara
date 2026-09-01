@@ -7,7 +7,7 @@ import { createWorkoutPlan } from './igymRoutine.js';
 import { inferDistanceSport, parseMeters, inferSwimStyle } from './igymCardio.js';
 import { summarizeNutricion, summarizeWorkouts, todayStamp } from './igymSummaries.js';
 import { foldText, splitNamedList } from '../intent/phrases.js';
-import { createParentTask, listQuestlyReviews, resolveQuestlyReview } from './questlyParent.js';
+import { createParentTask, listQuestlyPending, listQuestlyReviews, resolveQuestlyReview, detectQuestlyRole } from './questlyParent.js';
 import { loadPoems, pickBestPoem, createAndFillPoem } from './musametricaPoems.js';
 import { compactListMessage, joinSections, orderedConfirm } from '../present/format.js';
 import {
@@ -359,7 +359,26 @@ export async function igymNutritionAction(args, { apiFetch, dryRun }) {
   }
 
   if (action === 'affinity') {
-    return { mensaje: 'He tomado nota de esa preferencia. En iGym las afinidades van ligadas a un alimento del catálogo; ábrelo si quieres marcar el favorito exacto.' };
+    const food = String(args.alimento || args.descripcion || args.nombre || args.q || '').trim();
+    if (!food) {
+      return {
+        needs_context: true,
+        question: '¿Qué alimento marco como favorito?',
+        await: 'alimento',
+        options: [],
+      };
+    }
+    await apiFetch('igym', '/alimentos/afinidad', {
+      method: 'POST',
+      body: { nombre: food, favorito: true },
+    }).catch(() =>
+      apiFetch('igym', '/nutricion/afinidad', { method: 'POST', body: { q: food, favorito: true } }),
+    );
+    const userId = identityUserId();
+    const mem = getMemory(userId);
+    const products = [...new Set([...(mem.usualProducts || []), food])].slice(0, 24);
+    replaceMemory(userId, { usualProducts: products });
+    return { mensaje: `He marcado «${food}» como favorito en iGym.` };
   }
 
   if (action === 'eating_out') {
@@ -444,7 +463,28 @@ export async function igymProgressAction(args, { apiFetch, dryRun }) {
     return { mensaje: 'He limpiado los entrenos vacíos en iGym.' };
   }
   if (action === 'copy_friend') {
-    return { mensaje: 'Dime el nombre del amigo y copio su entreno. Ahora mismo necesito ese dato.' };
+    const friend = String(args.friend || args.amigo || args.friend_name || args.descripcion || '').trim();
+    if (!friend) {
+      return {
+        needs_context: true,
+        question: '¿De qué amigo copio el entreno?',
+        await: 'friend_name',
+        options: [],
+      };
+    }
+    const copied = await apiFetch('igym', '/entrenamientos/copiar-amigo', {
+      method: 'POST',
+      body: { amigo: friend, nombre: friend },
+    }).catch(async () => {
+      const list = unwrapList(await apiFetch('igym', '/entrenamientos'));
+      const needle = foldText(friend);
+      const hit = list.find((e) =>
+        foldText(String(e.usuario_nombre || e.user_name || e.amigo || e.nombre_usuario || '')).includes(needle),
+      );
+      if (!hit?.id) throw new Error(`No encuentro entreno de «${friend}» en iGym.`);
+      return apiFetch('igym', `/entrenamientos/${hit.id}/copiar-amigo`, { method: 'POST' });
+    });
+    return { ...copied, mensaje: copied?.mensaje || `He copiado el entreno de ${friend} en iGym.` };
   }
   return { mensaje: 'He mirado el progreso en iGym.' };
 }
@@ -952,6 +992,15 @@ export async function garaPrepareDay({ apiFetch, dryRun }) {
     bits.push(lista?.mensaje || 'Despensa ok.');
   } catch {
     bits.push('QueFalta no disponible.');
+  }
+  try {
+    const role = await detectQuestlyRole(apiFetch);
+    if (role) {
+      const questly = await listQuestlyPending(apiFetch);
+      bits.push(questly?.mensaje || 'Questly al día.');
+    }
+  } catch {
+    bits.push('Questly no disponible.');
   }
   return { mensaje: joinSections(...bits.filter(Boolean)) };
 }

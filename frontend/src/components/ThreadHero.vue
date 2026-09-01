@@ -1,8 +1,33 @@
 <script setup>
-defineProps({
+import { computed } from 'vue'
+import { buildQuickExamples } from '../lib/quickExamples.js'
+
+const props = defineProps({
   name: { type: String, default: '' },
   offline: { type: Boolean, default: false },
+  links: { type: Object, default: () => ({}) },
 })
+
+const emit = defineEmits(['example'])
+
+const headline = computed(() => {
+  if (props.offline) return 'Sin red por ahora'
+  if (props.name) return `¿Qué hacemos, ${props.name}?`
+  return 'Dime qué necesitas'
+})
+
+const subtitle = computed(() => {
+  if (props.offline) {
+    return 'Tus mensajes se guardan y se envían en cuanto vuelva la conexión.'
+  }
+  return 'Apunto comida, lista, emociones y más — en tus apps.'
+})
+
+const examples = computed(() => buildQuickExamples(props.links))
+
+function pick(text) {
+  emit('example', text)
+}
 </script>
 
 <template>
@@ -38,9 +63,19 @@ defineProps({
         />
       </svg>
     </div>
-    <p class="hero-greeting">
-      {{ offline ? 'Sin red por ahora' : 'Cuando quieras' }}
-    </p>
+    <h2 class="hero-headline">{{ headline }}</h2>
+    <p class="hero-sub">{{ subtitle }}</p>
+    <div v-if="!offline" class="hero-examples">
+      <button
+        v-for="ex in examples"
+        :key="ex"
+        type="button"
+        class="hero-chip"
+        @click="pick(ex)"
+      >
+        {{ ex }}
+      </button>
+    </div>
   </div>
 </template>
 
@@ -50,8 +85,8 @@ defineProps({
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.85rem;
-  padding: 0 1rem;
+  gap: 0.65rem;
+  padding: 0 1rem 0.5rem;
   text-align: center;
   animation: hero-in var(--dur-enter, 0.45s) var(--ease-spring) both;
 }
@@ -60,17 +95,53 @@ defineProps({
   place-items: center;
   filter: drop-shadow(0 10px 28px color-mix(in srgb, var(--sea-deep) 14%, transparent));
 }
-.hero-greeting {
+.hero-headline {
   margin: 0;
   font-family: var(--font-body);
   font-size: clamp(1.45rem, 4.6vw, 1.75rem);
-  font-weight: 400;
-  letter-spacing: -0.012em;
-  color: color-mix(in srgb, var(--ink) 92%, #000);
+  font-weight: 600;
+  letter-spacing: -0.018em;
+  color: color-mix(in srgb, var(--ink) 94%, #000);
   line-height: 1.15;
 }
-.thread-hero[data-offline='true'] .hero-greeting {
+.hero-sub {
+  margin: 0;
+  max-width: 22rem;
+  font-size: 0.95rem;
+  line-height: 1.45;
   color: var(--ink-soft);
+}
+.thread-hero[data-offline='true'] .hero-headline {
+  color: var(--ink-soft);
+}
+.hero-examples {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+  margin-top: 0.35rem;
+}
+.hero-chip {
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--ink);
+  border-radius: var(--radius-btn);
+  padding: 0.5rem 0.85rem;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    transform var(--dur-fast) var(--ease-press),
+    border-color var(--dur-fast),
+    background var(--dur-fast);
+}
+.hero-chip:active {
+  transform: scale(var(--press-scale, 0.97));
+}
+.hero-chip:hover {
+  border-color: color-mix(in srgb, var(--sea) 45%, var(--line));
+  background: var(--sea-soft);
 }
 @keyframes hero-in {
   from {

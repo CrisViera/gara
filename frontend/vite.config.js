@@ -22,9 +22,9 @@ export default defineConfig(({ mode }) => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         },
         manifest: {
-          name: 'Olivito · Gara',
-          short_name: 'Olivito',
-          description: 'Olivito: tiradas de dados para juegos de mesa, integrado con Gara.',
+          name: 'Gara',
+          short_name: 'Gara',
+          description: 'Gara: tu asistente personal. Habla con ella y actúa en iGym, Mindra, QueFalta y más.',
           theme_color: '#f2fbff',
           background_color: '#f2fbff',
           display: 'standalone',
@@ -51,16 +51,9 @@ export default defineConfig(({ mode }) => {
           categories: ['productivity', 'lifestyle', 'games'],
           shortcuts: [
             {
-              name: 'Abrir Olivito',
-              short_name: 'Olivito',
-              description: 'Tirar dados y jugar',
-              url: '/olivito',
-              icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
-            },
-            {
-              name: 'Abrir Gara',
+              name: 'Chat con Gara',
               short_name: 'Gara',
-              description: 'Chat con Gara',
+              description: 'Abrir Gara',
               url: '/',
               icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
             },

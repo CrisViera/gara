@@ -1,4 +1,5 @@
 const KEY = 'gara.outbox.v1'
+const MAX = 50
 
 function read() {
   try {
@@ -10,7 +11,7 @@ function read() {
 }
 
 function write(list) {
-  localStorage.setItem(KEY, JSON.stringify(list.slice(0, 20)))
+  localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX)))
 }
 
 export function isNetworkError(err) {
@@ -35,6 +36,8 @@ export function useOfflineQueue() {
         id: crypto.randomUUID(),
         text: String(item?.text || ''),
         image: item?.image || null,
+        file: item?.file || null,
+        pending: item?.pending || null,
         at: Date.now(),
       },
       ...read(),

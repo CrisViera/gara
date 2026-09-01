@@ -186,6 +186,22 @@ export async function linkAppAccount(appKey, credentials) {
 
   const { data, token, remote } = await postLogin(appKey, entry.loginPath, body);
 
+  let role = remote?.role || data?.user?.role || data?.role || null;
+  if (appKey === 'questly' && token) {
+    const app = config.apps[appKey];
+    try {
+      const meRes = await fetch(`${app.baseUrl.replace(/\/$/, '')}/auth/me`, {
+        headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+      });
+      if (meRes.ok) {
+        const me = await meRes.json().catch(() => ({}));
+        role = me?.role || me?.user?.role || me?.data?.role || role;
+      }
+    } catch {
+      /* role opcional */
+    }
+  }
+
   const remoteEmail =
     remote?.email || (entry.identifierField === 'email' ? identifier : null);
   const remoteLabel =
@@ -203,6 +219,6 @@ export async function linkAppAccount(appKey, credentials) {
     remoteEmail,
     remoteLabel,
     familiaId,
-    role: remote?.role || data?.user?.role || data?.role || null,
+    role,
   };
 }

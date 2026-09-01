@@ -16,6 +16,7 @@ import {
   undoRemoteAction,
   exportAccount,
   deleteAccount,
+  clearPushSubscription,
 } from './api/gara.js'
 import AccountPanel from './components/AccountPanel.vue'
 import ActionCard from './components/ActionCard.vue'
@@ -30,6 +31,7 @@ import ToastHost from './components/ToastHost.vue'
 import VoiceListenOverlay from './components/VoiceListenOverlay.vue'
 import MediaAttachBar from './components/MediaAttachBar.vue'
 import AnalyticsDashboard from './components/AnalyticsDashboard.vue'
+import AppSidebar from './components/app/AppSidebar.vue'
 import { compressImageForChat } from './lib/compressImage.js'
 import { renderRichText } from './lib/richText.js'
 import { useAuth } from './composables/useAuth.js'
@@ -41,6 +43,7 @@ import { useLocation } from './composables/useLocation.js'
 import { isNetworkError, useOfflineQueue } from './composables/useOfflineQueue.js'
 import { useSchedule } from './composables/useSchedule.js'
 import { consumeShareTarget } from './composables/useShareTarget.js'
+import { ensurePushSubscription, unsubscribePush } from './composables/usePush.js'
 import { useVoice, voiceCapabilities } from './composables/useVoice.js'
 import { useOlivitoNav, isOlivitoOpenIntent } from './composables/useOlivitoNav.js'
 import { cookiesText, privacyText } from './legal/texts.js'
@@ -66,6 +69,8 @@ const sidebarOpen = ref(typeof window !== 'undefined' ? window.innerWidth >= 960
 const isCompact = ref(typeof window !== 'undefined' ? window.innerWidth < 960 : false)
 const appRoot = ref(null)
 const menuBtn = ref(null)
+const sidebarRef = ref(null)
+const sidebarRenaming = ref(false)
 
 function isGlassUi() {
   return typeof document !== 'undefined' && document.documentElement.getAttribute('data-ui') === 'glass'
@@ -287,20 +292,6 @@ function onSidebarGestureEnd(e) {
   resetSidebarDrag()
 }
 
-const menuOpenId = ref(null)
-const swipeOpenId = ref(null)
-const swipeDragId = ref(null)
-const swipeX = ref(0)
-const SWIPE_MAX = 92
-const SWIPE_THRESHOLD = 40
-let swipeStartX = 0
-let swipeStartY = 0
-let swipeBase = 0
-let swipeMoved = false
-let holdTimer = null
-let swipePointerId = null
-/** @type {'x' | 'y' | null} */
-let swipeAxis = null
 /** @type {(() => void) | null} */
 let onResize = null
 /** @type {(() => void) | null} */
@@ -333,9 +324,6 @@ const ttsEnabled = computed({
 const showOnboarding = ref(false)
 const undoingKey = ref('')
 const streamPhase = ref('')
-const convQuery = ref('')
-const renamingId = ref(null)
-const renameDraft = ref('')
 const pendingImage = ref(null)
 const pendingFile = ref(null)
 const dropActive = ref(false)
@@ -346,7 +334,6 @@ const cameraInputEl = ref(null)
 const fileInputEl = ref(null)
 const attachOpen = ref(false)
 const msgMenuId = ref(null)
-const expandedData = ref(null)
 const memory = ref({
   usualProducts: [],
   usualExercises: [],
@@ -399,15 +386,6 @@ const phaseCopy = computed(() => {
   if (/escribiendo/i.test(p)) return 'Escribiendo…'
   if (/interpretando/i.test(p)) return 'Interpretando…'
   return p
-})
-
-const visibleConversations = computed(() => {
-  const q = convQuery.value.trim().toLowerCase()
-  if (!q) return conversations.value
-  return conversations.value.filter((c) => {
-    if (String(c.title || '').toLowerCase().includes(q)) return true
-    return (c.messages || []).some((m) => String(m.text || '').toLowerCase().includes(q))
-  })
 })
 
 const apps = computed(() => {
@@ -574,6 +552,9 @@ onMounted(async () => {
     maybeShowOnboarding()
     hydrateGreeting()
     schedule.start(() => ({ memory: memory.value, name: displayName.value }))
+    if (memory.value?.notifyOn !== false && Notification.permission === 'granted') {
+      ensurePushSubscription().catch(() => {})
+    }
   }
   /* Restaurar ubicación sin abrir el diálogo de iOS/Android. */
   restoreDeviceLocation()
@@ -674,7 +655,7 @@ function shouldAvoidAutoFocus() {
 }
 
 function overlayBlocksComposer() {
-  return showOnboarding.value || accountOpen.value || Boolean(renamingId.value)
+  return showOnboarding.value || accountOpen.value || sidebarRenaming.value
 }
 
 function composerHeld() {
@@ -953,13 +934,6 @@ function finishOnboarding(payload) {
   }
 }
 
-function onHeroAction(kind) {
-  feedback.haptic('light')
-  if (kind === 'account') openAccount()
-  else if (kind === 'voice') toggleVoiceMode()
-  else if (kind === 'retry') flushOutbox()
-}
-
 async function hydrateGreeting() {
   if (!getSessionToken() || !user.value) return
   const conv = active.value
@@ -1015,7 +989,16 @@ function mergeConversationLists(local, remote) {
   for (const c of [...(remote || []), ...(local || [])]) {
     if (!c?.id) continue
     const prev = map.get(c.id)
-    if (!prev || (c.updatedAt || 0) >= (prev.updatedAt || 0)) map.set(c.id, c)
+    if (!prev) {
+      map.set(c.id, c)
+      continue
+    }
+    const newer = (c.updatedAt || 0) >= (prev.updatedAt || 0) ? c : prev
+    const older = newer === c ? prev : c
+    map.set(c.id, {
+      ...newer,
+      pending: newer.pending || older.pending || null,
+    })
   }
   return [...map.values()].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
 }
@@ -1087,143 +1070,27 @@ function deleteChat(id) {
 }
 
 function closeConvUi() {
-  menuOpenId.value = null
+  sidebarRef.value?.closeUi?.()
   msgMenuId.value = null
   attachOpen.value = false
-  swipeOpenId.value = null
-  swipeDragId.value = null
-  swipeX.value = 0
-  swipeMoved = false
-  swipeAxis = null
-  swipePointerId = null
 }
 
-function toggleConvMenu(id) {
-  menuOpenId.value = menuOpenId.value === id ? null : id
-}
-
-function startRename(c) {
-  if (!c?.id) return
-  renamingId.value = c.id
-  renameDraft.value = c.title || ''
-  menuOpenId.value = null
-  swipeOpenId.value = null
-  if (isCompact.value) sidebarOpen.value = false
-  nextTick(() => document.querySelector('.rename-input')?.focus())
-}
-
-function cancelRename() {
-  renamingId.value = null
-  renameDraft.value = ''
-}
-
-function commitRename() {
-  if (!renamingId.value) return
-  store.rename(renamingId.value, renameDraft.value)
-  renamingId.value = null
+function onSidebarRename({ id, title }) {
+  store.rename(id, title)
   refreshList()
   scheduleConvSync()
-}
-
-function onConvPick(id) {
-  if (swipeMoved) {
-    swipeMoved = false
-    return
-  }
-  if (swipeOpenId.value) {
-    swipeOpenId.value = null
-    swipeX.value = 0
-    return
-  }
-  selectChat(id)
-}
-
-function onSwipeStart(e, id) {
-  if (!isCompact.value) return
-  if (e.pointerType === 'mouse' && e.button !== 0) return
-  swipePointerId = e.pointerId
-  swipeStartX = e.clientX
-  swipeStartY = e.clientY
-  swipeMoved = false
-  swipeAxis = null
-  swipeDragId.value = id
-  swipeBase = swipeOpenId.value === id ? -SWIPE_MAX : 0
-  if (swipeOpenId.value && swipeOpenId.value !== id) {
-    swipeOpenId.value = null
-  }
-  clearTimeout(holdTimer)
-  holdTimer = setTimeout(() => {
-    if (swipeMoved || swipeDragId.value !== id) return
-    const conv = conversations.value.find((row) => row.id === id)
-    swipeMoved = true
-    swipeDragId.value = null
-    swipeX.value = 0
-    startRename(conv)
-  }, 500)
-}
-
-function onSwipeMove(e, id) {
-  if (swipeDragId.value !== id || e.pointerId !== swipePointerId) return
-  const dx = e.clientX - swipeStartX
-  const dy = e.clientY - swipeStartY
-  if (!swipeAxis) {
-    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
-    swipeAxis = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'x' : 'y'
-  }
-  if (swipeAxis !== 'x') return
-  clearTimeout(holdTimer)
-  if (e.currentTarget?.setPointerCapture && !e.currentTarget.hasPointerCapture?.(e.pointerId)) {
-    e.currentTarget.setPointerCapture(e.pointerId)
-  }
-  e.preventDefault()
-  swipeMoved = true
-  menuOpenId.value = null
-  swipeX.value = Math.min(0, Math.max(-SWIPE_MAX, swipeBase + dx))
-}
-
-function onSwipeEnd(e, id) {
-  clearTimeout(holdTimer)
-  if (swipeDragId.value !== id) return
-  if (swipeAxis === 'x') {
-    const open = swipeX.value <= -SWIPE_THRESHOLD
-    swipeOpenId.value = open ? id : null
-    swipeX.value = open ? -SWIPE_MAX : 0
-  } else if (swipeOpenId.value === id) {
-    swipeX.value = -SWIPE_MAX
-  } else {
-    swipeX.value = 0
-  }
-  swipeDragId.value = null
-  swipePointerId = null
-  swipeAxis = null
-}
-
-function convFrontStyle(id) {
-  if (!isCompact.value) return undefined
-  if (swipeDragId.value === id) return { transform: `translateX(${swipeX.value}px)` }
-  if (swipeOpenId.value === id) return { transform: `translateX(${-SWIPE_MAX}px)` }
-  return undefined
 }
 
 function onDocPointerDown(e) {
   lastPointerTarget = e.target
   const t = e.target
-  if (t?.closest?.('.conv-more-wrap, .msg-more, .attach-wrap, .rename-input, .chat-name')) return
-  menuOpenId.value = null
+  if (t?.closest?.('.msg-more, .attach-wrap, .chat-name')) return
   msgMenuId.value = null
   attachOpen.value = false
-  if (isCompact.value && swipeOpenId.value && !t?.closest?.('.conv-row')) {
-    swipeOpenId.value = null
-    swipeX.value = 0
-  }
 }
 
 function onConvKeydown(e) {
   if (e.key !== 'Escape') return
-  if (renamingId.value) {
-    cancelRename()
-    return
-  }
   if (voiceHudOpen.value) {
     stopVoiceHud()
     return
@@ -1536,7 +1403,7 @@ async function submit(text, opts = {}) {
     }
   } catch (err) {
     if (isNetworkError(err)) {
-      outbox.enqueue({ text: content, image })
+      outbox.enqueue({ text: content, image, file: attachment, pending: active.value?.pending || null })
       queued.value = outbox.list().length
       feedback.warn('Sin red. Lo envío cuando vuelva la conexión.')
       patchMessage(garaId, () => ({
@@ -1788,6 +1655,8 @@ async function flushOutbox() {
   queued.value = outbox.list().length
   if (!job) return
   if (job.image) pendingImage.value = { dataUrl: job.image, name: 'cola' }
+  if (job.file) pendingFile.value = job.file
+  if (job.pending) persistActive({ pending: job.pending })
   await submit(job.text || '')
   queued.value = outbox.list().length
 }
@@ -1795,10 +1664,13 @@ async function flushOutbox() {
 async function requestNotify(on) {
   if (!on) {
     persistMemoryPatch({ notifyOn: false })
+    await unsubscribePush().catch(() => {})
+    await clearPushSubscription().catch(() => {})
     return
   }
   try {
     await schedule.request()
+    await ensurePushSubscription()
     persistMemoryPatch({ notifyOn: true })
   } catch (err) {
     persistMemoryPatch({ notifyOn: false })
@@ -2084,18 +1956,6 @@ async function copyMessage(m) {
   focusInput()
 }
 
-function formatTime(ts) {
-  try {
-    return new Intl.DateTimeFormat('es', {
-      hour: '2-digit',
-      minute: '2-digit',
-      day: '2-digit',
-      month: 'short',
-    }).format(ts)
-  } catch {
-    return ''
-  }
-}
 </script>
 
 <template>
@@ -2148,173 +2008,26 @@ function formatTime(ts) {
       />
     </Transition>
 
-    <aside class="sidebar">
-      <div v-if="isCompact" class="side-top">
-        <button
-          type="button"
-          class="icon-btn side-close"
-          aria-label="Cerrar panel"
-          @click="sidebarOpen = false"
-        >
-          ✕
-        </button>
-        <button
-          v-if="auth.canViewAnalytics"
-          type="button"
-          class="ghost-save"
-          title="Analíticas"
-          aria-label="Analíticas"
-          @click="showAnalytics = true"
-        >
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 8h2v-6H7v6zm0-4h2V7H7v2zm4 8h2v-8h-2v8zm0-6h2V7h-2v2zm4 6h2v-4h-2v4zm0-2h2V7h-2v2z"
-            />
-          </svg>
-        </button>
-      </div>
-
-      <p class="side-label">Conversaciones</p>
-      <label class="conv-search">
-        <span class="sr-only">Buscar conversaciones</span>
-        <input v-model="convQuery" type="search" placeholder="Buscar…" />
-      </label>
-      <p v-if="convQuery.trim() && !visibleConversations.length" class="conv-empty">
-        Nada con «{{ convQuery.trim() }}»
-      </p>
-      <ul class="conv-list">
-        <li
-          v-for="c in visibleConversations"
-          :key="c.id"
-          class="conv-row"
-          :data-dragging="swipeDragId === c.id"
-          :data-revealed="swipeOpenId === c.id"
-        >
-          <button
-            v-if="isCompact"
-            type="button"
-            class="conv-swipe-del"
-            tabindex="-1"
-            @click.stop="deleteChat(c.id)"
-          >
-            Eliminar
-          </button>
-          <div
-            class="conv-front"
-            :style="convFrontStyle(c.id)"
-            @pointerdown="onSwipeStart($event, c.id)"
-            @pointermove="onSwipeMove($event, c.id)"
-            @pointerup="onSwipeEnd($event, c.id)"
-            @pointercancel="onSwipeEnd($event, c.id)"
-          >
-            <input
-              v-if="renamingId === c.id"
-              v-model="renameDraft"
-              class="rename-input"
-              @keydown.enter.prevent="commitRename"
-              @keydown.esc.prevent="cancelRename"
-              @blur="commitRename"
-            />
-            <button
-              v-else
-              type="button"
-              class="conv-item"
-              :data-active="c.id === activeId"
-              @click="onConvPick(c.id)"
-              @dblclick.stop="startRename(c)"
-            >
-              <span class="conv-title">{{ c.title }}</span>
-              <span class="conv-time">{{ formatTime(c.updatedAt) }}</span>
-            </button>
-            <div class="conv-more-wrap">
-              <button
-                type="button"
-                class="conv-more"
-                :data-open="menuOpenId === c.id"
-                :aria-expanded="menuOpenId === c.id"
-                aria-haspopup="menu"
-                aria-label="Opciones de la conversación"
-                @click.stop="toggleConvMenu(c.id)"
-              >
-                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                  <circle cx="12" cy="5" r="1.7" fill="currentColor" />
-                  <circle cx="12" cy="12" r="1.7" fill="currentColor" />
-                  <circle cx="12" cy="19" r="1.7" fill="currentColor" />
-                </svg>
-              </button>
-              <Transition name="pop">
-                <div
-                  v-if="menuOpenId === c.id"
-                  class="conv-menu"
-                  role="menu"
-                >
-                  <button type="button" role="menuitem" @click.stop="startRename(c)">
-                    Renombrar
-                  </button>
-                  <button type="button" role="menuitem" class="danger" @click.stop="deleteChat(c.id)">
-                    Eliminar
-                  </button>
-                </div>
-              </Transition>
-            </div>
-          </div>
-        </li>
-      </ul>
-
-      <div v-if="!isCompact" class="side-apps">
-        <button
-          v-if="auth.canViewAnalytics"
-          type="button"
-          class="app-pill"
-          title="Analíticas"
-          @click="showAnalytics = true"
-        >
-          Analíticas
-        </button>
-        <button
-          v-for="a in apps"
-          :key="a.key"
-          type="button"
-          class="app-pill"
-          :data-linked="a.linked"
-          :title="a.linked ? `${a.label} vinculada` : `Vincular ${a.label}`"
-          @click="openAccount(a.key)"
-        >
-          {{ a.label }}
-        </button>
-      </div>
-
-      <div class="side-foot">
-        <button
-          type="button"
-          class="ghost-save account-btn"
-          title="Cuenta y apps vinculadas"
-          aria-label="Cuenta"
-          @click="openAccount()"
-        >
-          {{ user?.name?.[0]?.toUpperCase() || '•' }}
-        </button>
-        <button
-          type="button"
-          class="ghost-save"
-          :data-on="voiceMode"
-          :aria-pressed="voiceMode"
-          :disabled="!voiceCaps.supported"
-          :title="voiceMode ? 'Salir del modo voz' : 'Modo voz manos libres'"
-          :aria-label="voiceMode ? 'Salir del modo voz' : 'Modo voz manos libres'"
-          @click="toggleVoiceMode()"
-        >
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M12 3a4 4 0 0 1 4 4v1.5a4 4 0 1 1-8 0V7a4 4 0 0 1 4-4zm7 8.5a1 1 0 1 0-2 0 5 5 0 0 1-10 0 1 1 0 1 0-2 0 7 7 0 0 0 6 6.93V21h2v-2.57A7 7 0 0 0 19 11.5z"
-            />
-          </svg>
-        </button>
-        <button type="button" class="new-btn" @click="newChat">+ Nueva</button>
-      </div>
-    </aside>
+    <AppSidebar
+      ref="sidebarRef"
+      :is-compact="isCompact"
+      :conversations="conversations"
+      :active-id="activeId"
+      :user="user"
+      :can-view-analytics="auth.canViewAnalytics"
+      :apps="apps"
+      :voice-mode="voiceMode"
+      :voice-supported="voiceCaps.supported"
+      @close="sidebarOpen = false"
+      @pick="selectChat"
+      @delete="deleteChat"
+      @rename="onSidebarRename"
+      @new-chat="newChat"
+      @open-account="openAccount"
+      @show-analytics="showAnalytics = true"
+      @toggle-voice="toggleVoiceMode()"
+      @renaming-change="sidebarRenaming = $event"
+    />
 
     <div class="main">
       <header class="topbar">
@@ -2333,31 +2046,6 @@ function formatTime(ts) {
             />
           </svg>
         </button>
-        <div class="topbar-actions">
-          <button
-            type="button"
-            class="topbar-icon"
-            aria-label="Nueva conversación"
-            title="Nueva conversación"
-            @click="newChat"
-          >
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M12 2.2 13.9 7l4.9 1.9-4.9 1.9L12 15.6l-1.9-4.8L5.2 8.9 10.1 7 12 2.2zm7.1 10.5 1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1 1-2.5z"
-              />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="topbar-icon account-top"
-            aria-label="Cuenta"
-            title="Cuenta"
-            @click="openAccount()"
-          >
-            {{ user?.name?.[0]?.toUpperCase() || '•' }}
-          </button>
-        </div>
       </header>
 
       <section
@@ -2394,6 +2082,8 @@ function formatTime(ts) {
             v-if="isFreshThread"
             :name="displayName"
             :offline="!online"
+            :links="auth.links"
+            @example="submit($event)"
           />
           <TransitionGroup name="msg">
             <div
@@ -2429,7 +2119,14 @@ function formatTime(ts) {
                 v-else-if="item.msg.role === 'user' && item.msg.meta?.previewName && item.msg.meta?.attachment"
                 class="bubble-attachment file"
               >
-                <span class="bubble-file-icon" aria-hidden="true">📎</span>
+                <span class="bubble-file-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18">
+                    <path
+                      fill="currentColor"
+                      d="M16.5 6v11.5a4 4 0 1 1-8 0V5a2.5 2.5 0 0 1 5 0v10.5a1 1 0 1 1-2 0V6H10v9.5a2.5 2.5 0 0 0 5 0V5a4 4 0 0 0-8 0v12.5a6 6 0 0 0 12 0V6h-2.5z"
+                    />
+                  </svg>
+                </span>
                 <span class="bubble-file-name">{{ item.msg.meta.previewName }}</span>
               </div>
               <div
@@ -2444,15 +2141,6 @@ function formatTime(ts) {
                 :data-stream="Boolean(item.msg.streaming)"
               >{{ item.msg.text }}</p>
               <p v-else-if="item.msg.streaming" class="bubble-text is-streaming">…</p>
-              <details
-                v-if="item.msg.meta?.dataBlock?.mensaje && item.msg.role === 'gara'"
-                class="data-block"
-                :open="expandedData === `db-${item.msg.id}`"
-                @toggle="expandedData = $event.target.open ? `db-${item.msg.id}` : null"
-              >
-                <summary>Ver datos</summary>
-                <div class="data-block-body bubble-rich" v-html="richHtml(item.msg.meta.dataBlock.mensaje)" />
-              </details>
               <time v-if="item.msg.at && !item.msg.streaming" class="msg-time">{{ formatMsgClock(item.msg.at) }}</time>
               <div v-if="item.msg.meta?.actions?.length" class="cards">
                 <ActionCard
@@ -2579,7 +2267,14 @@ function formatTime(ts) {
           <p v-if="voiceError && !voiceHudOpen" class="voice-error">{{ voiceError }}</p>
           <Transition name="attach">
             <div v-if="pendingFile" key="file" class="photo-preview file-preview">
-              <div class="file-icon" aria-hidden="true">📎</div>
+              <div class="file-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22">
+                  <path
+                    fill="currentColor"
+                    d="M16.5 6v11.5a4 4 0 1 1-8 0V5a2.5 2.5 0 0 1 5 0v10.5a1 1 0 1 1-2 0V6H10v9.5a2.5 2.5 0 0 0 5 0V5a4 4 0 0 0-8 0v12.5a6 6 0 0 0 12 0V6h-2.5z"
+                  />
+                </svg>
+              </div>
               <div class="photo-meta">
                 <p>{{ pendingFile.name }}</p>
                 <button type="button" class="photo-clear" @click="clearFile">Quitar</button>
@@ -3117,91 +2812,6 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   z-index: 1;
 }
 
-.sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-  padding: calc(var(--pad) + env(safe-area-inset-top, 0px)) var(--pad) calc(var(--pad) + env(safe-area-inset-bottom, 0px));
-  border-right: 1px solid var(--bar-border);
-  background: var(--bar-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-}
-
-.side-top {
-  display: flex;
-  gap: 0.45rem;
-  align-items: center;
-  min-width: 0;
-}
-
-.side-foot {
-  display: flex;
-  gap: 0.35rem;
-  align-items: center;
-  min-width: 0;
-  margin-top: auto;
-  padding-top: 0.55rem;
-  flex-shrink: 0;
-}
-
-.side-foot .new-btn {
-  flex: 1 1 auto;
-  margin-left: 0.1rem;
-}
-
-.side-foot .ghost-save {
-  flex-shrink: 0;
-}
-
-.new-btn {
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  border: 0;
-  border-radius: var(--radius-btn);
-  padding: 0.65rem 0.75rem;
-  font-weight: 700;
-  font-size: 0.9rem;
-  line-height: 1.1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
-  color: #fff;
-  background: var(--sea-deep);
-  box-shadow: 0 8px 18px color-mix(in srgb, var(--sea-deep) 28%, transparent);
-  touch-action: manipulation;
-  transition: transform var(--dur-med) var(--ease-spring), background var(--dur-fast) ease, box-shadow var(--dur-med) var(--ease-out);
-}
-.new-btn:active {
-  transform: scale(var(--press-scale));
-  background: var(--sea);
-}
-
-.icon-btn,
-.ghost-save {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
-  border-radius: var(--radius-btn);
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: transform var(--dur-fast) var(--ease-spring), background var(--dur-fast) ease, opacity var(--dur-fast) ease;
-}
-.icon-btn:active,
-.ghost-save:active,
-.menu-btn:active {
-  transform: scale(var(--press-scale));
-  background: var(--sea-soft);
-}
-
-.icon-btn {
-  width: var(--tap);
-  height: var(--tap);
-  flex-shrink: 0;
-}
-
 .menu-btn {
   display: inline-flex;
   align-items: center;
@@ -3221,29 +2831,8 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   transition: transform var(--dur-fast) var(--ease-press), background var(--dur-fast) ease;
 }
 
-.ghost-save {
-  width: var(--tap);
-  height: var(--tap);
-  display: grid;
-  place-items: center;
-  font-size: 0.95rem;
-  opacity: 0.8;
-  flex-shrink: 0;
-}
-.ghost-save[data-on='true'] {
-  border-color: rgba(107, 176, 214, 0.45);
-  background: var(--sea-soft);
-  opacity: 1;
-}
-.ghost-save:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.account-btn {
-  font-weight: 700;
-  font-size: 0.85rem;
-  color: var(--sea-deep);
-  opacity: 1;
+.menu-btn:active {
+  transform: scale(var(--press-scale));
   background: var(--sea-soft);
 }
 
@@ -3302,246 +2891,6 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   background: #ffffff;
   color: var(--ink);
   box-shadow: 0 1px 3px rgba(16, 42, 58, 0.06);
-}
-
-.side-label {
-  margin: 0.35rem 0 0;
-  font-size: 0.68rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--mist);
-}
-.conv-search input {
-  width: 100%;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
-  border-radius: var(--radius-card);
-  padding: 0.5rem 0.7rem;
-  font-size: 0.85rem;
-}
-.conv-search input:focus {
-  outline: none;
-  border-color: var(--sea);
-}
-.conv-empty {
-  margin: 0.15rem 0 0;
-  font-size: 0.82rem;
-  color: var(--mist);
-}
-.rename-input {
-  width: 100%;
-  min-width: 0;
-  align-self: center;
-  margin: 0.35rem 0.4rem;
-  border: 1px solid var(--sea);
-  border-radius: 0.5rem;
-  padding: 0.35rem 0.45rem;
-  font: inherit;
-  font-size: 0.9rem;
-  background: var(--surface);
-  color: var(--ink);
-}
-
-.conv-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  overflow: auto;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-.conv-list::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-.conv-row {
-  position: relative;
-  border-radius: var(--radius-card);
-}
-.conv-row:has(.conv-swipe-del) {
-  overflow: hidden;
-}
-.conv-row:has(.conv-menu),
-.conv-row:has(.rename-input) {
-  overflow: visible;
-  z-index: 5;
-}
-
-.conv-swipe-del {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 92px;
-  border: 0;
-  border-radius: 0 var(--radius-card) var(--radius-card) 0;
-  background: #c4554a;
-  color: #fff;
-  font-weight: 700;
-  font-size: 0.78rem;
-  cursor: pointer;
-  z-index: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 0.35rem;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.conv-front {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: stretch;
-  background: color-mix(in srgb, var(--surface) 92%, var(--foam));
-  isolation: isolate;
-  border-radius: var(--radius-card);
-  transition: transform var(--dur-med) var(--ease-spring), border-radius var(--dur-fast) ease;
-  touch-action: pan-y;
-}
-.conv-row[data-revealed='true'] .conv-front,
-.conv-row[data-dragging='true'] .conv-front,
-.conv-row[data-revealed='true'] .conv-item,
-.conv-row[data-dragging='true'] .conv-item {
-  border-radius: var(--radius-card) 0 0 var(--radius-card);
-}
-.conv-row[data-dragging='true'] .conv-front {
-  transition: none;
-}
-.conv-row[data-dragging='true'] .conv-item:active {
-  transform: none;
-}
-
-.conv-item {
-  text-align: left;
-  border: 1px solid transparent;
-  background: transparent;
-  color: inherit;
-  border-radius: var(--radius-card);
-  padding: 0.7rem 0.75rem;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
-  transition: background var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast) var(--ease-press);
-}
-.conv-item:active {
-  transform: scale(var(--press-scale));
-  background: var(--sea-soft);
-}
-.conv-item[data-active='true'] {
-  border-color: color-mix(in srgb, var(--sea) 45%, var(--line));
-  background: var(--sea-soft);
-}
-.conv-title {
-  font-size: 0.9rem;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.conv-time {
-  font-size: 0.7rem;
-  color: var(--mist);
-}
-
-.conv-more-wrap {
-  position: relative;
-  display: grid;
-  place-items: center;
-  padding-right: 0.2rem;
-}
-.conv-more {
-  width: 2.15rem;
-  height: 2.15rem;
-  border: 0;
-  border-radius: var(--radius-btn);
-  background: transparent;
-  color: var(--mist);
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-  transition: background var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-press), opacity var(--dur-fast) ease;
-}
-.conv-more[data-open='true'],
-.conv-more:focus-visible {
-  background: var(--sea-soft);
-  color: var(--ink);
-}
-.conv-more:active {
-  transform: scale(var(--press-scale));
-}
-
-.conv-menu {
-  position: absolute;
-  top: calc(100% - 0.2rem);
-  right: 0.15rem;
-  z-index: 8;
-  min-width: 9.2rem;
-  padding: 0.28rem;
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow);
-}
-.conv-menu button {
-  width: 100%;
-  text-align: left;
-  border: 0;
-  background: none;
-  color: var(--ink);
-  font-weight: 700;
-  font-size: 0.86rem;
-  padding: 0.55rem 0.7rem;
-  border-radius: var(--radius-chip);
-  cursor: pointer;
-  transition: background 0.18s ease;
-}
-.conv-menu button.danger {
-  color: #c4554a;
-}
-.conv-menu button:active {
-  background: var(--sea-soft);
-}
-.conv-menu button.danger:active {
-  background: color-mix(in srgb, #c4554a 12%, transparent);
-}
-
-.side-apps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  padding-top: 0.4rem;
-  flex-shrink: 0;
-}
-.app-pill {
-  font-size: 0.68rem;
-  padding: 0.28rem 0.55rem;
-  border-radius: var(--radius-btn);
-  border: 1px solid var(--line);
-  color: var(--ink-soft);
-  background: var(--surface);
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: transform var(--dur-fast) var(--ease-press), background var(--dur-fast) ease, border-color var(--dur-fast) ease;
-}
-.app-pill:active {
-  transform: scale(var(--press-scale));
-  background: var(--sea-soft);
-}
-.app-pill[data-linked='true'] {
-  border-color: rgba(47, 125, 87, 0.35);
-  color: #2f7d57;
-  background: rgba(47, 125, 87, 0.08);
 }
 
 .main {
@@ -3866,7 +3215,7 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   height: 3.2rem;
   display: grid;
   place-items: center;
-  font-size: 1.6rem;
+  color: var(--sea-deep);
   border-radius: var(--radius-card);
   border: 1px solid var(--line);
   background: color-mix(in srgb, var(--mist) 12%, transparent);
@@ -4183,8 +3532,9 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   font-weight: 700;
 }
 .bubble-file-icon {
-  font-size: 1.1rem;
-  line-height: 1;
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, #fff 88%, transparent);
 }
 .bubble-file-name {
   overflow: hidden;
@@ -5160,11 +4510,8 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
     box-shadow: none;
   }
 
-  .new-btn,
   .menu-btn,
   .topbar-icon,
-  .icon-btn,
-  .ghost-save,
   .action-btn,
   .btn {
     min-height: var(--tap);
@@ -5182,29 +4529,7 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .new-btn:hover {
-    transform: translateY(-1px);
-    background: var(--sea);
-  }
-  .menu-btn:hover,
-  .icon-btn:hover,
-  .ghost-save:hover {
-    background: var(--sea-soft);
-  }
-  .conv-item:hover {
-    background: var(--sea-soft);
-  }
-  .conv-more:hover {
-    background: var(--sea-soft);
-    color: var(--ink);
-  }
-  .conv-menu button:hover {
-    background: var(--sea-soft);
-  }
-  .conv-menu button.danger:hover {
-    background: color-mix(in srgb, #c4554a 12%, transparent);
-  }
-  .app-pill:hover {
+  .menu-btn:hover {
     background: var(--sea-soft);
   }
   .open-app:hover {
@@ -5259,11 +4584,6 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
     width: var(--tap);
     min-width: var(--tap);
     height: var(--tap);
-  }
-
-  .side-foot .ghost-save {
-    width: 2.35rem;
-    height: 2.35rem;
   }
 
   .stage {
@@ -5324,16 +4644,6 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   .sidebar {
     width: var(--sidebar-w);
     min-width: 0;
-  }
-
-  .side-top {
-    gap: 0.4rem;
-    justify-content: space-between;
-  }
-
-  .side-foot .ghost-save {
-    width: 2.35rem;
-    height: 2.35rem;
   }
 
   .stage {
@@ -5418,9 +4728,6 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
       0 4px 10px color-mix(in srgb, var(--sea) 14%, transparent),
       0 8px 22px color-mix(in srgb, var(--sea) 16%, transparent),
       0 0 0 3px color-mix(in srgb, var(--sea) 18%, transparent);
-  }
-  .conv-front {
-    transition: none;
   }
   .onboard-enter-active,
   .onboard-leave-active,

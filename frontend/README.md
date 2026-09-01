@@ -1,5 +1,28 @@
-# Vue 3 + Vite
+# Gara
 
-This template should help get you started developing with Vue 3 in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+Asistente personal en español que actúa en tus apps: iGym, Mindra, QueFalta, Questly, MusaMetrica y más.
 
-Learn more about IDE Support for Vue in the [Vue Docs Scaling up Guide](https://vuejs.org/guide/scaling-up/tooling.html#ide-support).
+## Qué hace
+
+- **Chat natural** — hablas con Gara como con una persona; ella interpreta y ejecuta.
+- **Acciones reales** — registra comida, lista de la compra, emociones, entrenos, tareas… en las apps vinculadas.
+- **Modo voz** — manos libres cuando lo necesitas.
+- **Offline** — guarda mensajes sin red y los envía al reconectar.
+- **PWA** — instalable en móvil y escritorio.
+
+Olivito (dados para juegos de mesa) vive en `/olivito` como extra, no como producto principal.
+
+## Desarrollo
+
+```bash
+# API + frontend (desde la raíz del repo)
+npm run dev:api    # backend en :4050
+npm run dev:web    # frontend en :4173
+```
+
+Copia `.env.example` a `.env` y configura las claves de LLM y adapters.
+
+## Stack
+
+- **Backend:** Node, Express, orquestador con tools por app.
+- **Frontend:** Vue 3, Vite, PWA.

@@ -20,6 +20,19 @@ Patrón compartido con Igym, QueFalta y Questly. Monorepo: backend Node y fronte
 
 ---
 
+## Backup de datos
+
+El volumen `gara_data_prod` guarda identidad, memoria, conversaciones, push y briefings.
+
+```bash
+./scripts/backup-gara-data.sh /opt/gara
+# → backups/gara-data-YYYYMMDD-HHMMSS.tar.gz
+```
+
+Programar en cron semanal en el servidor.
+
+---
+
 ## Estructura en el servidor
 
 ```

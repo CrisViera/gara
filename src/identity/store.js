@@ -36,6 +36,10 @@ export function loadUsers() {
   return load().users;
 }
 
+export function listUserIds() {
+  return load().users.map((u) => u.id).filter(Boolean);
+}
+
 function save(data) {
   const file = filePath();
   mkdirSync(dirname(file), { recursive: true });

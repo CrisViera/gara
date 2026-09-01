@@ -184,6 +184,30 @@ export async function markReminderFired(id) {
   return request(`/api/reminders/${id}/fired`, { method: 'POST' })
 }
 
+export async function fetchBriefingToday() {
+  return request('/api/briefing/today')
+}
+
+export async function fetchPendingNotifications() {
+  return request('/api/notifications/pending')
+}
+
+export async function ackNotification(id) {
+  return request(`/api/notifications/${id}/ack`, { method: 'POST' })
+}
+
+export async function fetchPushPublicKey() {
+  return request('/api/push/vapid-public-key')
+}
+
+export async function savePushSubscription(subscription) {
+  return request('/api/push/subscribe', { method: 'POST', body: { subscription } })
+}
+
+export async function clearPushSubscription() {
+  return request('/api/push/subscribe', { method: 'DELETE' })
+}
+
 export async function exportAccount() {
   return request('/api/me/export')
 }

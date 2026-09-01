@@ -81,10 +81,34 @@ export async function undoAction(hint) {
     }
 
     if (tool === 'igym_register_water' || tool === 'igym_register_creatine') {
-      return localOnly('iGym', 'Eso no se puede restar a distancia; revísalo en iGym si hace falta.');
+      const isWater = tool === 'igym_register_water';
+      const remoteId = result._gara?.id || id;
+      const amount = isWater
+        ? Number(result._gara?.ml || args.ml || 250)
+        : Number(result._gara?.gramos || args.gramos || 5);
+      const path = isWater ? '/nutricion/agua' : '/nutricion/creatina';
+      const body = isWater ? { ml: -Math.abs(amount) } : { gramos: -Math.abs(amount) };
+      if (remoteId) {
+        await tryDelete('igym', `${path}/${remoteId}`).catch(async () => {
+          await apiFetch('igym', path, { method: 'POST', body });
+        });
+      } else {
+        await apiFetch('igym', path, { method: 'POST', body });
+      }
+      return {
+        undone: true,
+        mensaje: isWater ? 'He restado ese agua en iGym.' : 'He restado esa creatina en iGym.',
+      };
     }
 
     if (tool === 'igym_finish_workout') {
+      const workoutId = result._gara?.entrenamiento_id || id;
+      if (workoutId) {
+        await apiFetch('igym', `/entrenamientos/${workoutId}/reabrir`, { method: 'PUT' }).catch(() =>
+          apiFetch('igym', `/entrenamientos/${workoutId}`, { method: 'DELETE' }),
+        );
+        return { undone: true, mensaje: 'He reabierto ese entrenamiento en iGym.' };
+      }
       return localOnly('iGym', 'El entrenamiento ya está cerrado; ábrelo de nuevo en iGym si hace falta.');
     }
 

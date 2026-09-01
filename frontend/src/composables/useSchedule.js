@@ -1,5 +1,6 @@
 import { onBeforeUnmount, ref } from 'vue'
-import { fetchReminders, markReminderFired } from '../api/gara.js'
+import { fetchBriefingToday, fetchPendingNotifications, fetchReminders, ackNotification, markReminderFired } from '../api/gara.js'
+import { ensurePushSubscription } from './usePush.js'
 
 const DAY = () => new Date().toISOString().slice(0, 10)
 
@@ -22,6 +23,7 @@ async function showNote(title, body, tag) {
 export function useSchedule() {
   const permission = ref(typeof Notification !== 'undefined' ? Notification.permission : 'denied')
   const reminders = ref([])
+  const briefing = ref(null)
   let timer = null
 
   async function request() {
@@ -31,6 +33,7 @@ export function useSchedule() {
     const next = await Notification.requestPermission()
     permission.value = next
     if (next !== 'granted') throw new Error('Has denegado los avisos')
+    await ensurePushSubscription().catch(() => {})
     return next
   }
 
@@ -40,6 +43,15 @@ export function useSchedule() {
       reminders.value = data?.reminders || []
     } catch {
       reminders.value = []
+    }
+  }
+
+  async function refreshBriefing() {
+    try {
+      const data = await fetchBriefingToday()
+      briefing.value = data?.briefing || null
+    } catch {
+      briefing.value = null
     }
   }
 
@@ -54,32 +66,46 @@ export function useSchedule() {
     return delta >= 0 && delta < 15 * 60 * 1000
   }
 
+  async function pollServerNotifications() {
+    try {
+      const data = await fetchPendingNotifications()
+      const list = data?.notifications || []
+      for (const n of list) {
+        const shown = await showNote(n.title || 'Gara', n.body || '', n.tag || `gara-${n.id}`)
+        if (shown && n.id) await ackNotification(n.id).catch(() => {})
+      }
+    } catch {
+      /* offline */
+    }
+  }
+
   async function tick(memory, displayName) {
     await refresh()
+    await refreshBriefing()
+    await pollServerNotifications()
+
     if (memory?.notifyOn === false) return
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+
     const now = Date.now()
     for (const item of reminders.value) {
       if (!dueNow(item, now)) continue
       const shown = await showNote('Gara', item.text, `gara-rem-${item.id}`)
       if (shown) await markReminderFired(item.id).catch(() => {})
     }
+
     if (memory?.briefingOn !== false && memory?.notifyOn !== false) {
-      const hour = Number(memory?.briefingHour ?? 8)
       const key = `gara.briefed.${DAY()}`
       if (localStorage.getItem(key)) return
-      const when = new Date()
-      when.setHours(hour, 0, 0, 0)
-      const delta = Date.now() - when.getTime()
-      if (delta >= 0 && delta < 20 * 60 * 1000) {
+      if (briefing.value?.pushSent) {
         localStorage.setItem(key, '1')
-        const who = displayName || ''
-        await showNote(
-          who ? `Buenos días, ${who}` : 'Gara',
-          'Abre Gara para el resumen del día.',
-          'gara-briefing',
-        )
+        return
       }
+      const text = briefing.value?.text
+      if (!text) return
+      localStorage.setItem(key, '1')
+      const who = displayName || ''
+      await showNote(who ? `Buenos días, ${who}` : 'Buenos días', text, 'gara-briefing')
     }
   }
 
@@ -90,7 +116,7 @@ export function useSchedule() {
       tick(ctx.memory, ctx.name).catch(() => {})
     }
     run()
-    timer = setInterval(run, 20000)
+    timer = setInterval(run, 60000)
     document.addEventListener('visibilitychange', run)
     window.addEventListener('focus', run)
   }
@@ -102,5 +128,5 @@ export function useSchedule() {
 
   onBeforeUnmount(stop)
 
-  return { permission, reminders, request, refresh, start, stop }
+  return { permission, reminders, briefing, request, refresh, refreshBriefing, start, stop }
 }

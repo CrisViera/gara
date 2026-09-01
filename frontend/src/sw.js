@@ -24,6 +24,22 @@ registerRoute(
   }),
 )
 
+self.addEventListener('push', (event) => {
+  let payload = { title: 'Gara', body: '', tag: 'gara', url: '/' }
+  try {
+    if (event.data) payload = { ...payload, ...event.data.json() }
+  } catch {
+    /* ignore */
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title || 'Gara', {
+      body: payload.body || '',
+      tag: payload.tag || 'gara',
+      data: { url: payload.url || '/', notificationId: payload.notificationId || null },
+    }),
+  )
+})
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const target = event.notification.data?.url || '/'

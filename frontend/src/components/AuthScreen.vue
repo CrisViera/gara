@@ -20,8 +20,8 @@ const acceptedPrivacy = ref(false)
 
 const lead = computed(() =>
   mode.value === 'register'
-    ? 'Crea tu cuenta de Gara. Luego vinculas Mindra, iGym y el resto, aunque usen otra contraseña.'
-    : 'Entra con tu cuenta de Gara. Después podrás vincular Mindra, iGym y el resto, aunque usen otra contraseña.',
+    ? 'Tu asistente personal. Habla con ella y actúa en tus apps.'
+    : 'Entra y sigue donde lo dejaste.',
 )
 
 async function submit() {

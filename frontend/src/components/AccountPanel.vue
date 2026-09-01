@@ -579,10 +579,13 @@ async function logout() {
 
       <section class="legal">
         <p class="kicker">Otras apps</p>
-        <p class="hint">Abre Olivito para tirar dados sin salir del ecosistema.</p>
-        <div class="legal-links">
-          <button type="button" class="linkish" @click="openOlivito">Olivito — dados</button>
-        </div>
+        <details class="extras">
+          <summary>Más</summary>
+          <p class="hint">Juego de dados (secundario).</p>
+          <div class="legal-links">
+            <button type="button" class="linkish" @click="openOlivito">Olivito</button>
+          </div>
+        </details>
       </section>
 
       <section class="legal">

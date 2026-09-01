@@ -12,8 +12,8 @@ export function questlyCachedRole() {
 }
 
 export async function detectQuestlyRole(apiFetch) {
-  const cached = questlyCachedRole();
-  if (cached) return cached;
+  const stored = getIdentity()?.links?.questly?.role;
+  if (stored) return stored;
   try {
     const me = await apiFetch('questly', '/auth/me');
     const role = me?.role || me?.user?.role || me?.data?.role || null;
