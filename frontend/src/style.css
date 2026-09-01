@@ -11,13 +11,13 @@
   --sand: #ffffff;
   --line: rgba(20, 180, 238, 0.18);
   --shadow: 0 10px 30px rgba(20, 180, 238, 0.1);
-  --app-wash: #ffffff;
+  --app-wash: linear-gradient(180deg, #ffffff 0%, #ffffff 52%, #f4fbfe 78%, #eaf6fc 100%);
   --radius: 1.25rem;
   --radius-btn: 999px;
   --radius-chip: 999px;
   --radius-card: 1.15rem;
   --radius-bubble: 1.35rem;
-  --radius-composer: 1.35rem;
+  --radius-composer: 999px;
   --bar-bg: var(--surface);
   --bar-border: var(--line);
   --glass-blur: none;
@@ -26,6 +26,8 @@
   --font-body: 'Nunito Sans', system-ui, sans-serif;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-top: env(safe-area-inset-top, 0px);
+  --tap: 2.75rem;
+  --composer-h: 3.5rem;
   /* Motion (base; glass/material lo afinan) */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.22, 1.35, 0.36, 1);
@@ -63,7 +65,7 @@ html[data-ui='glass'] {
   --radius-chip: 999px;
   --radius-card: 1.35rem;
   --radius-bubble: 1.5rem;
-  --radius-composer: 1.6rem;
+  --radius-composer: 999px;
   --bar-bg: rgba(255, 255, 255, 0.72);
   --bar-border: rgba(16, 42, 58, 0.08);
   --glass-blur: saturate(1.6) blur(28px);
@@ -71,7 +73,7 @@ html[data-ui='glass'] {
   --shadow: 0 6px 24px rgba(16, 42, 58, 0.08);
   --surface: rgba(255, 255, 255, 0.78);
   --foam: #ffffff;
-  --app-wash: #ffffff;
+  --app-wash: linear-gradient(180deg, #ffffff 0%, #ffffff 52%, #f4fbfe 78%, #eaf6fc 100%);
   --font-body: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Nunito Sans', system-ui, sans-serif;
   --font-display: 'Fraunces', ui-serif, Georgia, serif;
   /* Spring fluido tipo iOS (sin rebote excesivo) */
@@ -104,7 +106,7 @@ html[data-ui='material'] {
   --radius-chip: 0.5rem;
   --radius-card: 0.75rem;
   --radius-bubble: 1rem;
-  --radius-composer: 1.75rem;
+  --radius-composer: 999px;
   --bar-bg: #f6f8fb;
   --bar-border: rgba(28, 61, 82, 0.12);
   --glass-blur: none;

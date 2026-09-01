@@ -1,49 +1,46 @@
 <script setup>
 defineProps({
   name: { type: String, default: '' },
-  linkedCount: { type: Number, default: 0 },
   offline: { type: Boolean, default: false },
 })
-const emit = defineEmits(['action'])
 </script>
 
 <template>
   <div class="thread-hero" :data-offline="offline">
-    <p class="brand">Gara</p>
-    <h2 class="headline">
-      {{
-        offline
-          ? 'Sin red por ahora'
-          : name
-            ? `${name}, aquí estoy`
-            : 'Aquí estoy'
-      }}
-    </h2>
-    <p class="lead">
-      {{
-        offline
-          ? 'Puedes escribir igual: lo guardo y lo envío cuando vuelva la conexión.'
-          : linkedCount
-            ? 'Dime qué apuntamos, consultamos o abrimos. Yo me encargo del resto.'
-            : 'Vincula una app y empiezo a mover Mindra, iGym o QueFalta por ti.'
-      }}
-    </p>
-    <div v-if="!offline" class="hero-actions">
-      <button
-        v-if="!linkedCount"
-        type="button"
-        class="cta"
-        @click="emit('action', 'account')"
-      >
-        Vincular una app
-      </button>
-      <button type="button" class="cta ghost" @click="emit('action', 'voice')">
-        Hablar conmigo
-      </button>
+    <div class="hero-logo" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="72" height="72" role="img" aria-label="Gara">
+        <defs>
+          <linearGradient id="gara-sea" x1="8" y1="5" x2="26" y2="26" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#7ee0ff" />
+            <stop offset="1" stop-color="#1aade6" />
+          </linearGradient>
+        </defs>
+        <path
+          fill="url(#gara-sea)"
+          d="M10.4 5.8c5.2-2.4 13.2-1.6 16.6 3.4 3.2 4.6 2.1 11.4-2.4 14.8-3.1 2.4-7.6 3-11.6 1.7C8.8 24.4 5.6 20.8 5.4 16.2 5.2 11.4 7.2 7.4 10.4 5.8Z"
+        />
+        <circle cx="25.2" cy="25.4" r="4.35" fill="#1aade6" />
+        <circle cx="29.15" cy="29.05" r="1.85" fill="#4ecaf5" />
+        <path
+          fill="none"
+          stroke="#fff"
+          stroke-width="2.35"
+          stroke-linecap="round"
+          d="M20.55 10.2c-1.25-1.45-3.15-2.35-5.25-2.35-3.75 0-6.75 2.9-6.75 7.05s3 7.05 6.75 7.05c2.1 0 4-.9 5.25-2.35"
+        />
+        <path
+          fill="none"
+          stroke="#fff"
+          stroke-width="2.35"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M15.5 15.95h5.55v4.35"
+        />
+      </svg>
     </div>
-    <button v-else type="button" class="cta" @click="emit('action', 'retry')">
-      Reintentar envíos
-    </button>
+    <p class="hero-greeting">
+      {{ offline ? 'Sin red por ahora' : 'Cuando quieras' }}
+    </p>
   </div>
 </template>
 
@@ -51,75 +48,38 @@ const emit = defineEmits(['action'])
 .thread-hero {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 0.45rem;
-  padding: 1.35rem 0.35rem 0.85rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85rem;
+  padding: 0 1rem;
+  text-align: center;
   animation: hero-in var(--dur-enter, 0.45s) var(--ease-spring) both;
 }
-.brand {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(2rem, 7vw, 2.55rem);
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 0.95;
-  color: var(--sea-deep);
+.hero-logo {
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 10px 28px color-mix(in srgb, var(--sea-deep) 14%, transparent));
 }
-.headline {
+.hero-greeting {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(1.15rem, 3.6vw, 1.35rem);
-  font-weight: 600;
-  color: var(--ink);
-  letter-spacing: -0.02em;
+  font-family: var(--font-body);
+  font-size: clamp(1.45rem, 4.6vw, 1.75rem);
+  font-weight: 400;
+  letter-spacing: -0.012em;
+  color: color-mix(in srgb, var(--ink) 92%, #000);
+  line-height: 1.15;
 }
-.lead {
-  margin: 0;
-  max-width: 28rem;
+.thread-hero[data-offline='true'] .hero-greeting {
   color: var(--ink-soft);
-  font-size: 0.95rem;
-  line-height: 1.45;
-}
-.hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-top: 0.35rem;
-}
-.cta {
-  border: 0;
-  border-radius: var(--radius-btn);
-  padding: 0.55rem 0.95rem;
-  font: inherit;
-  font-weight: 700;
-  font-size: 0.88rem;
-  cursor: pointer;
-  color: #fff;
-  background: var(--sea-deep);
-  touch-action: manipulation;
-  transition: transform var(--dur-fast) var(--ease-press);
-}
-.cta.ghost {
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line);
-}
-.cta:active {
-  transform: scale(var(--press-scale, 0.96));
-}
-.thread-hero[data-offline='true'] .brand {
-  color: var(--mist);
 }
 @keyframes hero-in {
   from {
     opacity: 0;
-    transform: scale(0.88);
-    filter: blur(5px);
+    transform: scale(0.94) translateY(6px);
   }
   to {
     opacity: 1;
     transform: none;
-    filter: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

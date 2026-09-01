@@ -51,12 +51,6 @@ const { goOlivito } = useOlivitoNav()
 const showAnalytics = ref(false)
 const geo = useLocation()
 const devicePrefs = useDevicePrefs()
-const handedness = devicePrefs.handedness
-
-watch(handedness, async () => {
-  await nextTick()
-  syncBubbleOrigin()
-})
 const feedback = useFeedback()
 const cookies = useConsent()
 const schedule = useSchedule()
@@ -126,10 +120,6 @@ let sidebarDragAxis = null
 /** @type {{ pointerId: number, x: number, y: number } | null} */
 let sidebarPendingClose = null
 let sidebarDragListeners = false
-
-function sidebarFromLeft() {
-  return handedness.value !== 'left'
-}
 
 function getSidebarWidth() {
   if (typeof window === 'undefined') return 300
@@ -207,8 +197,7 @@ function onSidebarGestureStart(e) {
   if (t?.closest?.('.account-panel, .voice-hud, .onboard, .overlay:not(.scrim), .analytics')) return
   if (t?.closest?.('.conv-row')) return
 
-  const fromLeft = sidebarFromLeft()
-  const inEdge = fromLeft ? e.clientX <= SIDEBAR_EDGE : e.clientX >= window.innerWidth - SIDEBAR_EDGE
+  const inEdge = e.clientX <= SIDEBAR_EDGE
 
   if (!sidebarOpen.value && inEdge) {
     beginSidebarDrag(e, 0)
@@ -243,7 +232,7 @@ function onSidebarGestureMove(e) {
       sidebarPendingClose = null
       return
     }
-    const closing = sidebarFromLeft() ? dx < 0 : dx > 0
+    const closing = dx < 0
     if (!closing) {
       sidebarPendingClose = null
       return
@@ -262,8 +251,7 @@ function onSidebarGestureMove(e) {
   if (sidebarDragAxis !== 'x') return
 
   sidebarDidDrag = true
-  const signedDx = sidebarFromLeft() ? dx : -dx
-  const offset = Math.max(0, Math.min(sidebarDragWidth, sidebarDragBase + signedDx))
+  const offset = Math.max(0, Math.min(sidebarDragWidth, sidebarDragBase + dx))
   sidebarDragOffset.value = offset
   syncSidebarDragCss(offset)
 }
@@ -272,7 +260,7 @@ function onSidebarGestureEnd(e) {
   if (sidebarPendingClose?.pointerId === e.pointerId && !sidebarDragging.value) {
     const dx = e.clientX - sidebarPendingClose.x
     const dy = e.clientY - sidebarPendingClose.y
-    const closing = sidebarFromLeft() ? dx < -50 : dx > 50
+    const closing = dx < -50
     if (Math.abs(dx) > Math.abs(dy) * 1.1 && closing) {
       sidebarOpen.value = false
     }
@@ -484,6 +472,7 @@ function richHtml(text) {
 }
 
 const threadItems = computed(() => {
+  if (isFreshThread.value) return []
   const items = []
   let lastDay = ''
   for (const m of messages.value) {
@@ -2096,7 +2085,6 @@ function formatTime(ts) {
     class="app"
     :data-sidebar="sidebarOpen ? 'open' : 'closed'"
     :data-sidebar-dragging="sidebarDragging ? 'true' : 'false'"
-    :data-hand="handedness"
     :data-voice="voiceMode"
     :data-voice-active="voiceHudOpen ? 'true' : 'false'"
     :data-mood="chatMood"
@@ -2316,14 +2304,38 @@ function formatTime(ts) {
           :aria-label="sidebarOpen ? 'Cerrar conversaciones' : 'Abrir conversaciones'"
           @click="toggleSidebar"
         >
-          <svg v-if="!sidebarOpen" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
             <path
               fill="currentColor"
               d="M4 6h16v2H4V6zm0 5h16v2H4v-2zm0 5h16v2H4v-2z"
             />
           </svg>
-          <span v-else aria-hidden="true">✕</span>
         </button>
+        <div class="topbar-actions">
+          <button
+            type="button"
+            class="topbar-icon"
+            aria-label="Nueva conversación"
+            title="Nueva conversación"
+            @click="newChat"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M12 2.2 13.9 7l4.9 1.9-4.9 1.9L12 15.6l-1.9-4.8L5.2 8.9 10.1 7 12 2.2zm7.1 10.5 1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1 1-2.5z"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="topbar-icon account-top"
+            aria-label="Cuenta"
+            title="Cuenta"
+            @click="openAccount()"
+          >
+            {{ user?.name?.[0]?.toUpperCase() || '•' }}
+          </button>
+        </div>
       </header>
 
       <section
@@ -2350,13 +2362,16 @@ function formatTime(ts) {
             </div>
           </div>
         </Transition>
-        <div ref="threadEl" class="thread" role="log">
+        <div
+          ref="threadEl"
+          class="thread"
+          :data-fresh="isFreshThread ? 'true' : 'false'"
+          role="log"
+        >
           <ThreadHero
             v-if="isFreshThread"
             :name="displayName"
-            :linked-count="linkedCount"
             :offline="!online"
-            @action="onHeroAction"
           />
           <TransitionGroup name="msg">
             <div
@@ -2569,113 +2584,113 @@ function formatTime(ts) {
             :data-mood="chatMood"
             @submit.prevent="submit()"
           >
+            <input
+              ref="photoInputEl"
+              class="sr-only"
+              type="file"
+              accept="image/*"
+              @change="onPickPhoto"
+            />
+            <input
+              ref="cameraInputEl"
+              class="sr-only"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              @change="onPickPhoto"
+            />
+            <input
+              ref="fileInputEl"
+              class="sr-only"
+              type="file"
+              accept="audio/*,video/*,image/*,.pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.mp3,.mp4,.mov,.mkv,.wav,.flac"
+              @change="onPickFile"
+            />
+            <div class="attach-wrap">
+              <Transition name="fan">
+                <div v-if="attachOpen" class="attach-fan" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="action-btn attach-opt"
+                    style="--i: 2"
+                    aria-label="Archivo para convertir"
+                    title="Convertir archivo"
+                    @pointerdown="keepComposerFocus"
+                    @click="fileInputEl?.click(); attachOpen = false"
+                  >
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm-1 2 5 5h-5V4zM8 13h8v2H8v-2zm0 4h5v2H8v-2z"
+                      />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="action-btn attach-opt"
+                    style="--i: 1"
+                    aria-label="Cámara"
+                    title="Cámara"
+                    @pointerdown="keepComposerFocus"
+                    @click="cameraInputEl?.click(); attachOpen = false"
+                  >
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M9 3 7.17 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9zm3 15a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-2a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"
+                      />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="action-btn attach-opt gallery"
+                    style="--i: 0"
+                    aria-label="Galería"
+                    title="Galería"
+                    @pointerdown="keepComposerFocus"
+                    @click="photoInputEl?.click(); attachOpen = false"
+                  >
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm1 16 4.2-5.4 2.6 3.2 3.5-4.6L19 19H6zm2.5-9.5A1.75 1.75 0 1 0 8.5 6a1.75 1.75 0 0 0 0 3.5z"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              </Transition>
+              <button
+                type="button"
+                class="action-btn attach"
+                :disabled="sending"
+                aria-label="Añadir adjunto"
+                title="Añadir adjunto"
+                :data-on="attachOpen"
+                :aria-expanded="attachOpen"
+                @pointerdown="keepComposerFocus"
+                @click="toggleAttach"
+              >
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                  <path fill="currentColor" d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2z" />
+                </svg>
+              </button>
+            </div>
             <label class="sr-only" for="gara-input">Mensaje</label>
             <textarea
               id="gara-input"
               ref="inputEl"
               v-model="input"
               rows="1"
-              :placeholder="listening ? 'Te escucho…' : voiceMode ? 'Habla o escribe…' : pendingFile ? 'Di el formato (mp3, pdf, webp…)…' : pendingImage ? 'Añade un detalle o envía la foto…' : 'Escríbeme o dicta…'"
+              :placeholder="listening ? 'Te escucho…' : voiceMode ? 'Habla o escribe…' : pendingFile ? 'Di el formato (mp3, pdf, webp…)…' : pendingImage ? 'Añade un detalle o envía la foto…' : 'Pregunta a Gara…'"
               @keydown="onKeydown"
               @focus="composerFocused = true"
               @blur="onComposerBlur"
               @input="resizeInput"
             />
             <div class="composer-actions">
-              <input
-                ref="photoInputEl"
-                class="sr-only"
-                type="file"
-                accept="image/*"
-                @change="onPickPhoto"
-              />
-              <input
-                ref="cameraInputEl"
-                class="sr-only"
-                type="file"
-                accept="image/*"
-                capture="environment"
-                @change="onPickPhoto"
-              />
-              <input
-                ref="fileInputEl"
-                class="sr-only"
-                type="file"
-                accept="audio/*,video/*,image/*,.pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.mp3,.mp4,.mov,.mkv,.wav,.flac"
-                @change="onPickFile"
-              />
-              <div class="attach-wrap">
-                <Transition name="fan">
-                  <div v-if="attachOpen" class="attach-fan" role="menu">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      class="action-btn attach-opt"
-                      style="--i: 2"
-                      aria-label="Archivo para convertir"
-                      title="Convertir archivo"
-                      @pointerdown="keepComposerFocus"
-                      @click="fileInputEl?.click(); attachOpen = false"
-                    >
-                      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                        <path
-                          fill="currentColor"
-                          d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm-1 2 5 5h-5V4zM8 13h8v2H8v-2zm0 4h5v2H8v-2z"
-                        />
-                      </svg>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      class="action-btn attach-opt"
-                      style="--i: 1"
-                      aria-label="Cámara"
-                      title="Cámara"
-                      @pointerdown="keepComposerFocus"
-                      @click="cameraInputEl?.click(); attachOpen = false"
-                    >
-                      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                        <path
-                          fill="currentColor"
-                          d="M9 3 7.17 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9zm3 15a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm0-2a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"
-                        />
-                      </svg>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      class="action-btn attach-opt gallery"
-                      style="--i: 0"
-                      aria-label="Galería"
-                      title="Galería"
-                      @pointerdown="keepComposerFocus"
-                      @click="photoInputEl?.click(); attachOpen = false"
-                    >
-                      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                        <path
-                          fill="currentColor"
-                          d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm1 16 4.2-5.4 2.6 3.2 3.5-4.6L19 19H6zm2.5-9.5A1.75 1.75 0 1 0 8.5 6a1.75 1.75 0 0 0 0 3.5z"
-                        />
-                      </svg>
-                    </button>
-                  </div>
-                </Transition>
-                <button
-                  type="button"
-                  class="action-btn attach"
-                  :disabled="sending"
-                  aria-label="Añadir foto de comida"
-                  title="Foto de comida"
-                  :data-on="attachOpen"
-                  :aria-expanded="attachOpen"
-                  @pointerdown="keepComposerFocus"
-                  @click="toggleAttach"
-                >
-                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                    <path fill="currentColor" d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2z" />
-                  </svg>
-                </button>
-              </div>
               <button
                 type="button"
                 class="action-btn mic"
@@ -2694,15 +2709,31 @@ function formatTime(ts) {
                 </svg>
               </button>
               <button
+                v-if="canSend"
                 ref="sendBtnEl"
                 class="action-btn send"
                 type="submit"
-                :disabled="!canSend"
                 aria-label="Enviar"
                 @pointerdown="keepComposerFocus"
               >
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                   <path fill="currentColor" d="M3.4 20.6 21 12 3.4 3.4l.1 6.8L14 12 3.5 13.8z" />
+                </svg>
+              </button>
+              <button
+                v-else
+                type="button"
+                class="action-btn live"
+                :data-on="voiceMode"
+                :disabled="!voiceCaps.supported || sending"
+                :aria-pressed="voiceMode"
+                :aria-label="voiceMode ? 'Salir del modo voz' : 'Modo voz manos libres'"
+                :title="voiceMode ? 'Salir del modo voz' : 'Modo voz manos libres'"
+                @pointerdown="keepComposerFocus"
+                @click="toggleVoiceMode()"
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                  <path fill="currentColor" d="M7 16v-2h2v2H7zm4 0v-4h2v4h-2zm4 0V8h2v8h-2z" />
                 </svg>
               </button>
             </div>
@@ -2812,11 +2843,21 @@ function formatTime(ts) {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background: var(--app-wash, #ffffff);
+  background: var(--app-wash, linear-gradient(180deg, #ffffff 0%, #ffffff 52%, #f4fbfe 78%, #eaf6fc 100%));
   overflow: hidden;
 }
 
-/* Orbes: solo zona media/baja; el tope queda blanco limpio */
+.fx::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 95% 55% at 50% 88%, rgba(186, 224, 245, 0.28) 0%, transparent 62%),
+    radial-gradient(ellipse 70% 40% at 18% 72%, rgba(200, 230, 252, 0.16) 0%, transparent 58%);
+  pointer-events: none;
+}
+
+/* Orbes: solo zona baja; el tope queda blanco limpio tipo Gemini */
 .fx-orbs {
   position: absolute;
   inset: 0;
@@ -2824,24 +2865,24 @@ function formatTime(ts) {
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 0%,
-    transparent 16%,
-    rgba(0, 0, 0, 0.25) 28%,
-    #000 46%
+    transparent 30%,
+    rgba(0, 0, 0, 0.12) 44%,
+    #000 62%
   );
   mask-image: linear-gradient(
     to bottom,
     transparent 0%,
-    transparent 16%,
-    rgba(0, 0, 0, 0.25) 28%,
-    #000 46%
+    transparent 30%,
+    rgba(0, 0, 0, 0.12) 44%,
+    #000 62%
   );
 }
 
 .wash {
   position: absolute;
   border-radius: 50%;
-  filter: blur(88px);
-  opacity: 0.14;
+  filter: blur(110px);
+  opacity: 0.07;
   animation: drift 26s ease-in-out infinite alternate;
   transition: opacity 1.1s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
@@ -2877,7 +2918,7 @@ function formatTime(ts) {
   top: auto;
   background: color-mix(in srgb, #f0c4d8 22%, transparent);
   animation-delay: -14s;
-  opacity: 0.11;
+  opacity: 0.06;
 }
 
 /* Capas de ambiente: crossfade real (opacity/transform sí interpolan) */
@@ -3134,8 +3175,8 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 }
 
 .icon-btn {
-  width: 2.5rem;
-  height: 2.5rem;
+  width: var(--tap);
+  height: var(--tap);
   flex-shrink: 0;
 }
 
@@ -3143,9 +3184,9 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.5rem;
-  min-width: 2.5rem;
-  height: 2.5rem;
+  width: var(--tap);
+  min-width: var(--tap);
+  height: var(--tap);
   padding: 0;
   border: 1px solid var(--line);
   background: var(--surface);
@@ -3159,8 +3200,8 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 }
 
 .ghost-save {
-  width: 2.5rem;
-  height: 2.5rem;
+  width: var(--tap);
+  height: var(--tap);
   display: grid;
   place-items: center;
   font-size: 0.95rem;
@@ -3187,17 +3228,58 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 .topbar {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: space-between;
   flex-shrink: 0;
-  margin-bottom: 0.45rem;
-  padding-bottom: 0;
+  margin-bottom: 0.15rem;
+  padding: 0.15rem 0 0;
   z-index: 2;
-  width: fit-content;
-  max-width: 100%;
+  width: 100%;
+  min-height: var(--tap);
+  gap: 0.5rem;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.topbar-icon {
+  display: inline-grid;
+  place-items: center;
+  width: var(--tap);
+  min-width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  flex-shrink: 0;
+  touch-action: manipulation;
+  transition: background var(--dur-fast) ease, transform var(--dur-fast) var(--ease-press);
+}
+
+.topbar-icon:active {
+  transform: scale(var(--press-scale));
+  background: color-mix(in srgb, var(--sea-soft) 55%, transparent);
+}
+
+.topbar-icon.account-top {
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: var(--sea-deep);
+  background: var(--sea-soft);
 }
 
 .topbar .menu-btn {
-  justify-self: start;
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  background: #ffffff;
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(16, 42, 58, 0.06);
 }
 
 .side-label {
@@ -3671,6 +3753,15 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   }
 }
 
+.thread[data-fresh='true'] {
+  justify-content: flex-start;
+  align-items: center;
+  padding-top: clamp(4.75rem, 24vh, 8.5rem);
+  padding-bottom: 0;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
 .thread {
   flex: 1 1 auto;
   min-height: 0;
@@ -3724,7 +3815,7 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
-  padding: 0.55rem 0 0.35rem;
+  padding: 0.35rem 0 max(0.35rem, var(--safe-bottom));
   overflow: visible;
   background: transparent;
   z-index: 3;
@@ -4334,28 +4425,31 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   padding: 0.2rem 0;
 }
 
-/* Composer: textarea + actions en una sola fila; mic y enviar en línea */
+/* Composer: píldora tipo Gemini con identidad Gara */
 .composer {
   display: flex;
   flex-direction: row;
-  align-items: flex-end;
-  gap: 0.55rem;
-  margin: 0 1px;
-  padding: 0.45rem 0.5rem 0.45rem 0.85rem;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.4rem 0.55rem 0.4rem 0.6rem;
+  min-height: var(--composer-h);
   border-radius: var(--radius-composer);
-  border: 1px solid var(--bar-border);
-  background: var(--bar-bg);
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  background: #ffffff;
   box-shadow:
-    0 2px 4px color-mix(in srgb, var(--sea-deep) 6%, transparent),
-    0 8px 20px color-mix(in srgb, var(--sea-deep) 12%, transparent),
-    var(--glass-shine);
+    0 1px 2px rgba(16, 42, 58, 0.03),
+    0 6px 20px rgba(16, 42, 58, 0.06);
   transition: border-color 0.55s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
     box-shadow 0.55s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
     background 0.55s ease;
 }
 .composer:focus-within {
-  border-color: var(--sea);
-  animation: composer-border 2.4s ease-in-out infinite;
+  border-color: color-mix(in srgb, var(--sea) 35%, var(--line));
+  box-shadow:
+    0 1px 2px rgba(16, 42, 58, 0.04),
+    0 10px 28px rgba(26, 173, 230, 0.12);
+  animation: none;
 }
 .composer[data-mood='composing']:focus-within {
   animation-name: composer-border-compose;
@@ -4386,10 +4480,10 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   outline: none;
   background: transparent;
   color: var(--ink);
-  padding: 0.55rem 0.15rem;
+  padding: 0.5rem 0.15rem;
   line-height: 1.4;
-  min-height: 2.5rem;
-  height: 2.5rem;
+  min-height: calc(var(--composer-h) - 0.8rem);
+  height: calc(var(--composer-h) - 0.8rem);
   overflow: hidden;
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -4412,16 +4506,33 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
+  gap: 0.15rem;
   flex: 0 0 auto;
+}
+
+.composer-actions .action-btn + .action-btn {
+  position: relative;
+  margin-left: 0.12rem;
+  padding-left: 0.12rem;
+}
+
+.composer-actions .action-btn + .action-btn::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1px;
+  height: 1.35rem;
+  background: color-mix(in srgb, var(--line) 80%, transparent);
 }
 
 .action-btn {
   position: relative;
   z-index: 1;
-  width: 2.75rem;
-  height: 2.75rem;
-  flex: 0 0 2.75rem;
+  width: var(--tap);
+  height: var(--tap);
+  flex: 0 0 var(--tap);
   border: 0;
   border-radius: var(--radius-btn);
   display: inline-grid;
@@ -4441,16 +4552,16 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 }
 
 .action-btn.attach {
-  color: var(--sea-deep);
-  background: color-mix(in srgb, var(--sea-soft) 70%, var(--surface));
+  color: var(--ink-soft);
+  background: transparent;
 }
 .action-btn.attach svg {
   transition: transform 0.45s cubic-bezier(0.22, 1.2, 0.36, 1);
 }
 .action-btn.attach[data-on='true'] {
-  background: var(--sea-deep);
-  color: #fff;
-  box-shadow: 0 6px 16px color-mix(in srgb, var(--sea-deep) 35%, transparent);
+  background: transparent;
+  color: var(--sea-deep);
+  box-shadow: none;
 }
 .action-btn.attach[data-on='true'] svg {
   transform: rotate(45deg);
@@ -4526,23 +4637,30 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 }
 
 .action-btn.mic {
-  color: #fff;
-  background: var(--sea);
-  box-shadow: 0 6px 16px color-mix(in srgb, var(--sea) 35%, transparent);
+  color: var(--ink-soft);
+  background: transparent;
+  box-shadow: none;
 }
 .action-btn.mic[data-on='true'] {
-  background: var(--sea-deep);
-  color: #fff;
-  box-shadow: 0 6px 16px color-mix(in srgb, var(--sea-deep) 38%, transparent);
+  background: transparent;
+  color: var(--sea-deep);
+  box-shadow: none;
+}
+.action-btn.live {
+  color: var(--ink-soft);
+  background: transparent;
+  box-shadow: none;
+}
+.action-btn.live[data-on='true'] {
+  color: var(--sea-deep);
+  background: color-mix(in srgb, var(--sea-soft) 65%, transparent);
 }
 .action-btn.send {
   color: #fff;
   background: var(--sea-deep);
 }
 .action-btn.send:disabled {
-  background: color-mix(in srgb, var(--mist) 45%, var(--surface));
-  opacity: 1;
-  color: #fff;
+  display: none;
 }
 
 .mic-pulse {
@@ -4956,10 +5074,6 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
     transform: translateX(calc(-100% - 18px + var(--sidebar-drag-x, 0px))) !important;
   }
 
-  .app[data-hand='left'][data-sidebar-dragging='true'] .sidebar {
-    transform: translateX(calc(100% + 18px - var(--sidebar-drag-x, 0px))) !important;
-  }
-
   .app[data-sidebar-dragging='true'] .scrim {
     display: block;
     transition: none !important;
@@ -5010,31 +5124,20 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   }
 
   .menu-btn {
-    background: var(--sea-soft);
-    border-color: rgba(107, 176, 214, 0.45);
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
   }
 
   .new-btn,
   .menu-btn,
+  .topbar-icon,
   .icon-btn,
   .ghost-save,
   .action-btn,
   .btn {
-    min-height: 2.6rem;
-  }
-
-  /* Zurdo: drawer y menú desde la derecha */
-  .app[data-hand='left'] .sidebar {
-    inset: 0 0 0 auto;
-    box-shadow: -16px 0 40px rgba(74, 150, 192, 0.18);
-  }
-  .app[data-hand='left'][data-sidebar='closed'] .sidebar {
-    transform: translateX(calc(100% + 18px));
-  }
-  .app[data-hand='left'] .topbar {
-    width: 100%;
-    display: flex;
-    justify-content: flex-end;
+    min-height: var(--tap);
+    min-width: var(--tap);
   }
 }
 
@@ -5122,9 +5225,9 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   }
 
   .menu-btn {
-    width: 2.6rem;
-    min-width: 2.6rem;
-    height: 2.6rem;
+    width: var(--tap);
+    min-width: var(--tap);
+    height: var(--tap);
   }
 
   .side-foot .ghost-save {
@@ -5228,43 +5331,6 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   .composer {
     box-shadow: 0 2px 10px rgba(16, 42, 58, 0.06);
   }
-
-  /* Zurdo: panel de chats a la derecha */
-  .app[data-hand='left'] {
-    grid-template-columns: minmax(0, 1fr) var(--sidebar-w);
-  }
-  .app[data-hand='left'] .sidebar {
-    grid-column: 2;
-    border-right: 0;
-    border-left: 1px solid var(--bar-border);
-  }
-  .app[data-hand='left'] .main {
-    grid-column: 1;
-  }
-}
-
-/* ——— Mano dominante: controles al lado cómodo ——— */
-.app[data-hand='left'] .side-foot {
-  flex-direction: row-reverse;
-}
-.app[data-hand='left'] .side-foot .new-btn {
-  margin-left: 0;
-  margin-right: 0.1rem;
-}
-.app[data-hand='left'] .composer {
-  flex-direction: row-reverse;
-  padding: 0.45rem 0.85rem 0.45rem 0.5rem;
-}
-.app[data-hand='left'] .composer-actions {
-  flex-direction: row-reverse;
-}
-.app[data-hand='left'] .topbar {
-  margin-left: auto;
-  margin-right: 0;
-}
-.app[data-hand='left'] .attach-fan {
-  /* el abanico sigue centrado sobre el + */
-  transform: translateX(-50%);
 }
 
 @media (prefers-reduced-motion: reduce) {

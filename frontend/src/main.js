@@ -50,13 +50,6 @@ try {
   /* ignore */
 }
 
-try {
-  const prefs = JSON.parse(localStorage.getItem('gara.prefs') || 'null')
-  document.documentElement.dataset.hand = prefs?.handedness === 'left' ? 'left' : 'right'
-} catch {
-  document.documentElement.dataset.hand = 'right'
-}
-
 if (import.meta.env.PROD) {
   try {
     registerSW({ immediate: true })

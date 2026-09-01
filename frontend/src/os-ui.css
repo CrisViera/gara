@@ -51,19 +51,25 @@ html[data-ui='glass'] #app .topbar {
   padding: 0;
   margin-bottom: 0.55rem;
   box-shadow: none;
-  width: fit-content;
+  width: 100%;
+  align-self: stretch;
 }
 
-html[data-ui='glass'] #app .menu-btn {
-  width: 2.65rem;
-  height: 2.65rem;
-  min-width: 2.65rem;
+html[data-ui='glass'] #app .menu-btn,
+html[data-ui='glass'] #app .topbar-icon {
+  width: var(--tap);
+  height: var(--tap);
+  min-width: var(--tap);
   border-radius: 999px;
   background: var(--bar-bg);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
   border: 0.5px solid var(--bar-border);
   box-shadow: var(--shadow), var(--glass-shine);
+}
+
+html[data-ui='glass'] #app .topbar-icon.account-top {
+  background: var(--sea-soft);
 }
 
 html[data-ui='glass'] #app .typing-wrap {
@@ -255,6 +261,8 @@ html[data-ui='material'] #app .topbar {
   border-radius: 0;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  width: 100%;
+  align-self: stretch;
 }
 
 html[data-ui='material'] #app .composer {
@@ -1090,12 +1098,6 @@ html[data-ui='glass'] #app .fan-leave-active .attach-opt {
     -webkit-backdrop-filter: blur(10px) saturate(1.35);
   }
 
-  /* Zurdo: burbuja desde la derecha */
-  html[data-ui='glass'] #app .app[data-hand='left'] .sidebar {
-    left: auto;
-    right: 0.5rem;
-  }
-
   html[data-ui='glass'] #app .app[data-sidebar-dragging='true'] .sidebar {
     clip-path: none !important;
     opacity: 1 !important;
@@ -1103,10 +1105,6 @@ html[data-ui='glass'] #app .fan-leave-active .attach-opt {
     pointer-events: auto !important;
     transition: none !important;
     transform: translateX(calc(-100% - 18px + var(--sidebar-drag-x, 0px))) !important;
-  }
-
-  html[data-ui='glass'] #app .app[data-hand='left'][data-sidebar-dragging='true'] .sidebar {
-    transform: translateX(calc(100% + 18px - var(--sidebar-drag-x, 0px))) !important;
   }
 }
 

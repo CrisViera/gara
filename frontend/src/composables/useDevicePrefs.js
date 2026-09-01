@@ -14,20 +14,9 @@ const defaults = () => ({
   rate: 0.95,
   pitch: 1,
   lang: 'es-ES',
-  /** 'right' = diestro, 'left' = zurdo */
-  handedness: 'right',
   /** Última ubicación conocida (también en servidor) para no repreguntar en iOS. */
   lastLocation: null,
 })
-
-function normalizeHandedness(v) {
-  return v === 'left' ? 'left' : 'right'
-}
-
-function applyHandedness(hand) {
-  if (typeof document === 'undefined') return
-  document.documentElement.dataset.hand = normalizeHandedness(hand)
-}
 
 function read() {
   try {
@@ -47,7 +36,6 @@ function read() {
       micOn: Boolean(raw.micOn),
       cameraOn: Boolean(raw.cameraOn),
       ttsOn: raw.ttsOn !== false,
-      handedness: normalizeHandedness(raw.handedness),
       lastLocation: sanitizeLocalLocation(raw.lastLocation),
     }
   } catch {
@@ -81,7 +69,6 @@ function write(next) {
 }
 
 const prefs = ref(read())
-applyHandedness(prefs.value.handedness)
 
 export function useDevicePrefs() {
   function patch(partial) {
@@ -90,7 +77,6 @@ export function useDevicePrefs() {
       ...partial,
       rate: clamp(Number(partial.rate ?? prefs.value.rate) || 1, 0.7, 1.4),
       pitch: clamp(Number(partial.pitch ?? prefs.value.pitch) || 1, 0.7, 1.3),
-      handedness: normalizeHandedness(partial.handedness ?? prefs.value.handedness),
       lastLocation:
         partial.lastLocation !== undefined
           ? sanitizeLocalLocation(partial.lastLocation)
@@ -98,7 +84,6 @@ export function useDevicePrefs() {
     }
     prefs.value = next
     write(next)
-    applyHandedness(next.handedness)
     return next
   }
 
@@ -109,7 +94,6 @@ export function useDevicePrefs() {
       !voice &&
       mem.locationOn == null &&
       mem.ttsOn == null &&
-      mem.handedness == null &&
       mem.lastLocation == null &&
       mem.micOn == null &&
       mem.cameraOn == null
@@ -121,7 +105,6 @@ export function useDevicePrefs() {
       micOn: mem.micOn ?? prefs.value.micOn,
       cameraOn: mem.cameraOn ?? prefs.value.cameraOn,
       ttsOn: mem.ttsOn ?? prefs.value.ttsOn,
-      handedness: mem.handedness ?? prefs.value.handedness,
       lastLocation: mem.lastLocation ?? prefs.value.lastLocation ?? null,
       ...(voice
         ? {
@@ -144,7 +127,6 @@ export function useDevicePrefs() {
       micOn: p.micOn,
       cameraOn: p.cameraOn,
       ttsOn: p.ttsOn,
-      handedness: p.handedness,
       lastLocation: p.lastLocation || null,
       voicePrefs: {
         voiceURI: p.voiceURI,
@@ -163,12 +145,7 @@ export function useDevicePrefs() {
     set: (v) => patch({ ttsOn: Boolean(v) }),
   })
 
-  const handedness = computed({
-    get: () => prefs.value.handedness,
-    set: (v) => patch({ handedness: normalizeHandedness(v) }),
-  })
-
-  return { prefs, patch, hydrateFromMemory, toMemoryPatch, ttsOn, handedness }
+  return { prefs, patch, hydrateFromMemory, toMemoryPatch, ttsOn }
 }
 
 /** Lista de voces TTS en español (reactiva al cargar el motor). */
