@@ -224,7 +224,7 @@ function onSidebarGestureStart(e) {
   }
 
   if (t?.closest?.('.main')) {
-    if (t?.closest?.('input, textarea, select, button, a, .attach-wrap, .msg-more, .composer')) return
+    if (t?.closest?.('input, textarea, select, button, a, .attach-wrap, .msg-more, .composer, .thread')) return
     sidebarPendingClose = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
     attachSidebarDragListeners()
   }
@@ -2693,8 +2693,11 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   flex-direction: column;
   gap: 0;
   flex: 1 1 auto;
+  min-width: 0;
   min-height: 0;
-  overflow: visible;
+  overflow-x: clip;
+  overflow-y: visible;
+  touch-action: pan-y;
   position: relative;
 }
 .stage[data-drop-active='true'] .thread {

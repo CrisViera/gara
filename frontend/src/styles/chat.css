@@ -22,8 +22,13 @@
 .thread {
   flex: 1 1 auto;
   min-height: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
@@ -73,7 +78,11 @@
   flex-direction: column;
   gap: 0.55rem;
   padding: 0.35rem 0 max(0.35rem, var(--safe-bottom));
-  overflow: visible;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: clip;
+  overflow-y: visible;
   background: transparent;
   z-index: 3;
 }
@@ -134,7 +143,9 @@
 .bubble {
   position: relative;
   width: fit-content;
-  max-width: var(--bubble-max);
+  max-width: min(var(--bubble-max), 100%);
+  min-width: 0;
+  overflow-x: clip;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -286,7 +297,8 @@
 
 @media (max-width: 560px) {
   .bubble-rich .rt-table-wrap {
-    overflow: visible;
+    overflow-x: clip;
+    overflow-y: visible;
     border: 0;
     background: transparent;
     box-shadow: none;
@@ -469,6 +481,9 @@
   flex-direction: column;
   align-items: stretch;
   gap: 0.35rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 .thread-block[data-kind='msg'] .bubble {
   width: fit-content;
