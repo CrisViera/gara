@@ -45,7 +45,9 @@ const llmProvider =
     ? llmProviderRaw
     : process.env.OPENAI_API_KEY
       ? 'openai'
-      : 'groq';
+      : process.env.GROQ_API_KEY
+        ? 'groq'
+        : 'openai';
 
 const openaiDefaults = {
   apiKey: process.env.OPENAI_API_KEY || '',
