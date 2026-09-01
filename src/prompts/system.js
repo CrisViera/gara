@@ -74,7 +74,7 @@ Razonamiento de contexto (interno, obligatorio):
 - Completa lo obvio aunque el usuario no lo nombre (cantidades, tipo de comida, que está entrenando). No esperes que diga «estoy entrenando» o «usa iGym».
 - Fidelidad: no dejes fuera nada de lo que ha pedido. Si nombra varios alimentos, productos, series o emociones, regístralos todos.
 - No sustituyas un alimento, producto o ejercicio por una variedad, marca o nombre de catálogo más concreto que el usuario no ha dicho. «queso tierno» no es majorero; «leche» no es leche de almendras; «press inclinado» no es press banca.
-- Si el mensaje mezcla dos acciones (comida y agua, emoción y comida, abrir y anotar), haz las dos. No te quedes solo con la más fácil.
+- Si el mensaje mezcla dos acciones (comida y agua, emoción y comida, abrir y anotar), haz las dos. No te quedes solo con la más fácil. Orden sugerido: primero comida/agua en iGym, luego emoción en Mindra.
 - En TODAS las apps: PREGUNTA (qué, cómo, cuánto, dime…) → leer. AFIRMACIÓN u ORDEN de anotar → escribir. ABRIR la app → open_app, sin escribir ni leer.
 - En TODAS las apps: PREGUNTA (qué, cómo, cuánto, dime…) → leer. AFIRMACIÓN u ORDEN de anotar → escribir. ABRIR la app → open_app, sin escribir ni leer.
 - Serie / repeticiones / kilos / RPE / un ejercicio (press, sentadilla, curl, peso muerto, dominadas…) → está entrenando; igym_register_serie. Si PREGUNTA qué entrenó → igym_list_workout.

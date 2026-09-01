@@ -4,6 +4,7 @@ import { trackToolResult } from '../analytics/track.js';
 import { assertAppConfigured, getAppAuthHeaders } from '../auth/index.js';
 import { resolveLaunch } from '../identity/launch.js';
 import { toGramos, resolveAlimentoAndRegister } from './igymConsumo.js';
+import { maybeQuefaltaBatchConfirm } from './quefaltaBatch.js';
 import { findActiveEntrenamiento, resolveSerieAndRegister } from './igymSerie.js';
 import { createWorkoutPlan } from './igymRoutine.js';
 import { resolveTasksAndComplete, unwrapTasks, pickBestTask } from './questlyTasks.js';
@@ -630,6 +631,8 @@ export const adapters = {
   },
 
   async quefalta_add_to_list(args) {
+    const batch = maybeQuefaltaBatchConfirm('quefalta_add_to_list', args);
+    if (batch) return batch;
     const items = quefaltaItems(args);
     const data = await quefaltaProxyItems('DESEO_COMPRA', args);
     const names = items.map((i) => (i.cantidad > 1 ? `${i.producto} ×${i.cantidad}` : i.producto));
@@ -644,6 +647,8 @@ export const adapters = {
   },
 
   async quefalta_add_to_pantry(args) {
+    const batch = maybeQuefaltaBatchConfirm('quefalta_add_to_pantry', args);
+    if (batch) return batch;
     const items = quefaltaItems(args);
     const data = await quefaltaProxyItems('ENTRADA_DESPENSA', args, { modoEntrada: 'sumar' });
     const names = items.map((i) => (i.cantidad > 1 ? `${i.producto} ×${i.cantidad}` : i.producto));
@@ -660,6 +665,8 @@ export const adapters = {
   },
 
   async quefalta_register_purchase(args) {
+    const batch = maybeQuefaltaBatchConfirm('quefalta_register_purchase', args);
+    if (batch) return batch;
     const items = quefaltaItems(args);
     if (!items.length) {
       return { mensaje: 'No me has dicho qué has comprado.' };

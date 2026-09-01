@@ -40,9 +40,9 @@ function isOpenCue(t) {
   );
 }
 
-function inferFoodLog(text) {
+function inferFoodLog(text, opts = {}) {
   const t = foldText(text);
-  if (isQuestion(t) || !isPureDomain(text, 'food')) return null;
+  if (isQuestion(t) || (!opts.allowMixed && !isPureDomain(text, 'food'))) return null;
   if (
     !/(?:me )?he comido|desayun|almorz|cen[eé]|anota|anade|apunta|registra|plato de|vaso de (?!agua)|bocadillo|sandwich|tostada/.test(
       t,
@@ -102,9 +102,9 @@ export function inferOpenTarget(text) {
   return null;
 }
 
-function inferWater(text) {
+function inferWater(text, opts = {}) {
   const t = foldText(text);
-  if (isQuestion(t) || !isPureDomain(text, 'water')) return null;
+  if (isQuestion(t) || (!opts.allowMixed && !isPureDomain(text, 'water'))) return null;
   if (!/\bagua\b/.test(t)) return null;
   if (!/(apunta|anota|bebe|bebi|bebido|vaso|botella|ml|litro)|^agua$/.test(t)) {
     return null;
@@ -229,9 +229,9 @@ function inferQuestlyComplete(text) {
   };
 }
 
-function inferEmotion(text) {
+function inferEmotion(text, opts = {}) {
   const t = foldText(text);
-  if (isQuestion(t) || isOpenCue(t) || !isPureDomain(text, 'emotion')) return null;
+  if (isQuestion(t) || isOpenCue(t) || (!opts.allowMixed && !isPureDomain(text, 'emotion'))) return null;
   // «borra tristeza» no es registrar
   if (/\b(elimin|borra|limpia|quita)\w*/.test(t)) return null;
   const emotions = parseEmotionsFromText(text);
@@ -360,6 +360,35 @@ export function inferQuickAction(text, mem, opts = {}) {
   if (yt) return { tool: 'mediatools_convert_youtube', args: yt };
 
   return inferUsualIntent(text, mem);
+}
+
+/**
+ * Varias acciones compatibles en un solo mensaje (p. ej. comida + emoción).
+ * @returns {{ tool: string, args: object }[] | null}
+ */
+export function inferMixedQuickActions(text, mem, opts = {}) {
+  const flags = domainFlags(text);
+  const mixed =
+    (flags.food && flags.emotion) ||
+    (flags.food && flags.water) ||
+    (flags.emotion && flags.water);
+  if (!mixed) return null;
+
+  const actions = [];
+  const allow = { allowMixed: true };
+  if (flags.food) {
+    const food = inferFoodLog(text, allow);
+    if (food) actions.push(food);
+  }
+  if (flags.emotion) {
+    const emotion = inferEmotion(text, allow);
+    if (emotion) actions.push(emotion);
+  }
+  if (flags.water) {
+    const water = inferWater(text, allow);
+    if (water) actions.push(water);
+  }
+  return actions.length >= 2 ? actions : null;
 }
 
 export function inferLocationNeed(text) {

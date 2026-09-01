@@ -313,6 +313,7 @@ export function enrichConsumoFromUserText(args = {}, userText = '') {
       return {
         tipo_comida: tipo,
         _meal_index: at,
+        meal_batch_confirmed: Boolean(args.meal_batch_confirmed),
         items: args.items
           .map((it, i) =>
             i === at
@@ -337,6 +338,7 @@ export function enrichConsumoFromUserText(args = {}, userText = '') {
     }
     return {
       tipo_comida: tipo,
+      meal_batch_confirmed: Boolean(args.meal_batch_confirmed),
       items: [
         withDefaults(
           {
@@ -383,7 +385,11 @@ export function enrichConsumoFromUserText(args = {}, userText = '') {
     items = [withDefaults({ alimento: args.alimento, cantidad: args.cantidad, unidad: args.unidad }, tipo)];
   }
 
-  return { tipo_comida: tipo, items };
+  return {
+    tipo_comida: tipo,
+    items,
+    meal_batch_confirmed: Boolean(args.meal_batch_confirmed),
+  };
 }
 
 async function searchBest(apiFetch, query) {
@@ -490,6 +496,7 @@ function buildMealDraft({ items, index, tipo_comida, itemDraft, registeredResult
     tipo_comida,
     items: mergedItems,
     _meal_index: index,
+    meal_batch_confirmed: true,
   };
 }
 
@@ -503,6 +510,26 @@ function mealSummaryParts(items, registered) {
     }
     return null;
   }).filter(Boolean);
+}
+
+function formatMealPreviewLabel(item) {
+  const n = Number(item.cantidad);
+  const unit = String(item.unidad || 'g');
+  if (unit === 'ud') return `${item.alimento} (${n} ud)`;
+  if (unit === 'ml') return `${item.alimento} (${n} ml)`;
+  try {
+    const g = toGramos(n, unit);
+    return `${item.alimento} (${g} g)`;
+  } catch {
+    return `${item.alimento} (${n} ${unit})`;
+  }
+}
+
+function mealBatchPreview(items) {
+  return items.map((item) => ({
+    nombre: item.alimento,
+    producto: formatMealPreviewLabel(item),
+  }));
 }
 
 function needFoodContext(reason, question, options, extra = {}) {
@@ -765,6 +792,22 @@ export async function resolveAlimentoAndRegister(args, { apiFetch, dryRun, userT
   const normalized = enrichConsumoFromUserText(args, userText || args._userText || '');
   if (!normalized.items.length) {
     throw new Error('Nombre de alimento demasiado corto');
+  }
+
+  if (normalized.items.length >= 2 && !normalized.meal_batch_confirmed) {
+    const tipo = normalized.tipo_comida || 'snack';
+    return needFoodContext(
+      'meal_batch_confirm',
+      `¿Apunto esto en iGym (${tipo})? Después confirmarás cada alimento en el catálogo.`,
+      ['Sí, apuntar todos', 'Cancelar'],
+      {
+        draft: {
+          tipo_comida: tipo,
+          items: normalized.items,
+        },
+        _gara: { items: mealBatchPreview(normalized.items) },
+      },
+    );
   }
 
   const registered = [];

@@ -19,7 +19,7 @@ import {
 } from '../intent/phrases.js';
 import { extractTaskQueries } from '../adapters/questlyTasks.js';
 import { inferConsult } from '../intent/consult.js';
-import { inferQuickAction, inferLocationNeed } from '../intent/quick.js';
+import { inferQuickAction, inferLocationNeed, inferMixedQuickActions } from '../intent/quick.js';
 import { enrichLocation, formatPlaceReply, sanitizeCoords } from '../location/place.js';
 import { inferUndo } from '../intent/undo.js';
 import { POLICY_MESSAGES } from '../policy/autonomy.js';
@@ -450,6 +450,14 @@ async function runTurn({
       return finalizeLocalTurn(local, { userText, history, onToken, onEvent });
     }
 
+    const mixed = inferMixedQuickActions(userText, getMemory(userId), {
+      hasLocation: Boolean(getIdentity()?.location?.lat),
+    });
+    if (mixed && !isAmbiguousForQuick(userText)) {
+      const local = await runMixedQuickActions(mixed, onEvent);
+      return finalizeLocalTurn(local, { userText, history, onToken, onEvent, fastPath: 'mixed_quick' });
+    }
+
     const quick = inferQuickAction(userText, getMemory(userId), {
       hasLocation: Boolean(getIdentity()?.location?.lat),
     });
@@ -800,6 +808,45 @@ async function composeReply({
   });
   if (spoken) return scrubFinalReply(spoken, actions, userName);
   return scrubFinalReply(fallback, actions, userName);
+}
+
+async function runMixedQuickActions(plan, onEvent) {
+  const actions = [];
+  let pending = null;
+  for (const { tool, args } of plan) {
+    if (pending) break;
+    const decision = evaluateToolCall({ name: tool, arguments: args }, {});
+    if (decision.status !== 'allowed') {
+      actions.push({ ...decision, toolName: tool });
+      continue;
+    }
+    try {
+      const result = await runTool(tool, args, onEvent);
+      if (result?.needs_context) {
+        actions.push({ status: 'needs_context', tool, result });
+        pending = pendingFromNeedsContext(tool, args, result);
+        break;
+      }
+      if (result?.needs_confirmation) {
+        actions.push({
+          status: 'pending_confirmation',
+          toolName: tool,
+          message: result.mensaje || result.message,
+        });
+        pending = { toolName: tool, arguments: { ...args } };
+        break;
+      }
+      actions.push({ status: 'executed', tool, result });
+    } catch (err) {
+      actions.push({
+        status: 'error',
+        tool,
+        error: err.message,
+        code: err.code,
+      });
+    }
+  }
+  return { pending, actions, mode: 'mixed_quick' };
 }
 
 async function finalizeLocalTurn(local, { userText, history, onToken, onEvent, fastPath = 'local_auto' } = {}) {

@@ -329,6 +329,18 @@ test('confirmado con palabras del usuario no sustituye por otro producto del cat
   assert.doesNotMatch(String(result.nombre), /ADPAN/i);
 });
 
+test('comida de varios ítems pide resumen antes de registrar', async () => {
+  const { resolveAlimentoAndRegister, enrichConsumoFromUserText } = await import('../src/adapters/igymConsumo.js');
+  const phrase = 'desayune pan de molde con mortadela citerio y queso';
+  const first = await resolveAlimentoAndRegister(
+    enrichConsumoFromUserText({ tipo_comida: 'desayuno' }, phrase),
+    { dryRun: true, apiFetch: async () => ({}) },
+  );
+  assert.equal(first.reason, 'meal_batch_confirm');
+  assert.ok(first.options.includes('Sí, apuntar todos'));
+  assert.equal(first._gara.items.length, 3);
+});
+
 test('comida de varios ítems pregunta y registra uno a uno sin perder la cola', async () => {
   const { resolveAlimentoAndRegister } = await import('../src/adapters/igymConsumo.js');
   const { applyClarifyReply } = await import('../src/orchestrator/clarifyPending.js');
@@ -363,11 +375,17 @@ test('comida de varios ítems pregunta y registra uno a uno sin perder la cola',
     enrichConsumoFromUserText({ tipo_comida: 'desayuno' }, phrase),
     { dryRun: false, apiFetch },
   );
-  assert.equal(first.needs_context, true);
-  assert.equal(first.draft._meal_index, 0);
-  assert.equal(first.draft.items.length, 3);
+  assert.equal(first.reason, 'meal_batch_confirm');
+  assert.equal(first._gara.items.length, 3);
 
   let pendingArgs = first.draft;
+  const batch = applyClarifyReply(
+    { toolName: 'igym_register_consumo', await: 'meal_batch_confirm', arguments: pendingArgs },
+    'Sí, apuntar todos',
+  );
+  assert.equal(batch.done, true);
+  pendingArgs = { ...batch.arguments, meal_batch_confirmed: true };
+
   for (const pick of ['pan de molde', 'mortadela citerio', 'queso']) {
     const merged = applyClarifyReply(
       { toolName: 'igym_register_consumo', await: 'ambiguous_food', arguments: pendingArgs },

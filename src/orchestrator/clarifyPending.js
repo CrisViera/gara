@@ -132,6 +132,32 @@ export function applyClarifyReply(pending, userText) {
     return { arguments: args, done: true };
   }
 
+  if (reason === 'meal_batch_confirm') {
+    const t = fold(text);
+    if (/apuntar todos/.test(t) || ['si', 'sí', 'ok', 'vale', 'confirmo', 'adelante', 'yes'].includes(t)) {
+      args.meal_batch_confirmed = true;
+      return { arguments: args, done: true };
+    }
+    return {
+      arguments: args,
+      done: false,
+      hint: 'Pulsa «Sí, apuntar todos» para continuar, o Cancelar.',
+    };
+  }
+
+  if (reason === 'quefalta_batch_confirm') {
+    const t = fold(text);
+    if (/confirmar todos/.test(t) || ['si', 'sí', 'ok', 'vale', 'confirmo', 'adelante', 'yes'].includes(t)) {
+      args.quefalta_batch_confirmed = true;
+      return { arguments: args, done: true };
+    }
+    return {
+      arguments: args,
+      done: false,
+      hint: 'Pulsa «Sí, confirmar todos» para continuar, o Cancelar.',
+    };
+  }
+
   if (reason === 'ambiguous_food' || reason === 'food_not_found') {
     const raw = text.trim();
     const aiOption = String(args.ai_option || '');

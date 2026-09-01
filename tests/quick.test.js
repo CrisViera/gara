@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inferQuickAction, inferOpenTarget } from '../src/intent/quick.js';
+import { inferQuickAction, inferOpenTarget, inferMixedQuickActions } from '../src/intent/quick.js';
 
 test('inferQuickAction apunta agua sin LLM', () => {
   const hit = inferQuickAction('Apunta un vaso de agua');
@@ -60,6 +60,26 @@ test('inferQuickAction registra emoción aunque diga en mindra', () => {
 
 test('inferQuickAction detecta estoy alegre', () => {
   assert.equal(inferQuickAction('estoy alegre')?.tool, 'mindra_create_emotion');
+});
+
+test('inferMixedQuickActions combina comida y emoción', () => {
+  const mixed = inferMixedQuickActions('desayuné pan con queso y estoy triste');
+  assert.ok(mixed);
+  assert.equal(mixed[0].tool, 'igym_register_consumo');
+  assert.equal(mixed[1].tool, 'mindra_create_emotion');
+  assert.match(mixed[1].args.emotion || mixed[1].args.emotions?.[0]?.emotion || '', /triste/i);
+});
+
+test('inferMixedQuickActions combina comida y agua', () => {
+  const mixed = inferMixedQuickActions('he desayunado tostadas y apunta un vaso de agua');
+  assert.ok(mixed);
+  assert.equal(mixed[0].tool, 'igym_register_consumo');
+  assert.equal(mixed[1].tool, 'igym_register_water');
+});
+
+test('inferMixedQuickActions no duplica acción única', () => {
+  assert.equal(inferMixedQuickActions('estoy triste'), null);
+  assert.equal(inferMixedQuickActions('desayuné pan'), null);
 });
 
 test('inferQuickAction mete arroz en despensa', () => {

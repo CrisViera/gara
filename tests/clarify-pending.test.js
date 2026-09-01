@@ -69,6 +69,40 @@ test('applyClarifyReply questly pone queries', () => {
   assert.deepEqual(merged.arguments.queries, ['Deberes del cole']);
 });
 
+test('applyClarifyReply confirma lote de comida', () => {
+  const merged = applyClarifyReply(
+    {
+      toolName: 'igym_register_consumo',
+      await: 'meal_batch_confirm',
+      arguments: {
+        tipo_comida: 'desayuno',
+        items: [
+          { alimento: 'pan', cantidad: 1, unidad: 'ud' },
+          { alimento: 'queso', cantidad: 60, unidad: 'g' },
+        ],
+      },
+    },
+    'Sí, apuntar todos',
+  );
+  assert.equal(merged.done, true);
+  assert.equal(merged.arguments.meal_batch_confirmed, true);
+});
+
+test('applyClarifyReply confirma lote de QueFalta', () => {
+  const merged = applyClarifyReply(
+    {
+      toolName: 'quefalta_add_to_list',
+      await: 'quefalta_batch_confirm',
+      arguments: {
+        items: [{ producto: 'leche' }, { producto: 'pan' }],
+      },
+    },
+    'Sí, confirmar todos',
+  );
+  assert.equal(merged.done, true);
+  assert.equal(merged.arguments.quefalta_batch_confirmed, true);
+});
+
 test('applyClarifyReply comida con opción IA', () => {
   const pending = {
     toolName: 'igym_register_consumo',
