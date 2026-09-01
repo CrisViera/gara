@@ -646,6 +646,7 @@ export async function mindraThoughtRecord(args, { apiFetch, dryRun }) {
   return {
     ...data,
     mensaje: withOptionalInvite(base, check),
+    _gara: { id: data?.id || data?.data?.id },
   };
 }
 
@@ -692,6 +693,7 @@ export async function mindraCoupleTask(args, { apiFetch, dryRun }) {
   return {
     ...data,
     mensaje: withOptionalInvite(`He guardado «${draft.title}» en el diario de pareja de Mindra.`, check),
+    _gara: { id: data?.id || data?.data?.id },
   };
 }
 
@@ -764,7 +766,11 @@ export async function mindraCouplePlan(args, { apiFetch, dryRun }) {
             : action === 'update'
               ? 'actualizado'
               : 'revisado';
-    return { ...updated, mensaje: `He ${label} el plan «${plan.title}» en Mindra.` };
+    return {
+      ...updated,
+      mensaje: `He ${label} el plan «${plan.title}» en Mindra.`,
+      _gara: { plan_id: plan.id, id: plan.id },
+    };
   }
 
   const check = checkCouplePlanDraft(args);
@@ -803,6 +809,7 @@ export async function mindraCouplePlan(args, { apiFetch, dryRun }) {
   return {
     ...data,
     mensaje: withOptionalInvite(`He creado el plan «${draft.title}» en Mindra.`, check),
+    _gara: { id: data?.id || data?.data?.id, plan_id: data?.id || data?.data?.id },
   };
 }
 
@@ -882,7 +889,11 @@ export async function mindraIntimacy(args, { apiFetch, dryRun }) {
     mensaje +=
       ' He marcado el consentimiento con atención: si hay miedo o presión, prioriza seguridad y apoyo profesional.';
   }
-  return { ...data, mensaje: withOptionalInvite(mensaje, check) };
+  return {
+    ...data,
+    mensaje: withOptionalInvite(mensaje, check),
+    _gara: { id: data?.id || data?.data?.id },
+  };
 }
 
 export async function questlyParentPlan(args, { apiFetch, dryRun }) {

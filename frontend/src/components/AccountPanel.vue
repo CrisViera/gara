@@ -581,9 +581,9 @@ async function logout() {
         <p class="kicker">Otras apps</p>
         <details class="extras">
           <summary>Más</summary>
-          <p class="hint">Juego de dados (secundario).</p>
+          <p class="hint">Juegos de mesa con dados (Olivito). Secundario respecto a Gara.</p>
           <div class="legal-links">
-            <button type="button" class="linkish" @click="openOlivito">Olivito</button>
+            <button type="button" class="linkish" @click="openOlivito">Abrir juegos de mesa</button>
           </div>
         </details>
       </section>

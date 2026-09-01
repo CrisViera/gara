@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import { registerSW } from 'virtual:pwa-register'
 import RootApp from './RootApp.vue'
 import './style.css'
+import './styles/chat.css'
 import './os-ui.css'
 import { applyPlatform } from './platform.js'
 

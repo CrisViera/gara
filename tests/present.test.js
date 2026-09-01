@@ -149,6 +149,23 @@ test('undo en dry-run no llama APIs', async () => {
   assert.match(result.mensaje, /Simulación|Mindra|deshar/i);
 });
 
+test('undo quefalta_remove_from_list revierte en dry-run', async () => {
+  const result = await undoAction({
+    tool: 'quefalta_remove_from_list',
+    result: { dry_run: true, _gara: { items: [{ producto: 'leche' }] } },
+  });
+  assert.equal(result.undone, true);
+});
+
+test('undo mindra_couple_task create en dry-run', async () => {
+  const result = await undoAction({
+    tool: 'mindra_couple_task',
+    arguments: { action: 'create' },
+    result: { dry_run: true, _gara: { id: 9 } },
+  });
+  assert.equal(result.undone, true);
+});
+
 test('handleTurn emite phase y done por SSE', async () => {
   const { handleTurn } = await import('../src/orchestrator/index.js');
   const types = [];
