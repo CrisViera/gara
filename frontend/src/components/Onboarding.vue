@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useAuth } from '../composables/useAuth.js'
 import { useFeedback } from '../composables/useFeedback.js'
-import { buildQuickExamples } from '../../../src/lib/quickExamples.js'
+import { buildQuickExamples } from '@gara/lib/quickExamples.js'
 
 const emit = defineEmits(['done'])
 const auth = useAuth()

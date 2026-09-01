@@ -1,7 +1,11 @@
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import basicSsl from '@vitejs/plugin-basic-ssl'
 import { VitePWA } from 'vite-plugin-pwa'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
@@ -9,6 +13,11 @@ export default defineConfig(({ mode }) => {
   const useHttps = env.VITE_HTTPS !== '0' && env.VITE_HTTPS !== 'false'
 
   return {
+    resolve: {
+      alias: {
+        '@gara/lib': path.resolve(__dirname, '../src/lib'),
+      },
+    },
     plugins: [
       vue(),
       ...(useHttps ? [basicSsl()] : []),

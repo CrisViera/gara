@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { buildQuickExamples } from '../../../src/lib/quickExamples.js'
+import { buildQuickExamples } from '@gara/lib/quickExamples.js'
 
 const props = defineProps({
   name: { type: String, default: '' },
