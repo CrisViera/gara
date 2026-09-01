@@ -248,9 +248,16 @@ defineExpose({ closeUi })
           type="button"
           class="conv-swipe-del"
           tabindex="-1"
+          aria-label="Eliminar conversación"
           @click.stop="emit('delete', c.id)"
         >
-          Eliminar
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M9 3h6l1 2h4v2H4V5h4l1-2zm1 6h2v9h-2V9zm4 0h2v9h-2V9zM7 9h2v9H7V9z"
+            />
+          </svg>
+          <span class="conv-swipe-del-label">Eliminar</span>
         </button>
         <div
           class="conv-front"
@@ -540,9 +547,11 @@ defineExpose({ closeUi })
 .conv-row {
   position: relative;
   border-radius: var(--radius-card);
+  contain: layout style;
 }
 .conv-row:has(.conv-swipe-del) {
   overflow: hidden;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--line) 55%, transparent);
 }
 .conv-row:has(.conv-menu),
 .conv-row:has(.rename-input) {
@@ -552,23 +561,35 @@ defineExpose({ closeUi })
 
 .conv-swipe-del {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 92px;
+  inset: 0 0 0 auto;
+  width: var(--conv-swipe-width, 92px);
   border: 0;
-  border-radius: 0 var(--radius-card) var(--radius-card) 0;
-  background: #c4554a;
+  border-radius: 0;
+  background: var(--conv-del-bg, #d94841);
   color: #fff;
-  font-weight: 700;
-  font-size: 0.78rem;
+  font-weight: 600;
+  font-size: 0.68rem;
+  letter-spacing: 0.01em;
   cursor: pointer;
   z-index: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 0.2rem;
   padding: 0 0.35rem;
   -webkit-tap-highlight-color: transparent;
+  transition: background var(--dur-fast) ease, filter var(--dur-fast) ease;
+}
+.conv-swipe-del:active {
+  filter: brightness(0.92);
+}
+.conv-swipe-del svg {
+  flex-shrink: 0;
+  opacity: 0.96;
+}
+.conv-swipe-del-label {
+  line-height: 1;
 }
 
 .conv-front {
@@ -580,13 +601,24 @@ defineExpose({ closeUi })
   background: color-mix(in srgb, var(--surface) 92%, var(--foam));
   isolation: isolate;
   border-radius: var(--radius-card);
-  transition: transform var(--dur-med) var(--ease-spring), border-radius var(--dur-fast) ease;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--line) 40%, transparent);
+  transition:
+    transform var(--dur-med) var(--ease-spring),
+    border-radius var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease;
   touch-action: pan-y;
 }
 .conv-row[data-revealed='true'] .conv-front,
-.conv-row[data-dragging='true'] .conv-front,
+.conv-row[data-dragging='true'] .conv-front {
+  border-radius: var(--radius-card) 0 0 var(--radius-card);
+  box-shadow:
+    -6px 0 12px rgba(16, 42, 58, 0.08),
+    0 1px 0 color-mix(in srgb, var(--line) 40%, transparent);
+}
 .conv-row[data-revealed='true'] .conv-item,
-.conv-row[data-dragging='true'] .conv-item {
+.conv-row[data-dragging='true'] .conv-item,
+.conv-row[data-revealed='true'] .rename-input,
+.conv-row[data-dragging='true'] .rename-input {
   border-radius: var(--radius-card) 0 0 var(--radius-card);
 }
 .conv-row[data-dragging='true'] .conv-front {

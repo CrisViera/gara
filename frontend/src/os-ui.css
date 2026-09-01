@@ -167,8 +167,17 @@ html[data-ui='glass'] #app .conv-item {
   border-radius: var(--radius-card);
 }
 
+html[data-ui='glass'] #app .conv-row[data-revealed='true'] .conv-front,
+html[data-ui='glass'] #app .conv-row[data-dragging='true'] .conv-front,
+html[data-ui='glass'] #app .conv-row[data-revealed='true'] .conv-item,
+html[data-ui='glass'] #app .conv-row[data-dragging='true'] .conv-item,
+html[data-ui='glass'] #app .conv-row[data-revealed='true'] .rename-input,
+html[data-ui='glass'] #app .conv-row[data-dragging='true'] .rename-input {
+  border-radius: var(--radius-card) 0 0 var(--radius-card);
+}
+
 html[data-ui='glass'] #app .conv-swipe-del {
-  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+  background: #d94841;
 }
 
 html[data-ui='glass'] #app .conv-search input,
@@ -333,8 +342,16 @@ html[data-ui='material'] #app .conv-item {
   border-radius: var(--radius-card);
 }
 
+html[data-ui='material'] #app .conv-row[data-revealed='true'] .conv-front,
+html[data-ui='material'] #app .conv-row[data-dragging='true'] .conv-front,
+html[data-ui='material'] #app .conv-row[data-revealed='true'] .conv-item,
+html[data-ui='material'] #app .conv-row[data-dragging='true'] .conv-item,
+html[data-ui='material'] #app .conv-row[data-revealed='true'] .rename-input,
+html[data-ui='material'] #app .conv-row[data-dragging='true'] .rename-input {
+  border-radius: var(--radius-card) 0 0 var(--radius-card);
+}
+
 html[data-ui='material'] #app .conv-swipe-del {
-  border-radius: 0 var(--radius-card) var(--radius-card) 0;
   background: #b3261e;
 }
 
