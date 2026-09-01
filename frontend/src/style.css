@@ -28,6 +28,8 @@
   --safe-top: env(safe-area-inset-top, 0px);
   --tap: 2.75rem;
   --composer-h: 3.5rem;
+  --chat-col: min(100%, 42rem);
+  --bubble-max: min(88%, 32rem);
   /* Motion (base; glass/material lo afinan) */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.22, 1.35, 0.36, 1);

@@ -41,6 +41,26 @@ test('splitMealPhrase entiende bocadillo de chorizo', () => {
   );
 });
 
+test('splitMealPhrase descompone pan de molde con varios embutidos', () => {
+  const items = splitMealPhrase('desayune pan de molde con mortadela citerio y queso');
+  assert.deepEqual(
+    items.map((i) => i.alimento),
+    ['pan de molde', 'mortadela citerio', 'queso'],
+  );
+});
+
+test('splitExplicitItems respeta comas y «o»/«u»', () => {
+  assert.deepEqual(splitMealPhrase('he comido pollo, arroz y ensalada').map((i) => i.alimento), [
+    'pollo',
+    'arroz',
+    'ensalada',
+  ]);
+  assert.deepEqual(
+    splitMealPhrase('desayune tostada con mantequilla o mermelada').map((i) => i.alimento),
+    ['tostada', 'mantequilla', 'mermelada'],
+  );
+});
+
 test('scaleMacrosToGrams escala la estimación de la IA', () => {
   const scaled = scaleMacrosToGrams(
     { gramos_estimados: 100, calorias: 200, proteinas_g: 10, carbohidratos_g: 20, grasas_g: 8 },
@@ -206,4 +226,105 @@ test('prompt pide registrar todos los ítems de una comida', () => {
   const prompt = buildSystemPrompt({ dryRun: true });
   assert.match(prompt, /queso tierno/);
   assert.match(prompt, /bocadillo/);
+});
+
+test('enrichConsumoFromUserText gana sobre el modelo si el usuario fue explícito', () => {
+  const out = enrichConsumoFromUserText(
+    {
+      items: [{ alimento: 'Queso majorero', cantidad: 100, unidad: 'g' }],
+      tipo_comida: 'desayuno',
+    },
+    'Desayuné pan de molde con queso tierno',
+  );
+  assert.deepEqual(
+    out.items.map((i) => i.alimento),
+    ['pan de molde', 'queso tierno'],
+  );
+});
+
+test('no registra catálogo sin confirmación aunque el match sea claro', async () => {
+  const { resolveAlimentoAndRegister } = await import('../src/adapters/igymConsumo.js');
+  const calls = [];
+  const result = await resolveAlimentoAndRegister(
+    {
+      items: [{ alimento: 'pan de molde', cantidad: 1, unidad: 'ud' }],
+      tipo_comida: 'desayuno',
+    },
+    {
+      dryRun: false,
+      apiFetch: async (_app, path) => {
+        calls.push(path);
+        if (String(path).startsWith('/alimentos/buscar')) {
+          return {
+            data: {
+              productos: [{ id: 99, nombre: 'ADPAN PAN DE MOLDE NORMAL', calorias: 250 }],
+            },
+          };
+        }
+        if (path === '/nutricion/estimar') {
+          return {
+            data: {
+              nombre: 'Pan de molde',
+              gramos_estimados: 100,
+              calorias: 260,
+              proteinas_g: 8,
+              carbohidratos_g: 48,
+              grasas_g: 3,
+            },
+          };
+        }
+        throw new Error(`no debía registrar aún: ${path}`);
+      },
+    },
+  );
+  assert.equal(result.needs_context, true);
+  assert.ok(result.options.includes('pan de molde'));
+  assert.ok(result.options.some((o) => /ADPAN/i.test(o)));
+  assert.ok(!calls.some((p) => p === '/alimentos/consumos'));
+});
+
+test('confirmado con palabras del usuario no sustituye por otro producto del catálogo', async () => {
+  const { resolveAlimentoAndRegister } = await import('../src/adapters/igymConsumo.js');
+  const calls = [];
+  const result = await resolveAlimentoAndRegister(
+    {
+      alimento: 'pan de molde',
+      cantidad: 1,
+      unidad: 'ud',
+      tipo_comida: 'desayuno',
+      confirmed: true,
+    },
+    {
+      dryRun: false,
+      apiFetch: async (_app, path, opts) => {
+        calls.push(path);
+        if (String(path).startsWith('/alimentos/buscar')) {
+          return {
+            data: {
+              productos: [{ id: 99, nombre: 'ADPAN PAN DE MOLDE NORMAL', calorias: 250 }],
+            },
+          };
+        }
+        if (path === '/nutricion/estimar') {
+          return {
+            data: {
+              nombre: 'Pan de molde',
+              gramos_estimados: 100,
+              calorias: 260,
+              proteinas_g: 8,
+              carbohidratos_g: 48,
+              grasas_g: 3,
+            },
+          };
+        }
+        if (path === '/alimentos/consumos') {
+          return { id: 12, ...opts.body };
+        }
+        throw new Error(`unexpected ${path}`);
+      },
+    },
+  );
+  assert.deepEqual(calls, ['/alimentos/buscar?q=pan%20de%20molde', '/nutricion/estimar', '/alimentos/consumos']);
+  assert.equal(result.nombre, 'Pan de molde');
+  assert.doesNotMatch(String(result.nombre), /ADPAN/i);
 });

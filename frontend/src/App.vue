@@ -2295,7 +2295,7 @@ function formatTime(ts) {
     </aside>
 
     <div class="main">
-      <header v-if="isCompact || !sidebarOpen" class="topbar">
+      <header class="topbar">
         <button
           ref="menuBtn"
           type="button"
@@ -3584,6 +3584,7 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 
 .stage {
   width: 100%;
+  max-width: var(--chat-col);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -3876,7 +3877,8 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 
 .bubble {
   position: relative;
-  max-width: min(86%, 52rem);
+  width: fit-content;
+  max-width: var(--bubble-max);
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -3884,7 +3886,8 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 }
 .bubble[data-role='gara']:has(.data-visuals),
 .bubble[data-role='gara']:has(.rt-table-wrap) {
-  max-width: min(94%, 56rem);
+  width: 100%;
+  max-width: 100%;
   min-width: min(100%, 20rem);
 }
 .bubble[data-role='user'] {
@@ -4211,7 +4214,13 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   gap: 0.35rem;
 }
 .thread-block[data-kind='msg'] .bubble {
+  width: fit-content;
+  max-width: var(--bubble-max);
+}
+.thread-block[data-kind='msg'] .bubble:has(.data-visuals),
+.thread-block[data-kind='msg'] .bubble:has(.rt-table-wrap) {
   width: 100%;
+  max-width: 100%;
 }
 .day-mark {
   margin: 0.35rem 0 0.1rem;
@@ -5307,16 +5316,17 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 
   .stage {
     width: 100%;
-    margin-inline: 0;
+    max-width: var(--chat-col);
+    margin-inline: auto;
   }
 
   .bubble {
-    max-width: min(86%, 52rem);
+    max-width: var(--bubble-max);
   }
 
   .bubble[data-role='gara']:has(.data-visuals),
   .bubble[data-role='gara']:has(.rt-table-wrap) {
-    max-width: min(94%, 56rem);
+    max-width: 100%;
   }
 
   .bubble[data-role='gara'] .bubble-text,

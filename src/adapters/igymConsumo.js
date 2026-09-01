@@ -20,6 +20,11 @@ const DRINK_RE =
 
 const SANDWICH_RE = /^(?:un |una )?(bocadillo|sandwich|s[aá]ndwich|tostada)s?\s+de\s+(.+)$/i;
 
+const BREAD_WITH_RE = /^(pan(?:\s+de\s+[a-záéíóúñ0-9]+)?|tostada|bocadillo|s[aá]ndwich)\s+con\s+(.+)$/i;
+
+/** Separa ítems cuando el usuario los lista explícitamente (no parte nombres compuestos). */
+const EXPLICIT_ITEM_SEP = /(?:,\s*|\s+(?:y|o|u)\s+)/i;
+
 export function toGramos(cantidad, unidad) {
   const n = Number(cantidad);
   if (!Number.isFinite(n) || n <= 0) {
@@ -146,14 +151,18 @@ export function defaultCantidad(alimento) {
   if (/\bvaso\b/.test(t) && /\b(de|con)\b/.test(t)) {
     return { cantidad: 250, unidad: 'ml' };
   }
-  if (/\b(pan|bocadillo|sandwich|tostada)\b/.test(t)) {
+  if (/\b(pan|bocadillo|sandwich|tostada|molde)\b/.test(t)) {
     return { cantidad: 1, unidad: 'ud' };
   }
   if (/\bmiel\b/.test(t)) return { cantidad: 15, unidad: 'g' };
   if (/\b(mantequilla|margarina|mermelada|nocilla|crema de cacao)\b/.test(t)) {
     return { cantidad: 15, unidad: 'g' };
   }
-  if (/\b(chorizo|salchichon|fuet|lomo|bacon|beicon|jamon|york|pavo)\b/.test(t)) {
+  if (
+    /\b(mortadela|chorizo|chistorra|salami|salchichon|fuet|lomo|bacon|beicon|jamon|york|pavo)\b/.test(
+      t,
+    )
+  ) {
     return { cantidad: 40, unidad: 'g' };
   }
   if (/\bqueso\b/.test(t)) return { cantidad: 60, unidad: 'g' };
@@ -177,18 +186,39 @@ function stripMealContext(text) {
       '',
     )
     .replace(
-      /^(he comido|me he comido|desayun[eé]|com[ií]|cen[eé]|almorc[eé])\s+/i,
+      /^(he comido|me he comido|desayun[eéoó]?|com[ií]|cen[eé]|almorc[eé])\s+/i,
       '',
     )
     .replace(/\s+(al |en el |para (el |la )?|de )?(desayuno|almuerzo|comida|cena|merienda|snack)\.?$/i, '')
     .trim();
 }
 
-function splitFillings(text) {
+function splitExplicitItems(text) {
   return String(text || '')
-    .split(/\s+(?:y|con)\s+|,\s*(?:y\s+)?/i)
+    .split(EXPLICIT_ITEM_SEP)
     .map((part) => stripArticle(part))
     .filter((part) => tokenizeFood(part).length > 0);
+}
+
+function splitFillings(text) {
+  // En rellenos de bocadillo, «con» también separa ingredientes (p. ej. queso con miel)
+  return String(text || '')
+    .split(/\s+con\s+|(?:,\s*|\s+(?:y|o|u)\s+)/i)
+    .map((part) => stripArticle(part))
+    .filter((part) => tokenizeFood(part).length > 0);
+}
+
+function expandFillings(text) {
+  return splitExplicitItems(text);
+}
+
+function expandBreadWithFillings(text) {
+  const m = String(text || '').trim().match(BREAD_WITH_RE);
+  if (!m) return null;
+  const bread = stripArticle(m[1]);
+  const fillings = expandFillings(m[2]);
+  if (!bread || !fillings.length) return null;
+  return [{ alimento: bread }, ...fillings.map((alimento) => ({ alimento }))];
 }
 
 function expandSandwich(chunk) {
@@ -223,7 +253,7 @@ export function splitMealPhrase(text) {
 
   const sandwich = expandSandwich(rest);
   /** @type {{ alimento: string }[]} */
-  let foods = sandwich;
+  let foods = expandBreadWithFillings(rest) || sandwich;
   if (!foods) {
     const parts = splitFillings(rest);
     const simpleSplit = parts.length > 1 && parts.every((p) => tokenizeFood(p).length <= 4 && !/\bcon\b/i.test(p));
@@ -309,8 +339,13 @@ export function enrichConsumoFromUserText(args = {}, userText = '') {
     : [];
 
   let items = fromItems;
-  if (fromUser.length > items.length) items = fromUser;
-  if (fromSingle.length > items.length) items = fromSingle;
+  // Lo que dijo el usuario manda sobre lo que proponga el modelo
+  if (looksLikeMealRequest(userText) && fromUser.length >= 1) {
+    items = fromUser;
+  } else {
+    if (fromUser.length > items.length) items = fromUser;
+    if (fromSingle.length > items.length) items = fromSingle;
+  }
   if (!items.length && args.alimento) {
     items = [withDefaults({ alimento: args.alimento, cantidad: args.cantidad, unidad: args.unidad }, tipo)];
   }
@@ -320,16 +355,7 @@ export function enrichConsumoFromUserText(args = {}, userText = '') {
 
 async function searchBest(apiFetch, query) {
   const search = await apiFetch('igym', `/alimentos/buscar?q=${encodeURIComponent(query)}`);
-  let picked = pickBestAlimento(search, query);
-  if (picked.ambiguous) return picked;
-  if (picked.best) return picked;
-  const tokens = tokenizeFood(query);
-  if (tokens.length > 1) {
-    const generic = tokens[0];
-    const again = await apiFetch('igym', `/alimentos/buscar?q=${encodeURIComponent(generic)}`);
-    picked = pickBestAlimento(again, generic);
-  }
-  return picked;
+  return pickBestAlimento(search, query);
 }
 
 function roundMacro(n, digits = 1) {
@@ -382,6 +408,10 @@ export function scaleMacrosToGrams(est, targetGrams) {
 
 function foodLabel(p) {
   return String(p?.nombre || p?.name || '').trim();
+}
+
+function foldFood(text) {
+  return tokenizeFood(text).join(' ');
 }
 
 function isAiCandidate(p) {
@@ -481,6 +511,7 @@ async function registerOne(item, { apiFetch, dryRun }) {
       'ambiguous_food',
       `¿Cuál de estos alimentos de iGym registro para «${query}»?`,
       uniqueFoodOptions([
+        query,
         ...picked.close.map(foodLabel),
         'Cancelar',
       ]),
@@ -492,13 +523,13 @@ async function registerOne(item, { apiFetch, dryRun }) {
   }
 
   let best = picked?.best || null;
-  // Tras chip: preferir coincidencia exacta del nombre elegido
+  const qFold = foldFood(query);
+  // Tras chip: solo catálogo si coincide exactamente con lo elegido
   if (confirmed && !item.accept_ai) {
-    const qFold = query.toLowerCase();
     const exact =
-      (picked?.close || []).find((p) => foodLabel(p).toLowerCase() === qFold) ||
-      (best && foodLabel(best).toLowerCase() === qFold ? best : null);
-    if (exact) best = exact;
+      (picked?.close || []).find((p) => foldFood(foodLabel(p)) === qFold) ||
+      (best && foldFood(foodLabel(best)) === qFold ? best : null);
+    best = exact;
   }
   const catalogId = best?.id ?? best?.alimento_catalogo_id ?? null;
   const localCatalogId =
@@ -506,8 +537,8 @@ async function registerOne(item, { apiFetch, dryRun }) {
       ? Number(catalogId)
       : null;
 
-  // Match claro de catálogo con id → registrar sin preguntar
-  if (localCatalogId != null && (confirmed || !picked.ambiguous)) {
+  // Catálogo solo tras confirmación explícita (chip / sí)
+  if (localCatalogId != null && confirmed && !item.accept_ai) {
     return postConsumo(
       apiFetch,
       {
@@ -543,7 +574,7 @@ async function registerOne(item, { apiFetch, dryRun }) {
     const aiOpt = est
       ? `${est.nombre} · IA (~${est.gramos_estimados || gramos} g, ~${Math.round(est.calorias)} kcal)`
       : null;
-    const options = uniqueFoodOptions([...catalogOpts, aiOpt, 'Cancelar']);
+    const options = uniqueFoodOptions([query, ...catalogOpts, aiOpt, 'Cancelar']);
     if (options.filter((o) => o !== 'Cancelar').length >= 1) {
       return needFoodContext(
         'ambiguous_food',
@@ -603,6 +634,27 @@ async function registerOne(item, { apiFetch, dryRun }) {
         fromAi: isAiCandidate(best),
         localCatalogId: null,
       },
+    );
+  }
+
+  // Confirmado con las palabras del usuario pero sin producto exacto en catálogo
+  if (confirmed && est && Number(est.calorias) > 0) {
+    if (!item.quantity_from_user && Number(est.gramos_estimados) > 0) {
+      gramos = Math.min(5000, Math.max(1, Number(est.gramos_estimados) || gramos));
+    }
+    const scaled = scaleMacrosToGrams(est, gramos);
+    return postConsumo(
+      apiFetch,
+      {
+        gramos: scaled.gramos,
+        tipo_comida: tipoComida,
+        nombre: est.nombre || query,
+        calorias: scaled.calorias,
+        proteinas_g: scaled.proteinas_g,
+        carbohidratos_g: scaled.carbohidratos_g,
+        grasas_g: scaled.grasas_g,
+      },
+      { query, gramos: scaled.gramos, tipoComida, fromAi: true, localCatalogId: null },
     );
   }
 
