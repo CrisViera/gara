@@ -15,6 +15,7 @@ test('open_app está en el catálogo y es auto', () => {
     'musametrica',
     'questly',
     'mediatools',
+    'fck',
   ]);
 });
 
