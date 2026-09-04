@@ -66,14 +66,14 @@ export const TOOLS = [
       properties: {
         app: {
           type: 'string',
-          enum: ['mindra', 'igym', 'quefalta', 'musametrica', 'questly', 'mediatools', 'fck'],
+          enum: ['mindra', 'igym', 'quefalta', 'musametrica', 'questly', 'mediatools', 'fck', 'easyout'],
           description:
-            'App a abrir. Emociones → mindra. Despensa → quefalta. Gym → igym. Estudio/exámenes UNED → fck.',
+            'App a abrir. Emociones → mindra. Despensa → quefalta. Gym → igym. Estudio/exámenes UNED → fck. Dinero/gastos → easyout.',
         },
         screen: {
           type: ['string', 'null'],
           description:
-            'Pantalla opcional. Mindra: emotions, notes… iGym: nutricion, entrenamiento. FCK: home/subjects. Default home.',
+            'Pantalla opcional. Mindra: emotions, notes… iGym: nutricion, entrenamiento. FCK: home/subjects. Easyout: home. Default home.',
         },
         subject_id: {
           type: ['string', 'null'],
@@ -1575,6 +1575,57 @@ export const TOOLS = [
       properties: {
         subject_name: { type: ['string', 'null'] },
         subject_id: { type: ['string', 'null'] },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'easyout_get_available',
+    app: 'easyout',
+    autonomy: 'auto',
+    description:
+      'Consulta cuánto puedes gastar hoy / del plan en Easyout. «cuánto me queda», «puedo gastar», «cómo voy de dinero».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'easyout_add_expense',
+    app: 'easyout',
+    autonomy: 'auto',
+    description:
+      'Apunta un gasto en Easyout. «he gastado 12 en café», «apunta 40 de gasolina». Obligatorio: amount. description recomendada.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        amount: { type: ['number', 'null'], description: 'Importe en euros (positivo)' },
+        description: { type: ['string', 'null'], description: 'Concepto del gasto' },
+        kind: {
+          type: ['string', 'null'],
+          description: 'variable | fixed | savings. Default variable.',
+        },
+        booked_at: { type: ['string', 'null'], description: 'Fecha ISO YYYY-MM-DD opcional' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'easyout_add_income',
+    app: 'easyout',
+    autonomy: 'auto',
+    description:
+      'Apunta un ingreso en Easyout. «me han pagado 1200 de nómina», «ingreso 50». Obligatorio: amount.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        amount: { type: ['number', 'null'], description: 'Importe en euros (positivo)' },
+        description: { type: ['string', 'null'], description: 'Concepto del ingreso' },
+        booked_at: { type: ['string', 'null'], description: 'Fecha ISO YYYY-MM-DD opcional' },
       },
       required: [],
     },

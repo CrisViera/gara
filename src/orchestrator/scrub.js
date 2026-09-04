@@ -20,6 +20,8 @@ function appLabelFromTool(tool = '') {
   if (app === 'questly') return 'Questly';
   if (app === 'musametrica') return 'MusaMetrica';
   if (app === 'mediatools') return 'Media Tools';
+  if (app === 'fck') return 'FCK';
+  if (app === 'easyout') return 'Easyout';
   return 'la app';
 }
 

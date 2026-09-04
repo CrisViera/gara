@@ -85,6 +85,20 @@ export const ECOSYSTEM_APPS = [
     },
   },
   {
+    key: 'easyout',
+    label: 'Easyout',
+    loginPath: '/v1/auth/login',
+    identifierField: 'email',
+    identifierLabel: 'Email de Easyout',
+    hint: 'Misma cuenta que en easyout.cristianvieracruz.es. La contraseña puede ser distinta a la de Gara.',
+    defaultAppUrl: 'https://easyout.cristianvieracruz.es',
+    screens: {
+      home: '/',
+      calendar: '/',
+      moves: '/',
+    },
+  },
+  {
     key: 'mediatools',
     label: 'Media Tools',
     linkRequired: false,
@@ -133,6 +147,11 @@ const SCREEN_ALIASES = {
   asignaturas: 'subjects',
   asignatura: 'subject',
   apuntes: 'subjects',
+  disponible: 'home',
+  easyout: 'home',
+  gastos: 'home',
+  calendario: 'calendar',
+  movimientos: 'moves',
 };
 
 export function getAppCatalogEntry(appKey) {

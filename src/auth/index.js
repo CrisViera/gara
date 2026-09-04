@@ -105,6 +105,7 @@ export function authStatus() {
     musametrica: Boolean(linked.musametrica?.token || config.apps.musametrica.token),
     questly: Boolean(linked.questly?.token || config.apps.questly.token),
     fck: Boolean(linked.fck?.token || config.apps.fck.token),
+    easyout: Boolean(linked.easyout?.token || config.apps.easyout.token),
     linked: {
       mindra: Boolean(linked.mindra?.token),
       igym: Boolean(linked.igym?.token),
@@ -112,6 +113,7 @@ export function authStatus() {
       musametrica: Boolean(linked.musametrica?.token),
       questly: Boolean(linked.questly?.token),
       fck: Boolean(linked.fck?.token),
+      easyout: Boolean(linked.easyout?.token),
     },
   };
 }

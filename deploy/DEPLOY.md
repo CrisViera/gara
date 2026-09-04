@@ -103,6 +103,10 @@ QUESTLY_APP_URL=https://questly.cristianvieracruz.es
 
 MEDIA_TOOLS_API_BASE=https://mediatools.cristianvieracruz.es/api
 MEDIA_TOOLS_APP_URL=https://mediatools.cristianvieracruz.es
+
+EASYOUT_API_BASE=https://easyout.cristianvieracruz.es/api
+EASYOUT_APP_URL=https://easyout.cristianvieracruz.es
+EASYOUT_TOKEN=
 ```
 
 ### Montar en Jenkins

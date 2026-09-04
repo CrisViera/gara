@@ -76,6 +76,11 @@ import {
   fckSubmitExam,
   fckLastResult,
 } from './fckStudy.js';
+import {
+  easyoutGetAvailable,
+  easyoutAddExpense,
+  easyoutAddIncome,
+} from './easyout.js';
 import { getTurnContext } from '../orchestrator/turnContext.js';
 import { parseConversionIntent } from '../intent/mediaConvert.js';
 import {
@@ -1060,6 +1065,16 @@ export const adapters = {
   },
   async fck_last_result(args) {
     return fckLastResult(args);
+  },
+
+  async easyout_get_available() {
+    return easyoutGetAvailable({ apiFetch, dryRun: config.dryRun });
+  },
+  async easyout_add_expense(args) {
+    return easyoutAddExpense(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async easyout_add_income(args) {
+    return easyoutAddIncome(args, { apiFetch, dryRun: config.dryRun });
   },
 };
 

@@ -99,6 +99,12 @@ export function inferOpenTarget(text) {
   if (/questly|tarea/.test(t)) {
     return { app: 'questly', screen: 'home' };
   }
+  if (/easyout|disponible|gastos?|dinero|cashflow|calendario de gastos/.test(t)) {
+    return { app: 'easyout', screen: 'home' };
+  }
+  if (/fck|examen|uned|asignatura/.test(t)) {
+    return { app: 'fck', screen: 'home' };
+  }
   return null;
 }
 
@@ -359,7 +365,55 @@ export function inferQuickAction(text, mem, opts = {}) {
   const yt = inferYoutubeConversion(text);
   if (yt) return { tool: 'mediatools_convert_youtube', args: yt };
 
+  const easyout = inferEasyout(text);
+  if (easyout) return easyout;
+
   return inferUsualIntent(text, mem);
+}
+
+function inferEasyout(text) {
+  const t = foldText(text);
+  if (!t) return null;
+  if (isOpenCue(t)) return null;
+
+  if (
+    /(cuanto me queda|puedo gastar|como voy de dinero|que me queda|disponible hoy|margen personal)/.test(t) &&
+    isQuestion(t)
+  ) {
+    return { tool: 'easyout_get_available', args: {} };
+  }
+  if (/(cuanto me queda|puedo gastar|como voy de dinero)/.test(t) && /easyout|dinero|gasto/.test(t)) {
+    return { tool: 'easyout_get_available', args: {} };
+  }
+
+  const incomeCue = /(ingreso|me han pagado|me ingreso|n[oó]mina|cobr[eé])/.test(t);
+  const expenseCue = /(he gastado|gast[eé]|apunta|anota).{0,40}(\d|[€e]uros?)|(\d+[.,]?\d*)\s*€?.{0,20}(de |en |café|cafe|gasolina|super)/.test(
+    t,
+  );
+  const amountMatch =
+    t.match(/(\d+[.,]\d{1,2}|\d+)\s*(€|euros?)?/) || t.match(/(?:gastado|gasto|ingreso|pagado)\s+(\d+[.,]?\d*)/);
+  if (!amountMatch) {
+    if (/(cuanto me queda|puedo gastar hoy)/.test(t)) {
+      return { tool: 'easyout_get_available', args: {} };
+    }
+    return null;
+  }
+  if (!incomeCue && !expenseCue && !/easyout|disponible/.test(t)) return null;
+
+  const amount = Number(String(amountMatch[1]).replace(',', '.'));
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+
+  let description = String(text || '')
+    .replace(/(\d+[.,]?\d*)\s*(€|euros?)?/gi, ' ')
+    .replace(/(he gastado|gast[eé]|apunta|anota|ingreso|me han pagado|en easyout|en disponible)/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (description.length < 2) description = incomeCue ? 'Ingreso' : 'Gasto';
+
+  if (incomeCue) {
+    return { tool: 'easyout_add_income', args: { amount, description } };
+  }
+  return { tool: 'easyout_add_expense', args: { amount, description } };
 }
 
 /**

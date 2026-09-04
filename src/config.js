@@ -33,6 +33,7 @@ const quefaltaAppUrl = process.env.QUEFALTA_APP_URL || 'https://quefalta.cristia
 const musametricaAppUrl = process.env.MUSAMETRICA_APP_URL || 'https://musametrica.cristianvieracruz.es';
 const questlyAppUrl = process.env.QUESTLY_APP_URL || 'https://questly.cristianvieracruz.es';
 const fckAppUrl = process.env.FCK_APP_URL || 'https://fckboringstudy.cristianvieracruz.es';
+const easyoutAppUrl = process.env.EASYOUT_APP_URL || 'https://easyout.cristianvieracruz.es';
 const mediaToolsAppUrl =
   process.env.MEDIA_TOOLS_APP_URL || 'https://mediatools.cristianvieracruz.es';
 const mediaToolsApiFallback =
@@ -155,6 +156,11 @@ export const config = {
       baseUrl: resolveApiBase(process.env.FCK_API_BASE, fckAppUrl, 'http://localhost:3000/api'),
       token: process.env.FCK_TOKEN || '',
       appUrl: fckAppUrl,
+    },
+    easyout: {
+      baseUrl: resolveApiBase(process.env.EASYOUT_API_BASE, easyoutAppUrl, 'http://localhost:8000/api'),
+      token: process.env.EASYOUT_TOKEN || '',
+      appUrl: easyoutAppUrl,
     },
     mediatools: {
       apiBase: resolveApiBase(process.env.MEDIA_TOOLS_API_BASE, mediaToolsAppUrl, mediaToolsApiFallback),

@@ -175,6 +175,10 @@ Ejemplos de intención (interno):
 - «cómo me fue» / «última nota» → fck_last_result.
 - «repite con mis fallos» → fck_from_failures.
 - «abre FCK» / «abre el examen» → open_app fck (con subject_id/exam_id si los tienes).
+- «cuánto me queda» / «puedo gastar» / «cómo voy de dinero» → easyout_get_available.
+- «he gastado 12 en café» / «apunta 40 de gasolina» → easyout_add_expense.
+- «me han pagado la nómina» / «ingreso 50» → easyout_add_income.
+- «abre Easyout» / «abre mis gastos» → open_app easyout.
 - «qué haces» / saludos / charla → responde con texto, SIN tools.
 - «dónde estoy» / «qué tiempo hace» / «sitios cerca» → request_location si no hay ubicación; si ya hay zona en el contexto, responde con eso.
 - «recuérdame creatina a las 10» / «avísame en 20 minutos» → gara_set_reminder.

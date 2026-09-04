@@ -53,6 +53,9 @@ export const TOOL_LABELS = {
   fck_get_exam: 'mostrar un examen',
   fck_submit_exam: 'entregar un examen',
   fck_last_result: 'ver la última nota',
+  easyout_get_available: 'consultar Easyout',
+  easyout_add_expense: 'apuntar un gasto',
+  easyout_add_income: 'apuntar un ingreso',
   ask_clarification: 'pedir aclaración',
   request_location: 'pedir tu ubicación',
   gara_set_reminder: 'crear un aviso',
@@ -123,6 +126,8 @@ export const WRITE_TOOLS = new Set([
   'fck_generate_exam',
   'fck_from_failures',
   'fck_submit_exam',
+  'easyout_add_expense',
+  'easyout_add_income',
   'musametrica_revise_poem',
   'gara_set_habit',
 ]);
@@ -139,6 +144,7 @@ export function toolApp(name) {
   if (String(name || '').startsWith('musametrica_')) return 'MusaMetrica';
   if (String(name || '').startsWith('questly_')) return 'Questly';
   if (String(name || '').startsWith('fck_')) return 'FCK BORING STUDY';
+  if (String(name || '').startsWith('easyout_')) return 'Easyout';
   if (String(name || '').startsWith('mediatools_')) return 'Media Tools';
   return 'Gara';
 }
@@ -150,6 +156,7 @@ export function toolAppKey(name) {
   if (String(name || '').startsWith('musametrica_')) return 'musametrica';
   if (String(name || '').startsWith('questly_')) return 'questly';
   if (String(name || '').startsWith('fck_')) return 'fck';
+  if (String(name || '').startsWith('easyout_')) return 'easyout';
   if (String(name || '').startsWith('mediatools_')) return 'mediatools';
   return 'gara';
 }
