@@ -416,6 +416,7 @@ const apps = computed(() => {
     { key: 'quefalta', label: 'QueFalta', linked: false },
     { key: 'musametrica', label: 'MusaMetrica', linked: false },
     { key: 'questly', label: 'Questly', linked: false },
+    { key: 'fck', label: 'FCK BORING STUDY', linked: false },
   ]
 })
 const linkedCount = computed(() => apps.value.filter((a) => a.linked).length)
@@ -936,7 +937,7 @@ function finishOnboarding(payload) {
   saveDevicePrefs()
   feedback.haptic('success')
   if (payload?.openAccount) {
-    const map = { mindra: 'mindra', igym: 'igym', quefalta: 'quefalta', musametrica: 'musametrica', questly: 'questly' }
+    const map = { mindra: 'mindra', igym: 'igym', quefalta: 'quefalta', musametrica: 'musametrica', questly: 'questly', fck: 'fck' }
     const raw = String(payload.app || '').toLowerCase()
     openAccount(map[raw] || '')
     feedback.soft('Vincula una app y vuelve al chat')

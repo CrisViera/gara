@@ -66,13 +66,22 @@ export const TOOLS = [
       properties: {
         app: {
           type: 'string',
-          enum: ['mindra', 'igym', 'quefalta', 'musametrica', 'questly', 'mediatools'],
-          description: 'App a abrir. Emociones → mindra. Despensa/compra → quefalta. Gym → igym.',
+          enum: ['mindra', 'igym', 'quefalta', 'musametrica', 'questly', 'mediatools', 'fck'],
+          description:
+            'App a abrir. Emociones → mindra. Despensa → quefalta. Gym → igym. Estudio/exámenes UNED → fck.',
         },
         screen: {
           type: ['string', 'null'],
           description:
-            'Pantalla opcional Mindra: emotions, notes, reports, crisis, couple (diario), plans (planes pareja), intimacy. iGym: nutricion, entrenamiento. Default home.',
+            'Pantalla opcional. Mindra: emotions, notes… iGym: nutricion, entrenamiento. FCK: home/subjects. Default home.',
+        },
+        subject_id: {
+          type: ['string', 'null'],
+          description: 'Solo FCK: id de asignatura para abrir esa carpeta.',
+        },
+        exam_id: {
+          type: ['string', 'null'],
+          description: 'Solo FCK: id de examen (con subject_id) para abrir el examen.',
         },
       },
       required: ['app'],
@@ -1430,6 +1439,144 @@ export const TOOLS = [
         minute: { type: ['number', 'null'] },
       },
       required: ['action'],
+    },
+  },
+  {
+    name: 'fck_list_subjects',
+    app: 'fck',
+    autonomy: 'auto',
+    description: 'Lista asignaturas/carpetas de estudio en FCK BORING STUDY. «qué asignaturas tengo», «mis materias».',
+    parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
+  },
+  {
+    name: 'fck_create_subject',
+    app: 'fck',
+    autonomy: 'auto',
+    description: 'Crea una asignatura (carpeta) en FCK. «crea la asignatura Historia de la Ciencia».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        name: { type: 'string' },
+        description: { type: ['string', 'null'] },
+        icon: { type: ['string', 'null'] },
+      },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'fck_upload_document',
+    app: 'fck',
+    autonomy: 'auto',
+    description:
+      'Sube un PDF/TXT adjunto del chat a FCK como apuntes (NOTES) o modelo de examen UNED (EXAM_MODEL). El usuario debe adjuntar el archivo.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        subject_name: { type: ['string', 'null'] },
+        subject_id: { type: ['string', 'null'] },
+        doc_type: { type: 'string', enum: ['NOTES', 'EXAM_MODEL'] },
+        title: { type: ['string', 'null'] },
+      },
+      required: ['doc_type'],
+    },
+  },
+  {
+    name: 'fck_generate_exam',
+    app: 'fck',
+    autonomy: 'auto',
+    description:
+      'Genera un examen estilo UNED con IA a partir de apuntes + modelos subidos. «genera un examen de Ciencia».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        subject_name: { type: ['string', 'null'] },
+        subject_id: { type: ['string', 'null'] },
+        question_count: { type: ['number', 'null'] },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'fck_from_failures',
+    app: 'fck',
+    autonomy: 'auto',
+    description: 'Genera un examen centrado en respuestas falladas. «repite con mis fallos».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        subject_name: { type: ['string', 'null'] },
+        subject_id: { type: ['string', 'null'] },
+        question_count: { type: ['number', 'null'] },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'fck_list_exams',
+    app: 'fck',
+    autonomy: 'auto',
+    description: 'Lista exámenes de una asignatura con última nota si hay.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        subject_name: { type: ['string', 'null'] },
+        subject_id: { type: ['string', 'null'] },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'fck_get_exam',
+    app: 'fck',
+    autonomy: 'auto',
+    description:
+      'Obtiene las preguntas de un examen para hacerlo en el chat de Gara (sin revelar correctas). Luego usa fck_submit_exam.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        exam_id: { type: 'string' },
+      },
+      required: ['exam_id'],
+    },
+  },
+  {
+    name: 'fck_submit_exam',
+    app: 'fck',
+    autonomy: 'auto',
+    description:
+      'Entrega respuestas y devuelve nota + corrección. answers puede ser texto «1:a 2:c 3:b» o mapa questionId→letra.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        exam_id: { type: 'string' },
+        answers: {
+          type: ['string', 'object'],
+          description: 'Mapa {questionId: "a"} o string «1:a 2:c…» / «a,c,b,d»',
+        },
+      },
+      required: ['exam_id', 'answers'],
+    },
+  },
+  {
+    name: 'fck_last_result',
+    app: 'fck',
+    autonomy: 'auto',
+    description: 'Última nota/corrección de una asignatura. «cómo me fue en Ciencia».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        subject_name: { type: ['string', 'null'] },
+        subject_id: { type: ['string', 'null'] },
+      },
+      required: [],
     },
   },
 ];

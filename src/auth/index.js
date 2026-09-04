@@ -104,12 +104,14 @@ export function authStatus() {
     quefaltaFamilia: Boolean(linked.quefalta?.familiaId || config.apps.quefalta.familiaId),
     musametrica: Boolean(linked.musametrica?.token || config.apps.musametrica.token),
     questly: Boolean(linked.questly?.token || config.apps.questly.token),
+    fck: Boolean(linked.fck?.token || config.apps.fck.token),
     linked: {
       mindra: Boolean(linked.mindra?.token),
       igym: Boolean(linked.igym?.token),
       quefalta: Boolean(linked.quefalta?.token),
       musametrica: Boolean(linked.musametrica?.token),
       questly: Boolean(linked.questly?.token),
+      fck: Boolean(linked.fck?.token),
     },
   };
 }

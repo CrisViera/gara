@@ -70,6 +70,21 @@ export const ECOSYSTEM_APPS = [
     },
   },
   {
+    key: 'fck',
+    label: 'FCK BORING STUDY',
+    loginPath: '/auth/login',
+    identifierField: 'email',
+    identifierLabel: 'Email de FCK BORING STUDY',
+    hint: 'Misma cuenta que en fckboringstudy.cristianvieracruz.es. La contraseña puede ser distinta a la de Gara.',
+    defaultAppUrl: 'https://fckboringstudy.cristianvieracruz.es',
+    screens: {
+      home: '/dashboard',
+      subjects: '/dashboard',
+      subject: '/dashboard/subjects',
+      exam: '/dashboard',
+    },
+  },
+  {
     key: 'mediatools',
     label: 'Media Tools',
     linkRequired: false,
@@ -111,6 +126,13 @@ const SCREEN_ALIASES = {
   lista: 'home',
   poemas: 'home',
   tareas: 'home',
+  estudio: 'home',
+  estudiar: 'home',
+  examenes: 'home',
+  examen: 'exam',
+  asignaturas: 'subjects',
+  asignatura: 'subject',
+  apuntes: 'subjects',
 };
 
 export function getAppCatalogEntry(appKey) {

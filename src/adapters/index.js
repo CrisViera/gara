@@ -65,6 +65,17 @@ import {
   fetchMediaHealth,
   runMediaConversion,
 } from './mediatools.js';
+import {
+  fckListSubjects,
+  fckCreateSubject,
+  fckUploadDocument,
+  fckGenerateExam,
+  fckFromFailures,
+  fckListExams,
+  fckGetExam,
+  fckSubmitExam,
+  fckLastResult,
+} from './fckStudy.js';
 import { getTurnContext } from '../orchestrator/turnContext.js';
 import { parseConversionIntent } from '../intent/mediaConvert.js';
 import {
@@ -235,7 +246,7 @@ export const adapters = {
   },
 
   async open_app(args) {
-    return resolveLaunch(args.app, args.screen);
+    return resolveLaunch(args.app, args.screen, args);
   },
 
   async request_location() {
@@ -1021,6 +1032,34 @@ export const adapters = {
     if (args.format && intent.type === 'file') intent.format = args.format;
     if (args.format && intent.type === 'image') intent.format = args.format;
     return runMediaConversion(file, intent, userId);
+  },
+
+  async fck_list_subjects() {
+    return fckListSubjects();
+  },
+  async fck_create_subject(args) {
+    return fckCreateSubject(args);
+  },
+  async fck_upload_document(args) {
+    return fckUploadDocument(args);
+  },
+  async fck_generate_exam(args) {
+    return fckGenerateExam(args);
+  },
+  async fck_from_failures(args) {
+    return fckFromFailures(args);
+  },
+  async fck_list_exams(args) {
+    return fckListExams(args);
+  },
+  async fck_get_exam(args) {
+    return fckGetExam(args);
+  },
+  async fck_submit_exam(args) {
+    return fckSubmitExam(args);
+  },
+  async fck_last_result(args) {
+    return fckLastResult(args);
   },
 };
 

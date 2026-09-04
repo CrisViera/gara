@@ -44,6 +44,15 @@ export const TOOL_LABELS = {
   questly_create_task: 'crear una tarea',
   questly_list_reviews: 'ver revisiones pendientes',
   questly_review_item: 'aprobar o rechazar una revisión',
+  fck_list_subjects: 'ver asignaturas',
+  fck_create_subject: 'crear una asignatura',
+  fck_upload_document: 'subir apuntes o un modelo UNED',
+  fck_generate_exam: 'generar un examen',
+  fck_from_failures: 'generar repaso de fallos',
+  fck_list_exams: 'listar exámenes',
+  fck_get_exam: 'mostrar un examen',
+  fck_submit_exam: 'entregar un examen',
+  fck_last_result: 'ver la última nota',
   ask_clarification: 'pedir aclaración',
   request_location: 'pedir tu ubicación',
   gara_set_reminder: 'crear un aviso',
@@ -109,6 +118,11 @@ export const WRITE_TOOLS = new Set([
   'mindra_couple_plan',
   'mindra_intimacy',
   'questly_parent_plan',
+  'fck_create_subject',
+  'fck_upload_document',
+  'fck_generate_exam',
+  'fck_from_failures',
+  'fck_submit_exam',
   'musametrica_revise_poem',
   'gara_set_habit',
 ]);
@@ -124,6 +138,7 @@ export function toolApp(name) {
   if (String(name || '').startsWith('quefalta_')) return 'QueFalta';
   if (String(name || '').startsWith('musametrica_')) return 'MusaMetrica';
   if (String(name || '').startsWith('questly_')) return 'Questly';
+  if (String(name || '').startsWith('fck_')) return 'FCK BORING STUDY';
   if (String(name || '').startsWith('mediatools_')) return 'Media Tools';
   return 'Gara';
 }
@@ -134,6 +149,7 @@ export function toolAppKey(name) {
   if (String(name || '').startsWith('quefalta_')) return 'quefalta';
   if (String(name || '').startsWith('musametrica_')) return 'musametrica';
   if (String(name || '').startsWith('questly_')) return 'questly';
+  if (String(name || '').startsWith('fck_')) return 'fck';
   if (String(name || '').startsWith('mediatools_')) return 'mediatools';
   return 'gara';
 }
