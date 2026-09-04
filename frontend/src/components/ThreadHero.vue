@@ -101,7 +101,7 @@ function pick(text) {
   font-size: clamp(1.45rem, 4.6vw, 1.75rem);
   font-weight: 600;
   letter-spacing: -0.018em;
-  color: color-mix(in srgb, var(--ink) 94%, #000);
+  color: var(--ink);
   line-height: 1.15;
 }
 .hero-sub {

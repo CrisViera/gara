@@ -27,7 +27,7 @@ function pinVisualViewport() {
 pinVisualViewport()
 
 function themeColorFor(ui, dark) {
-  if (dark) return ui === 'material' ? '#12181d' : '#0c1820'
+  if (dark) return ui === 'material' ? '#0c1217' : '#0a1218'
   return '#ffffff'
 }
 

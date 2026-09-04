@@ -31,10 +31,10 @@ function apply(current) {
   const color =
     ui === 'material'
       ? theme === 'dark'
-        ? '#12181d'
+        ? '#0c1217'
         : '#e8ecf2'
       : theme === 'dark'
-        ? '#0c1820'
+        ? '#0a1218'
         : '#f2fbff'
   const meta = document.querySelector('meta[name="theme-color"]')
   if (meta) meta.setAttribute('content', color)

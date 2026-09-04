@@ -2307,6 +2307,16 @@ async function copyMessage(m) {
   pointer-events: none;
 }
 
+html[data-theme='dark'] .fx::after {
+  background:
+    radial-gradient(ellipse 90% 50% at 50% 100%, rgba(46, 140, 180, 0.18) 0%, transparent 58%),
+    radial-gradient(ellipse 60% 36% at 18% 78%, rgba(30, 90, 120, 0.12) 0%, transparent 55%);
+}
+
+html[data-theme='dark'] .wash {
+  opacity: 0.045;
+}
+
 /* Orbes: solo zona baja; el tope queda blanco limpio tipo Gemini */
 .fx-orbs {
   position: absolute;
@@ -2621,7 +2631,7 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
 
 .topbar .menu-btn {
   border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
-  background: #ffffff;
+  background: var(--surface);
   color: var(--ink);
   box-shadow: 0 1px 3px rgba(16, 42, 58, 0.06);
 }

@@ -16,6 +16,7 @@ test('open_app está en el catálogo y es auto', () => {
     'questly',
     'mediatools',
     'fck',
+    'easyout',
   ]);
 });
 
