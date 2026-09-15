@@ -1,4 +1,5 @@
 import { config } from '../config.js';
+import { crowdsecTone } from '../ops/tone.js';
 
 const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
 const IPV6 = /^[0-9a-f:]+$/i;
@@ -178,7 +179,7 @@ export async function crowdsecPing() {
 
 export async function crowdsecDashboard({ force = false } = {}) {
   if (!crowdsecConfigured()) {
-    return {
+    const data = {
       configured: false,
       canWrite: false,
       motor: { ok: false, mode: '' },
@@ -188,6 +189,8 @@ export async function crowdsecDashboard({ force = false } = {}) {
       recentBans: [],
       mensaje: 'CrowdSec no está conectado. Falta CROWDSEC_LAPI_URL y la clave en el .env de Gara.',
     };
+    data.tone = crowdsecTone(data);
+    return data;
   }
   if (!force && dashboardCache.data && Date.now() - dashboardCache.at < 20_000) {
     return dashboardCache.data;
@@ -235,6 +238,7 @@ export async function crowdsecDashboard({ force = false } = {}) {
       ? `CrowdSec activo. ${bans.total} bans, ${today.length} alertas hoy.`
       : 'No pude hablar con CrowdSec. Revisa la URL y las claves.',
   };
+  data.tone = crowdsecTone(data);
   dashboardCache = { at: Date.now(), data };
   return data;
 }

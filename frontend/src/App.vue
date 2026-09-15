@@ -17,6 +17,7 @@ import {
   exportAccount,
   deleteAccount,
   clearPushSubscription,
+  fetchOpsStatus,
 } from './api/gara.js'
 import AccountPanel from './components/AccountPanel.vue'
 import AuthScreen from './components/AuthScreen.vue'
@@ -26,9 +27,7 @@ import LegalSheet from './components/LegalSheet.vue'
 import Onboarding from './components/Onboarding.vue'
 import ToastHost from './components/ToastHost.vue'
 import VoiceListenOverlay from './components/VoiceListenOverlay.vue'
-import AnalyticsDashboard from './components/AnalyticsDashboard.vue'
-import SecurityDashboard from './components/SecurityDashboard.vue'
-import OpenaiSpendDashboard from './components/OpenaiSpendDashboard.vue'
+import OpsWorkspace from './components/OpsWorkspace.vue'
 import AppSidebar from './components/app/AppSidebar.vue'
 import ChatThread from './components/chat/ChatThread.vue'
 import ChatComposer from './components/chat/ChatComposer.vue'
@@ -55,9 +54,18 @@ import { cookiesText, privacyText } from './legal/texts.js'
 
 const auth = useAuth()
 const { user, ready } = auth
-const showAnalytics = ref(false)
-const showSecurity = ref(false)
-const showOpenai = ref(false)
+const opsPanel = ref('')
+const opsStatus = ref({ crowdsec: { tone: { level: 'idle' } }, openai: { tone: { level: 'idle' } } })
+let opsTimer = null
+
+function openOps(panel) {
+  accountOpen.value = false
+  opsPanel.value = panel
+}
+
+function closeOps() {
+  opsPanel.value = ''
+}
 const geo = useLocation()
 const devicePrefs = useDevicePrefs()
 const feedback = useFeedback()
@@ -201,11 +209,11 @@ function onScrimClick() {
 
 function onSidebarGestureStart(e) {
   if (!isCompact.value) return
-  if (accountOpen.value || showOnboarding.value || showAnalytics.value || showSecurity.value || showOpenai.value) return
+  if (accountOpen.value || showOnboarding.value || opsPanel.value) return
   if (e.pointerType === 'mouse' && e.button !== 0) return
 
   const t = e.target
-  if (t?.closest?.('.account-panel, .voice-hud, .onboard, .overlay:not(.scrim), .analytics, .security-shell, .ops-shell')) return
+  if (t?.closest?.('.account-panel, .voice-hud, .onboard, .overlay:not(.scrim), .analytics, .security-shell, .ops-shell, .ops-workspace')) return
   if (t?.closest?.('.conv-row')) return
 
   const inEdge = e.clientX <= SIDEBAR_EDGE
@@ -562,9 +570,62 @@ const voice = useVoice({
   },
 })
 
+const crowdsecToneLevel = computed(() => opsStatus.value?.crowdsec?.tone?.level || 'idle')
+const openaiToneLevel = computed(() => opsStatus.value?.openai?.tone?.level || 'idle')
+
+function applyOpsQuery() {
+  if (typeof location === 'undefined') return
+  const q = new URLSearchParams(location.search)
+  const ops = q.get('ops')
+  if (ops === 'security' && auth.canViewCrowdsec.value) openOps('security')
+  if (ops === 'openai' && auth.canViewOpenaiSpend.value) openOps('openai')
+  if (ops === 'analytics' && auth.canViewAnalytics.value) openOps('analytics')
+  if (ops) history.replaceState({}, '', `${location.pathname}${location.hash}`)
+}
+
+async function refreshOpsStatus() {
+  if (!auth.canViewCrowdsec.value && !auth.canViewOpenaiSpend.value) return
+  try {
+    opsStatus.value = await fetchOpsStatus()
+  } catch {
+    /* sin permiso o sin red */
+  }
+}
+
+function startOpsWatch() {
+  stopOpsWatch()
+  refreshOpsStatus()
+  opsTimer = setInterval(refreshOpsStatus, 60_000)
+}
+
+function stopOpsWatch() {
+  if (opsTimer) clearInterval(opsTimer)
+  opsTimer = null
+}
+
+function onSwMessage(ev) {
+  const url = String(ev.data?.url || '')
+  if (ev.data?.type !== 'gara-open' || !url) return
+  try {
+    const ops = new URL(url, location.origin).searchParams.get('ops')
+    if (ops === 'security' && auth.canViewCrowdsec.value) openOps('security')
+    if (ops === 'openai' && auth.canViewOpenaiSpend.value) openOps('openai')
+    if (ops === 'analytics' && auth.canViewAnalytics.value) openOps('analytics')
+  } catch {
+    /* ignore */
+  }
+}
+
+watch(user, (u) => {
+  if (u) startOpsWatch()
+  else stopOpsWatch()
+})
+
 onMounted(async () => {
   await auth.restore()
   await connectCarmenFromHandoff()
+  applyOpsQuery()
+  navigator.serviceWorker?.addEventListener('message', onSwMessage)
   if (user.value) {
     await hydrateRemoteData()
     const list = store.list()
@@ -573,6 +634,7 @@ onMounted(async () => {
     maybeShowOnboarding()
     hydrateGreeting()
     schedule.start(() => ({ memory: memory.value, name: displayName.value }))
+    startOpsWatch()
     if (memory.value?.notifyOn !== false && Notification.permission === 'granted') {
       ensurePushSubscription().catch(() => {})
     }
@@ -677,7 +739,7 @@ function shouldAvoidAutoFocus() {
 }
 
 function overlayBlocksComposer() {
-  return showOnboarding.value || accountOpen.value || sidebarRenaming.value
+  return showOnboarding.value || accountOpen.value || sidebarRenaming.value || Boolean(opsPanel.value)
 }
 
 function composerHeld() {
@@ -752,6 +814,8 @@ onBeforeUnmount(() => {
   chatAbort?.abort()
   if (convSyncTimer) clearTimeout(convSyncTimer)
   schedule.stop()
+  stopOpsWatch()
+  navigator.serviceWorker?.removeEventListener('message', onSwMessage)
   voice.destroy()
 })
 
@@ -2096,6 +2160,8 @@ async function copyMessage(m) {
       :can-view-analytics="auth.canViewAnalytics"
       :can-view-crowdsec="auth.canViewCrowdsec"
       :can-view-openai="auth.canViewOpenaiSpend"
+      :crowdsec-tone="crowdsecToneLevel"
+      :openai-tone="openaiToneLevel"
       :apps="apps"
       :voice-mode="voiceMode"
       :voice-supported="voiceCaps.supported"
@@ -2105,9 +2171,9 @@ async function copyMessage(m) {
       @rename="onSidebarRename"
       @new-chat="newChat"
       @open-account="openAccount"
-      @show-analytics="showAnalytics = true"
-      @show-security="showSecurity = true"
-      @show-openai="showOpenai = true"
+      @show-analytics="openOps('analytics')"
+      @show-security="openOps('security')"
+      @show-openai="openOps('openai')"
       @toggle-voice="toggleVoiceMode()"
       @renaming-change="sidebarRenaming = $event"
     />
@@ -2260,13 +2326,17 @@ async function copyMessage(m) {
       @request-notify="requestNotify"
       @export-data="downloadMyData"
       @delete-account="deleteMyAccount"
-      @show-analytics="showAnalytics = true"
-      @show-security="showSecurity = true"
-      @show-openai="showOpenai = true"
+      @show-analytics="openOps('analytics')"
+      @show-security="openOps('security')"
+      @show-openai="openOps('openai')"
     />
-    <AnalyticsDashboard :open="showAnalytics" @close="showAnalytics = false" />
-    <SecurityDashboard :open="showSecurity" @close="showSecurity = false" />
-    <OpenaiSpendDashboard :open="showOpenai" @close="showOpenai = false" />
+    <OpsWorkspace
+      :panel="opsPanel"
+      :crowdsec-tone="crowdsecToneLevel"
+      :openai-tone="openaiToneLevel"
+      @close="closeOps"
+      @go="openOps"
+    />
     <ToastHost />
   </div>
   <Transition name="lift">

@@ -8,9 +8,24 @@ export const CAPABILITIES = {
   OPENAI: 'openai',
 };
 
+export const DEFAULT_OPS_EMAILS = ['cristianvieracruz@gmail.com'];
+
 export function normalizeCapabilities(raw) {
   if (!Array.isArray(raw)) return [];
   return [...new Set(raw.map((c) => String(c || '').trim()).filter(Boolean))];
+}
+
+export function opsOwnerEmails(raw = process.env.GARA_OPS_EMAILS) {
+  const extra = String(raw ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  return extra.length ? extra : [...DEFAULT_OPS_EMAILS];
+}
+
+export function isOpsOwner(user, emails = opsOwnerEmails()) {
+  const email = String(user?.email || '').trim().toLowerCase();
+  return Boolean(email) && emails.includes(email);
 }
 
 export function userHasCapability(user, capability) {
@@ -21,17 +36,11 @@ export function userHasCapability(user, capability) {
 }
 
 export function userHasOpenaiSpend(user) {
-  if (!user) return false;
-  if (userHasCapability(user, CAPABILITIES.OPENAI)) return true;
-  const caps = normalizeCapabilities(user.capabilities);
-  return caps.includes(CAPABILITIES.ANALYTICS_OPS);
+  return isOpsOwner(user);
 }
 
 export function userHasCrowdsec(user) {
-  if (!user) return false;
-  if (userHasCapability(user, CAPABILITIES.CROWDSEC)) return true;
-  const caps = normalizeCapabilities(user.capabilities);
-  return caps.includes(CAPABILITIES.ANALYTICS_OPS);
+  return isOpsOwner(user);
 }
 
 export function userHasAnyAnalytics(user) {

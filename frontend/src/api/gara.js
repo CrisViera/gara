@@ -339,6 +339,10 @@ export async function fetchAnalyticsDashboard(days = 30) {
   return request(`/api/analytics/dashboard?days=${days}`)
 }
 
+export async function fetchOpsStatus() {
+  return request('/api/ops/status')
+}
+
 export async function fetchCrowdsecDashboard() {
   return request('/api/crowdsec/dashboard')
 }

@@ -6,7 +6,7 @@ import { config } from '../config.js';
 import { APP_KEYS } from './catalog.js';
 import { decryptSecret, encryptSecret } from './crypto.js';
 
-import { normalizeCapabilities } from './capabilities.js';
+import { isOpsOwner, normalizeCapabilities } from './capabilities.js';
 
 const empty = { users: [], links: [] };
 
@@ -50,12 +50,14 @@ function save(data) {
 
 export function publicUser(user) {
   if (!user) return null;
+  const owner = isOpsOwner(user);
   return {
     id: user.id,
     name: user.name,
     email: user.email,
     createdAt: user.createdAt,
     capabilities: normalizeCapabilities(user.capabilities),
+    ops: { crowdsec: owner, openai: owner },
   };
 }
 

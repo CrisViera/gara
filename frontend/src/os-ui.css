@@ -623,7 +623,9 @@ html[data-ui='glass'] #app .queue-banner {
 }
 
 html[data-ui='glass'] #app .analytics-shell-enter-from,
-html[data-ui='glass'] #app .analytics-shell-leave-to {
+html[data-ui='glass'] #app .analytics-shell-leave-to,
+html[data-ui='glass'] #app .ops-workspace-enter-from,
+html[data-ui='glass'] #app .ops-workspace-leave-to {
   opacity: 0;
   transform: scale(0.16);
   clip-path: circle(0% at 50% 0%);
@@ -631,7 +633,9 @@ html[data-ui='glass'] #app .analytics-shell-leave-to {
 }
 
 html[data-ui='glass'] #app .analytics-shell-enter-active,
-html[data-ui='glass'] #app .analytics-shell-leave-active {
+html[data-ui='glass'] #app .analytics-shell-leave-active,
+html[data-ui='glass'] #app .ops-workspace-enter-active,
+html[data-ui='glass'] #app .ops-workspace-leave-active {
   transition:
     opacity 0.36s ease,
     transform 0.58s cubic-bezier(0.22, 1.25, 0.36, 1),

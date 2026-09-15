@@ -12,6 +12,19 @@ export const CAPABILITIES = {
   OPENAI: 'openai',
 }
 
+export const DEFAULT_OPS_EMAILS = ['cristianvieracruz@gmail.com']
+
+function opsFlag(user, key) {
+  const flag = user?.ops?.[key]
+  if (typeof flag === 'boolean') return flag
+  const email = String(user?.email || '').trim().toLowerCase()
+  return DEFAULT_OPS_EMAILS.includes(email)
+}
+
+export function isOpsOwner(user) {
+  return opsFlag(user, 'crowdsec') || opsFlag(user, 'openai')
+}
+
 export function userHasCapability(user, capability) {
   if (!user || !capability) return false
   const caps = normalizeCapabilities(user.capabilities)
@@ -20,17 +33,11 @@ export function userHasCapability(user, capability) {
 }
 
 export function userHasOpenaiSpend(user) {
-  if (!user) return false
-  if (userHasCapability(user, CAPABILITIES.OPENAI)) return true
-  const caps = normalizeCapabilities(user.capabilities)
-  return caps.includes(CAPABILITIES.ANALYTICS_OPS)
+  return opsFlag(user, 'openai')
 }
 
 export function userHasCrowdsec(user) {
-  if (!user) return false
-  if (userHasCapability(user, CAPABILITIES.CROWDSEC)) return true
-  const caps = normalizeCapabilities(user.capabilities)
-  return caps.includes(CAPABILITIES.ANALYTICS_OPS)
+  return opsFlag(user, 'crowdsec')
 }
 
 export function userHasAnyAnalytics(user) {

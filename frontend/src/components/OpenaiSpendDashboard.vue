@@ -1,10 +1,11 @@
 <script setup>
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
 import { fetchOpenaiCosts } from '../api/gara.js'
 import '../styles/ops-shell.css'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
+  embedded: { type: Boolean, default: false },
 })
 const emit = defineEmits(['close'])
 
@@ -23,18 +24,34 @@ watch(days, () => {
 })
 
 let tickTimer
+
+function stopTick() {
+  clearInterval(tickTimer)
+}
+
+function startTick() {
+  stopTick()
+  tickTimer = setInterval(() => { nowTick.value = Date.now() }, 30000)
+}
+
 watch(
   () => props.open,
   (open) => {
-    clearInterval(tickTimer)
+    stopTick()
     if (open) {
-      load()
-      tickTimer = setInterval(() => { nowTick.value = Date.now() }, 30000)
+      if (!data.value) load()
+      startTick()
     }
   },
+  { immediate: true },
 )
 
-onUnmounted(() => clearInterval(tickTimer))
+onActivated(() => {
+  if (!props.open) return
+  startTick()
+})
+onDeactivated(stopTick)
+onUnmounted(stopTick)
 
 async function load(refresh = false) {
   loading.value = true
@@ -77,11 +94,19 @@ const peak = computed(() => {
   if (!list.length) return null
   return list.reduce((best, d) => (d.amount > (best?.amount || 0) ? d : best), list[0])
 })
+
+const tone = computed(() => data.value?.tone || { level: 'idle', title: '', detail: '' })
 </script>
 
 <template>
-  <Transition name="ops-shell">
-    <div v-if="open" class="ops-shell" role="dialog" aria-labelledby="openai-title">
+  <div
+    v-if="embedded || open"
+    class="ops-shell"
+    :class="{ embedded }"
+    :data-level="tone.level"
+    :role="embedded ? 'region' : 'dialog'"
+    aria-labelledby="openai-title"
+  >
       <header class="head">
         <div>
           <h2 id="openai-title">OpenAI</h2>
@@ -90,9 +115,14 @@ const peak = computed(() => {
         <div class="head-actions">
           <span v-if="lastUpdatedLabel && !loading" class="updated">{{ lastUpdatedLabel }}</span>
           <button type="button" class="ghost-btn" :disabled="loading" title="Actualizar" @click="load(true)">↻</button>
-          <button type="button" class="close" aria-label="Cerrar" @click="emit('close')">✕</button>
+          <button v-if="!embedded" type="button" class="close" aria-label="Cerrar" @click="emit('close')">✕</button>
         </div>
       </header>
+
+      <p v-if="tone.title" class="tone-banner" :data-level="tone.level">
+        <strong>{{ tone.title }}</strong>
+        <span>{{ tone.detail }}</span>
+      </p>
 
       <nav class="tabs">
         <button type="button" class="tab" :class="{ on: days === 7 }" @click="days = 7">7 días</button>
@@ -165,5 +195,4 @@ const peak = computed(() => {
         </div>
       </template>
     </div>
-  </Transition>
 </template>

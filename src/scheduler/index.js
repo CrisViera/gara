@@ -8,6 +8,7 @@ import { dispatchNotification } from '../push/dispatch.js';
 import { garaPrepareDay } from '../adapters/backlog.js';
 import { apiFetch } from '../adapters/index.js';
 import { formatReminder } from '../reminders/store.js';
+import { maybeNotifyOps } from '../ops/watch.js';
 
 const DAY = () => briefingDayKey();
 const TICK_MS = Number(process.env.GARA_SCHEDULER_MS || 60_000);
@@ -85,6 +86,9 @@ export function startScheduler() {
         console.warn('[scheduler]', userId, err?.message || err);
       });
     }
+    maybeNotifyOps().catch((err) => {
+      console.warn('[ops-watch]', err?.message || err);
+    });
   };
   tick();
   timer = setInterval(tick, TICK_MS);

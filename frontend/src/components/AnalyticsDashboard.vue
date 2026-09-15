@@ -13,6 +13,7 @@ import {
 
 const props = defineProps({
   open: { type: Boolean, default: false },
+  embedded: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['close'])
@@ -202,8 +203,13 @@ function funnelWidth(count) {
 </script>
 
 <template>
-  <Transition name="analytics-shell">
-    <div v-if="open" class="analytics-shell" role="dialog" aria-labelledby="analytics-title">
+  <div
+    v-if="embedded || open"
+    class="analytics-shell"
+    :class="{ embedded }"
+    :role="embedded ? 'region' : 'dialog'"
+    aria-labelledby="analytics-title"
+  >
       <header class="head anim-head">
         <div class="head-copy">
           <h2 id="analytics-title">Analíticas Gara</h2>
@@ -228,7 +234,13 @@ function funnelWidth(count) {
           >
             ⬇
           </button>
-          <button type="button" class="close anim-pop" aria-label="Cerrar" @click="emit('close')">
+          <button
+            v-if="!embedded"
+            type="button"
+            class="close anim-pop"
+            aria-label="Cerrar"
+            @click="emit('close')"
+          >
             ✕
           </button>
         </div>
@@ -612,7 +624,6 @@ function funnelWidth(count) {
         </div>
       </Transition>
     </div>
-  </Transition>
 </template>
 
 <style scoped>
@@ -628,6 +639,16 @@ function funnelWidth(count) {
   max-width: 100%;
   padding: clamp(1rem, 2.5vw, 2rem) clamp(1rem, 3vw, 2.75rem) clamp(1.5rem, 3vw, 2.5rem);
   box-sizing: border-box;
+}
+
+.analytics-shell.embedded {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  background: transparent;
+  backdrop-filter: none;
+  overflow: visible;
+  padding: 0;
 }
 
 .head {
@@ -1373,7 +1394,7 @@ function funnelWidth(count) {
 }
 
 @media (max-width: 640px) {
-  .analytics-shell {
+  .analytics-shell:not(.embedded) {
     padding-left: 0.75rem;
     padding-right: 0.75rem;
   }

@@ -4,11 +4,11 @@ import { ensurePushSubscription } from './usePush.js'
 
 const DAY = () => new Date().toISOString().slice(0, 10)
 
-async function showNote(title, body, tag) {
+async function showNote(title, body, tag, extraUrl = '/') {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false
   try {
     const reg = await navigator.serviceWorker?.ready.catch(() => null)
-    const payload = { body, tag: tag || 'gara', data: { url: '/' } }
+    const payload = { body, tag: tag || 'gara', data: { url: extraUrl || '/' } }
     if (reg?.showNotification) {
       await reg.showNotification(title, payload)
       return true
@@ -71,7 +71,7 @@ export function useSchedule() {
       const data = await fetchPendingNotifications()
       const list = data?.notifications || []
       for (const n of list) {
-        const shown = await showNote(n.title || 'Gara', n.body || '', n.tag || `gara-${n.id}`)
+        const shown = await showNote(n.title || 'Gara', n.body || '', n.tag || `gara-${n.id}`, n.url || '/')
         if (shown && n.id) await ackNotification(n.id).catch(() => {})
       }
     } catch {

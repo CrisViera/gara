@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
 import {
   banCrowdsecIp,
   fetchCrowdsecDashboard,
@@ -10,6 +10,7 @@ import '../styles/ops-shell.css'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
+  embedded: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['close'])
@@ -27,21 +28,40 @@ const refreshedAt = ref(null)
 const nowTick = ref(Date.now())
 
 let tickTimer
+
+function stopTick() {
+  clearInterval(tickTimer)
+}
+
+function startTick() {
+  stopTick()
+  tickTimer = setInterval(() => {
+    nowTick.value = Date.now()
+    if (data.value?.configured) load({ silent: true })
+  }, 30000)
+}
+
+function arm(silent = false) {
+  load({ silent })
+  startTick()
+}
+
 watch(
   () => props.open,
   (open) => {
-    clearInterval(tickTimer)
-    if (open) {
-      load()
-      tickTimer = setInterval(() => {
-        nowTick.value = Date.now()
-        if (data.value?.configured) load({ silent: true })
-      }, 30000)
-    }
+    stopTick()
+    if (open) arm(Boolean(data.value))
   },
+  { immediate: true },
 )
 
-onUnmounted(() => clearInterval(tickTimer))
+onActivated(() => {
+  if (!props.open) return
+  startTick()
+  if (data.value) load({ silent: true })
+})
+onDeactivated(stopTick)
+onUnmounted(stopTick)
 
 async function load({ silent = false } = {}) {
   if (!silent) loading.value = true
@@ -90,6 +110,10 @@ const topScenarios = computed(() => {
 })
 
 const maxScenario = computed(() => Math.max(1, ...topScenarios.value.map((s) => s.count)))
+
+const tone = computed(
+  () => data.value?.tone || { level: motorTone.value === 'ok' ? 'ok' : 'idle', title: '', detail: '' },
+)
 
 function plain(text) {
   return String(text || '').replace(/\*\*/g, '')
@@ -187,8 +211,14 @@ function originName(origin) {
 </script>
 
 <template>
-  <Transition name="ops-shell">
-    <div v-if="open" class="ops-shell" role="dialog" aria-labelledby="crowdsec-title">
+  <div
+    v-if="embedded || open"
+    class="ops-shell"
+    :class="{ embedded }"
+    :data-level="tone.level"
+    :role="embedded ? 'region' : 'dialog'"
+    aria-labelledby="crowdsec-title"
+  >
       <header class="head">
         <div>
           <h2 id="crowdsec-title">Seguridad</h2>
@@ -197,9 +227,14 @@ function originName(origin) {
         <div class="head-actions">
           <span v-if="lastUpdatedLabel && !loading" class="updated">{{ lastUpdatedLabel }}</span>
           <button type="button" class="ghost-btn" :disabled="loading" title="Actualizar" @click="load">↻</button>
-          <button type="button" class="close" aria-label="Cerrar" @click="emit('close')">✕</button>
+          <button v-if="!embedded" type="button" class="close" aria-label="Cerrar" @click="emit('close')">✕</button>
         </div>
       </header>
+
+      <p v-if="tone.title" class="tone-banner" :data-level="tone.level">
+        <strong>{{ tone.title }}</strong>
+        <span>{{ tone.detail }}</span>
+      </p>
 
       <p v-if="loading" class="state">Cargando CrowdSec…</p>
       <p v-else-if="error" class="error">{{ error }}</p>
@@ -223,7 +258,7 @@ function originName(origin) {
             <strong>{{ data.bans?.total ?? 0 }}</strong>
             <span class="hint">IPs cortadas ahora mismo</span>
           </article>
-          <article class="kpi">
+          <article class="kpi" :data-tone="tone.level === 'ok' || tone.level === 'idle' ? 'ok' : 'warn'">
             <span class="k">Alertas hoy</span>
             <strong>{{ data.alertsToday ?? 0 }}</strong>
             <span class="hint">Detecciones de este día</span>
@@ -344,5 +379,4 @@ function originName(origin) {
         </section>
       </template>
     </div>
-  </Transition>
 </template>

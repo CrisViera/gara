@@ -40,6 +40,7 @@ function sanitize(row) {
     body,
     tag: String(row.tag || 'gara').slice(0, 64),
     kind: String(row.kind || 'reminder').slice(0, 32),
+    url: String(row.url || '/').slice(0, 180),
     createdAt: Number(row.createdAt) || Date.now(),
     ack: Boolean(row.ack),
   };
@@ -48,8 +49,11 @@ function sanitize(row) {
 export function queueNotification(userId, patch = {}) {
   const item = sanitize({ ...patch, id: randomUUID(), ack: false, createdAt: Date.now() });
   if (!item) return null;
-  const list = [item, ...load(userId).filter((n) => !n.ack)];
-  save(userId, list);
+  const list = load(userId).filter((n) => !n.ack);
+  if (item.tag && list.some((n) => n.tag === item.tag)) {
+    return list.find((n) => n.tag === item.tag);
+  }
+  save(userId, [item, ...list]);
   return item;
 }
 

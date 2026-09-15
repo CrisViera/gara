@@ -4,6 +4,7 @@ import {
   userHasCapability,
   userHasCrowdsec,
   userHasOpenaiSpend,
+  isOpsOwner,
 } from './capabilities.js';
 
 export function requireCapability(_capability) {
@@ -18,6 +19,18 @@ export function requireCapability(_capability) {
     req.garaFullUser = user;
     return next();
   };
+}
+
+export function requireOpsOwner(req, res, next) {
+  const user = findUserById(req.garaUser?.id);
+  if (!user || !isOpsOwner(user)) {
+    return res.status(403).json({
+      error: 'Ese panel es solo para la cuenta de casa.',
+      code: 'FORBIDDEN',
+    });
+  }
+  req.garaFullUser = user;
+  return next();
 }
 
 export function requireCrowdsec(req, res, next) {
@@ -44,4 +57,4 @@ export function requireOpenaiSpend(req, res, next) {
   return next();
 }
 
-export { userHasCapability, userHasCrowdsec, userHasOpenaiSpend };
+export { userHasCapability, userHasCrowdsec, userHasOpenaiSpend, isOpsOwner };

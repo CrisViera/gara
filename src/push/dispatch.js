@@ -14,7 +14,7 @@ export async function dispatchNotification(userId, patch = {}) {
     title: item.title,
     body: item.body,
     tag: item.tag,
-    url: '/',
+    url: item.url || '/',
     notificationId: item.id,
   });
 

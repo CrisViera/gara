@@ -43,8 +43,8 @@ test('openai_costs tiene adaptador', () => {
   assert.equal(typeof adapters.openai_costs, 'function');
 });
 
-test('userHasOpenaiSpend', () => {
-  assert.equal(userHasOpenaiSpend({ capabilities: ['analytics'] }), true);
-  assert.equal(userHasOpenaiSpend({ capabilities: [CAPABILITIES.OPENAI] }), true);
-  assert.equal(userHasOpenaiSpend({ capabilities: ['analytics:product'] }), false);
+test('userHasOpenaiSpend solo para el correo de casa', () => {
+  assert.equal(userHasOpenaiSpend({ email: 'cristianvieracruz@gmail.com' }), true);
+  assert.equal(userHasOpenaiSpend({ capabilities: ['analytics'] }), false);
+  assert.equal(userHasOpenaiSpend({ capabilities: [CAPABILITIES.OPENAI], email: 'otro@x.com' }), false);
 });

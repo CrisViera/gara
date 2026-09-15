@@ -46,7 +46,10 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       const hit = list.find((c) => 'focus' in c)
-      if (hit) return hit.focus()
+      if (hit) {
+        hit.postMessage({ type: 'gara-open', url: target })
+        return hit.focus()
+      }
       return self.clients.openWindow(target)
     }),
   )

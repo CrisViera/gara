@@ -1,3 +1,4 @@
+.ops-workspace,
 .ops-shell {
   position: fixed;
   inset: 0;
@@ -14,6 +15,27 @@
   box-sizing: border-box;
   color: var(--ink);
   font-family: var(--font-body);
+}
+
+.ops-workspace {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  transition: background 0.5s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.ops-shell.embedded,
+.analytics-shell.embedded {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  overflow: visible;
+  padding: 0;
+  min-height: 0;
 }
 
 .ops-shell .head {
@@ -326,6 +348,74 @@
   line-height: 1.45;
 }
 
+.ops-shell .tone-banner {
+  margin: 0 0 1.15rem;
+  padding: clamp(0.85rem, 1.5vw, 1.1rem) clamp(1rem, 2vw, 1.35rem);
+  border-radius: calc(var(--radius-card) + 2px);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  line-height: 1.4;
+}
+
+.ops-shell .tone-banner strong {
+  font-size: 1.02rem;
+}
+
+.ops-shell .tone-banner span {
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
+.ops-workspace[data-level='ok'],
+.ops-shell[data-level='ok'] {
+  background: color-mix(in srgb, var(--sea-soft) 28%, var(--surface) 72%);
+}
+
+.ops-workspace[data-level='alert'],
+.ops-shell[data-level='alert'] {
+  background: color-mix(in srgb, var(--sea) 10%, var(--surface) 90%);
+}
+
+.ops-shell[data-level='alert'] .tone-banner {
+  border-color: color-mix(in srgb, var(--sea) 45%, var(--line));
+  background: color-mix(in srgb, var(--sea-soft) 80%, var(--surface));
+}
+
+.ops-workspace[data-level='warning'],
+.ops-shell[data-level='warning'] {
+  background: color-mix(in srgb, #c48a2a 8%, var(--surface) 92%);
+}
+
+.ops-shell[data-level='warning'] .tone-banner {
+  border-color: color-mix(in srgb, #c48a2a 40%, var(--line));
+  background: color-mix(in srgb, #c48a2a 10%, var(--surface));
+}
+
+.ops-workspace[data-level='critical'],
+.ops-shell[data-level='critical'] {
+  background: color-mix(in srgb, #c4554a 9%, var(--surface) 91%);
+}
+
+.ops-shell[data-level='critical'] .tone-banner {
+  border-color: color-mix(in srgb, #c4554a 45%, var(--line));
+  background: color-mix(in srgb, #c4554a 10%, var(--surface));
+}
+
+.ops-shell[data-level='critical'] .kpi[data-tone='warn'] .dot,
+.ops-shell[data-level='warning'] .kpi[data-tone='warn'] .dot {
+  background: #c4554a;
+}
+
+.ops-shell.embedded,
+.ops-shell.embedded[data-level='ok'],
+.ops-shell.embedded[data-level='alert'],
+.ops-shell.embedded[data-level='warning'],
+.ops-shell.embedded[data-level='critical'] {
+  background: transparent;
+}
+
 .ops-shell .toast {
   margin: 0.35rem 0 0;
   color: var(--sea-deep);
@@ -384,15 +474,60 @@
 }
 
 .ops-shell-enter-active,
-.ops-shell-leave-active {
-  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+.ops-shell-leave-active,
+.ops-workspace-enter-active,
+.ops-workspace-leave-active {
+  transition:
+    opacity 0.38s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform 0.42s var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .ops-shell-enter-from,
-.ops-shell-leave-to {
+.ops-shell-leave-to,
+.ops-workspace-enter-from,
+.ops-workspace-leave-to {
   opacity: 0;
+  transform: translateY(1.1rem) scale(0.985);
 }
 
+.ops-next-enter-active,
+.ops-next-leave-active,
+.ops-prev-enter-active,
+.ops-prev-leave-active,
+.ops-pane-enter-active,
+.ops-pane-leave-active {
+  transition:
+    opacity 0.48s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform 0.52s var(--ease-spring, cubic-bezier(0.22, 1.2, 0.36, 1));
+}
+
+.ops-next-enter-from {
+  opacity: 0;
+  transform: translateX(1.15rem);
+}
+
+.ops-next-leave-to {
+  opacity: 0;
+  transform: translateX(-0.85rem);
+}
+
+.ops-prev-enter-from {
+  opacity: 0;
+  transform: translateX(-1.15rem);
+}
+
+.ops-prev-leave-to {
+  opacity: 0;
+  transform: translateX(0.85rem);
+}
+
+.ops-pane-enter-from,
+.ops-pane-leave-to {
+  opacity: 0;
+  transform: translateY(0.6rem);
+}
+
+html[data-theme='dark'] .ops-workspace,
 html[data-theme='dark'] .ops-shell {
   background: color-mix(in srgb, var(--surface) 94%, transparent);
 }
@@ -420,6 +555,7 @@ html[data-theme='dark'] .ops-shell .panel {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ops-workspace,
   .ops-shell,
   .ops-shell .kpi {
     transition: none;
@@ -427,5 +563,33 @@ html[data-theme='dark'] .ops-shell .panel {
 
   .ops-shell .kpi:hover {
     transform: none;
+  }
+
+  .ops-workspace-enter-active,
+  .ops-workspace-leave-active,
+  .ops-shell-enter-active,
+  .ops-shell-leave-active,
+  .ops-next-enter-active,
+  .ops-next-leave-active,
+  .ops-prev-enter-active,
+  .ops-prev-leave-active,
+  .ops-pane-enter-active,
+  .ops-pane-leave-active {
+    transition: opacity 0.01s linear;
+  }
+
+  .ops-workspace-enter-from,
+  .ops-workspace-leave-to,
+  .ops-shell-enter-from,
+  .ops-shell-leave-to,
+  .ops-next-enter-from,
+  .ops-next-leave-to,
+  .ops-prev-enter-from,
+  .ops-prev-leave-to,
+  .ops-pane-enter-from,
+  .ops-pane-leave-to {
+    transform: none;
+    clip-path: none;
+    filter: none;
   }
 }

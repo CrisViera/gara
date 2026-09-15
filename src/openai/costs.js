@@ -1,4 +1,5 @@
 import { config } from '../config.js';
+import { openaiTone } from '../ops/tone.js';
 
 const DAY = 24 * 60 * 60;
 let cache = { at: 0, buckets: null };
@@ -120,18 +121,22 @@ export async function loadCostBuckets({ force = false } = {}) {
 
 export async function openaiCostsDashboard({ days = 30, force = false } = {}) {
   if (!openaiAdminConfigured()) {
-    return {
+    const data = {
       configured: false,
       mensaje:
         'Falta una clave de administración de OpenAI (OPENAI_ADMIN_KEY). La del chat no vale para ver el gasto.',
       ...buildCostsView([], { days }),
     };
+    data.tone = openaiTone(data);
+    return data;
   }
   const buckets = await loadCostBuckets({ force });
   const view = buildCostsView(buckets, { days });
-  return {
+  const data = {
     configured: true,
     mensaje: `Hoy ${moneyUsd(view.today)}. Últimos ${view.days} días ${moneyUsd(view.rangeTotal)}. No incluye saldo de créditos.`,
     ...view,
   };
+  data.tone = openaiTone(data);
+  return data;
 }

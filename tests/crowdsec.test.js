@@ -62,10 +62,9 @@ test('crowdsec tools existen y tienen adaptador', () => {
   }
 });
 
-test('userHasCrowdsec respeta analytics, ops y crowdsec', () => {
-  assert.equal(userHasCrowdsec({ capabilities: ['analytics'] }), true);
-  assert.equal(userHasCrowdsec({ capabilities: ['analytics:ops'] }), true);
-  assert.equal(userHasCrowdsec({ capabilities: [CAPABILITIES.CROWDSEC] }), true);
-  assert.equal(userHasCrowdsec({ capabilities: ['analytics:product'] }), false);
-  assert.equal(userHasCrowdsec({ capabilities: [] }), false);
+test('userHasCrowdsec solo para el correo de casa', () => {
+  assert.equal(userHasCrowdsec({ email: 'cristianvieracruz@gmail.com' }), true);
+  assert.equal(userHasCrowdsec({ capabilities: ['analytics'] }), false);
+  assert.equal(userHasCrowdsec({ capabilities: [CAPABILITIES.CROWDSEC], email: 'otro@x.com' }), false);
+  assert.equal(userHasCrowdsec({ capabilities: ['analytics:ops'] }), false);
 });

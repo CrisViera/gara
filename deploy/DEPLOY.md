@@ -126,7 +126,10 @@ CARMEN_TOKEN=
 # OPENAI_ORG_ID=
 ```
 
-Gara no trae Lid-IA ni el calendario de commits. Sí incluye CrowdSec y el gasto de OpenAI. Quien ya tiene `analytics` lo ve; si no:
+Gara no trae Lid-IA ni el calendario de commits. Sí incluye CrowdSec y el gasto de OpenAI.
+Los paneles Seguridad y OpenAI solo los ve `cristianvieracruz@gmail.com` (o `GARA_OPS_EMAILS`). Gara avisa por push si hay alerta, advertencia o urgencia.
+
+Quien ya tiene `analytics` ve Analíticas; si no:
 
 ```bash
 node scripts/grant-capability.js tu@email.com analytics

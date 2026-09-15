@@ -13,6 +13,7 @@ import downloadsRouter from './routes/downloads.js';
 import analyticsRouter from './routes/analytics.js';
 import crowdsecRouter from './routes/crowdsec.js';
 import openaiCostsRouter from './routes/openaiCosts.js';
+import opsRouter from './routes/ops.js';
 import mediaRouter from './routes/media.js';
 import { crowdsecConfigured } from './crowdsec/client.js';
 import { openaiAdminConfigured } from './openai/costs.js';
@@ -90,6 +91,7 @@ app.use('/api', downloadsRouter);
 app.use('/api', analyticsRouter);
 app.use('/api', crowdsecRouter);
 app.use('/api', openaiCostsRouter);
+app.use('/api', opsRouter);
 app.use('/api', mediaRouter);
 
 function listen(server, proto) {

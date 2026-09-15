@@ -45,6 +45,7 @@ test('publicUser expone capabilities', () => {
     capabilities: ['analytics'],
   });
   assert.deepEqual(u.capabilities, ['analytics']);
+  assert.deepEqual(u.ops, { crowdsec: false, openai: false });
 });
 
 test('grantCapability persiste en identity store', () => {

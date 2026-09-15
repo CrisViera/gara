@@ -9,6 +9,8 @@ const props = defineProps({
   canViewAnalytics: { type: Boolean, default: false },
   canViewCrowdsec: { type: Boolean, default: false },
   canViewOpenai: { type: Boolean, default: false },
+  crowdsecTone: { type: String, default: 'idle' },
+  openaiTone: { type: String, default: 'idle' },
   apps: { type: Array, default: () => [] },
   voiceMode: { type: Boolean, default: false },
   voiceSupported: { type: Boolean, default: false },
@@ -340,6 +342,7 @@ defineExpose({ closeUi })
         type="button"
         class="app-pill"
         title="Seguridad CrowdSec"
+        :data-tone="crowdsecTone"
         @click="emit('show-security')"
       >
         Seguridad
@@ -349,6 +352,7 @@ defineExpose({ closeUi })
         type="button"
         class="app-pill"
         title="Gasto OpenAI"
+        :data-tone="openaiTone"
         @click="emit('show-openai')"
       >
         OpenAI
@@ -772,6 +776,29 @@ defineExpose({ closeUi })
   border-color: rgba(47, 125, 87, 0.35);
   color: #2f7d57;
   background: rgba(47, 125, 87, 0.08);
+}
+.app-pill[data-tone='alert'] {
+  border-color: color-mix(in srgb, var(--sea) 55%, var(--line));
+  background: var(--sea-soft);
+  color: var(--sea-deep);
+}
+.app-pill[data-tone='warning'] {
+  border-color: color-mix(in srgb, #c48a2a 45%, var(--line));
+  background: color-mix(in srgb, #c48a2a 12%, var(--surface));
+  color: #8a5a12;
+}
+.app-pill[data-tone='critical'] {
+  border-color: color-mix(in srgb, #c4554a 50%, var(--line));
+  background: color-mix(in srgb, #c4554a 12%, var(--surface));
+  color: #9a3b33;
+  animation: ops-pill-pulse 1.8s ease-in-out infinite;
+}
+@keyframes ops-pill-pulse {
+  0%, 100% { box-shadow: none; }
+  50% { box-shadow: 0 0 0 4px color-mix(in srgb, #c4554a 18%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-pill[data-tone='critical'] { animation: none; }
 }
 
 .sr-only {
