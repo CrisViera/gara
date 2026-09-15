@@ -6,6 +6,21 @@ export const TONE_RANK = {
   critical: 3,
 };
 
+/** Un VPS público ve ~100 alertas/día de escáneres. Urgencia solo si se dispara de verdad. */
+export const CROWDSEC_SURGE_ALERTS = 200;
+export const CROWDSEC_SURGE_LOCAL = 50;
+export const CROWDSEC_NOISY_ALERTS = 40;
+export const CROWDSEC_NOISY_LOCAL = 12;
+
+export function crowdsecVolumeBucket(alerts = 0, local = 0) {
+  const a = Number(alerts) || 0;
+  const l = Number(local) || 0;
+  if (a >= CROWDSEC_SURGE_ALERTS || l >= CROWDSEC_SURGE_LOCAL) return 'surge';
+  if (a >= CROWDSEC_NOISY_ALERTS || l >= CROWDSEC_NOISY_LOCAL) return 'noisy';
+  if (a >= 1 || l >= 1) return 'hits';
+  return 'quiet';
+}
+
 export function crowdsecTone(data = {}) {
   if (!data.configured) {
     return {
@@ -23,11 +38,12 @@ export function crowdsecTone(data = {}) {
   }
   const alerts = Number(data.alertsToday) || 0;
   const local = (Number(data.bans?.local) || 0) + (Number(data.bans?.manual) || 0);
-  if (alerts >= 25 || local >= 8) {
+  const volume = crowdsecVolumeBucket(alerts, local);
+  if (volume === 'surge') {
     return {
       level: 'critical',
       title: 'Urgencia: el VPS está bajo ataque',
-      detail: `${alerts} alertas hoy y ${local} bans locales o manuales.`,
+      detail: `${alerts} alertas hoy y ${local} bans locales o manuales. Eso ya no es el ruido de siempre.`,
     };
   }
   if (data.bouncer?.ok === false) {
@@ -37,14 +53,14 @@ export function crowdsecTone(data = {}) {
       detail: data.bouncer.detail || 'El motor responde, pero el bouncer no está aplicando las decisiones.',
     };
   }
-  if (alerts >= 8 || local >= 2) {
+  if (volume === 'noisy') {
     return {
       level: 'warning',
-      title: 'Advertencia: hay actividad hostil',
-      detail: `${alerts} detecciones hoy. Revisa IPs y bans locales.`,
+      title: 'Advertencia: hay escáneres, CrowdSec los corta',
+      detail: `${alerts} detecciones hoy. Ruido típico de un VPS a la vista, no un ataque dirigido.`,
     };
   }
-  if (alerts >= 1) {
+  if (volume === 'hits') {
     return {
       level: 'alert',
       title: 'Alerta: CrowdSec ha cortado intentos',

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { crowdsecTone, openaiTone } from '../src/ops/tone.js';
+import { crowdsecTone, crowdsecVolumeBucket, openaiTone } from '../src/ops/tone.js';
 import { shouldNotifyTone as watchShould } from '../src/ops/watch.js';
 import { isOpsOwner, userHasCrowdsec, userHasOpenaiSpend, opsOwnerEmails } from '../src/identity/capabilities.js';
 
@@ -21,15 +21,17 @@ test('GARA_OPS_EMAILS sustituye la lista por defecto', () => {
 });
 
 test('crowdsecTone: idle, ok, alerta, advertencia y urgencia', () => {
+  const motor = { ok: true };
   assert.equal(crowdsecTone({ configured: false }).level, 'idle');
-  assert.equal(crowdsecTone({ configured: true, motor: { ok: true }, alertsToday: 0, bans: {} }).level, 'ok');
+  assert.equal(crowdsecTone({ configured: true, motor, alertsToday: 0, bans: {} }).level, 'ok');
+  assert.equal(crowdsecTone({ configured: true, motor, alertsToday: 10, bans: {} }).level, 'alert');
   assert.equal(
-    crowdsecTone({ configured: true, motor: { ok: true }, alertsToday: 2, bans: {} }).level,
-    'alert',
+    crowdsecTone({ configured: true, motor, alertsToday: 117, bans: { local: 27 } }).level,
+    'warning',
   );
   assert.equal(
-    crowdsecTone({ configured: true, motor: { ok: true }, alertsToday: 10, bans: { local: 0 } }).level,
-    'warning',
+    crowdsecTone({ configured: true, motor, alertsToday: 200, bans: { local: 0 } }).level,
+    'critical',
   );
   assert.equal(
     crowdsecTone({ configured: true, motor: { ok: false }, alertsToday: 0, bans: {} }).level,
@@ -38,7 +40,7 @@ test('crowdsecTone: idle, ok, alerta, advertencia y urgencia', () => {
   assert.equal(
     crowdsecTone({
       configured: true,
-      motor: { ok: true },
+      motor,
       alertsToday: 0,
       bans: {},
       bouncer: { ok: false, detail: 'El bouncer no recoge los bans.' },
@@ -69,4 +71,11 @@ test('shouldNotifyTone no avisa en calma y sí al subir de nivel', () => {
     true,
   );
   assert.equal(watchShould({}, { level: 'ok', title: '', detail: '' }, 'crowdsec:ok:0'), false);
+});
+
+test('el ruido diario de un VPS no es urgencia y comparte cubo de avisos', () => {
+  assert.equal(crowdsecVolumeBucket(117, 27), 'noisy');
+  assert.equal(crowdsecVolumeBucket(10, 0), 'hits');
+  assert.equal(crowdsecVolumeBucket(200, 0), 'surge');
+  assert.equal(crowdsecVolumeBucket(39, 11), 'hits');
 });

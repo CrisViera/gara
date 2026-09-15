@@ -6,7 +6,13 @@ import { isOpsOwner } from '../identity/capabilities.js';
 import { crowdsecDashboard } from '../crowdsec/client.js';
 import { openaiCostsDashboard } from '../openai/costs.js';
 import { dispatchNotification } from '../push/dispatch.js';
-import { crowdsecTone, openaiTone, toneFingerprint, TONE_RANK } from './tone.js';
+import {
+  crowdsecTone,
+  crowdsecVolumeBucket,
+  openaiTone,
+  toneFingerprint,
+  TONE_RANK,
+} from './tone.js';
 
 const COOLDOWN_MS = 45 * 60 * 1000;
 
@@ -70,7 +76,7 @@ export async function maybeNotifyOps({
     const fingerprint = toneFingerprint(
       'crowdsec',
       tone,
-      `${dash?.alertsToday || 0}:${local}:${dash?.motor?.ok ? 'up' : 'down'}:${dash?.bouncer?.ok === false ? 'bouncer-down' : 'bouncer-ok'}`,
+      `${crowdsecVolumeBucket(dash?.alertsToday, local)}:${dash?.motor?.ok ? 'up' : 'down'}:${dash?.bouncer?.ok === false ? 'bouncer-down' : 'bouncer-ok'}`,
     );
     if (shouldNotifyTone(state.crowdsec, tone, fingerprint, now)) {
       await notify({
