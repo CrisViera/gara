@@ -106,6 +106,7 @@ export function authStatus() {
     questly: Boolean(linked.questly?.token || config.apps.questly.token),
     fck: Boolean(linked.fck?.token || config.apps.fck.token),
     easyout: Boolean(linked.easyout?.token || config.apps.easyout.token),
+    carmen: Boolean(linked.carmen?.token || config.apps.carmen.token),
     linked: {
       mindra: Boolean(linked.mindra?.token),
       igym: Boolean(linked.igym?.token),
@@ -114,6 +115,7 @@ export function authStatus() {
       questly: Boolean(linked.questly?.token),
       fck: Boolean(linked.fck?.token),
       easyout: Boolean(linked.easyout?.token),
+      carmen: Boolean(linked.carmen?.token),
     },
   };
 }

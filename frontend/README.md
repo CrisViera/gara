@@ -1,6 +1,6 @@
 # Gara
 
-Asistente personal en español que actúa en tus apps: iGym, Mindra, QueFalta, Questly, MusaMetrica y más.
+Asistente personal en español que actúa en tus apps: iGym, Mindra, QueFalta, Questly, MusaMetrica, Easyout, Carmen y más.
 
 ## Qué hace
 

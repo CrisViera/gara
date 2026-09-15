@@ -22,6 +22,8 @@ const APP_LABELS = {
   questly: 'Questly',
   fck: 'FCK BORING STUDY',
   mediatools: 'Media Tools',
+  easyout: 'Easyout',
+  carmen: 'Carmen',
   gara: 'Gara',
 }
 
@@ -100,6 +102,13 @@ const TOOL_LABELS = {
   fck_get_exam: 'Ver examen',
   fck_submit_exam: 'Entregar examen',
   fck_last_result: 'Última nota',
+  easyout_get_available: 'Consultar Easyout',
+  easyout_add_expense: 'Apuntar gasto',
+  easyout_add_income: 'Apuntar ingreso',
+  carmen_pc_status: 'Estado del PC',
+  carmen_list_folders: 'Carpetas de Carmen',
+  carmen_search: 'Buscar en el PC',
+  carmen_open_file: 'Abrir archivo de Carmen',
   ask_clarification: 'Pedir aclaración',
   request_location: 'Pedir ubicación',
   gara_set_reminder: 'Crear aviso',

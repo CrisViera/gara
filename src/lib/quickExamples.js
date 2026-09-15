@@ -14,6 +14,8 @@ export function buildQuickExamples(links = {}) {
   if (keys.includes('quefalta')) list.push('Falta leche y pan');
   if (keys.includes('mindra')) list.push('Hoy me siento bien');
   if (keys.includes('questly')) list.push('¿Qué tareas tengo?');
+  if (keys.includes('easyout')) list.push('¿Cuánto me queda?');
+  if (keys.includes('carmen')) list.push('Busca en el PC');
 
   if (!keys.length) {
     return ['Qué tiempo hace', 'Recuérdame algo a las 10', 'Un vaso de agua'];

@@ -6,6 +6,7 @@ import { useDevicePrefs, useSpeechVoices } from '../composables/useDevicePrefs.j
 import { useLocation } from '../composables/useLocation.js'
 import { useTheme } from '../composables/useTheme.js'
 import { useOlivitoNav } from '../composables/useOlivitoNav.js'
+import { clearCarmenPin, pendingCarmenPin } from '../lib/carmenHandoff.js'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -65,7 +66,14 @@ const cameraStatus = ref('unknown')
 
 const apps = computed(() => catalog.value || [])
 const current = computed(() => apps.value.find((a) => a.key === selected.value) || null)
+const pinAuth = computed(() => current.value?.identifierField === 'pin')
 const locationOn = computed(() => geo.status.value === 'granted' || prefs.value.locationOn)
+
+function fillPendingCarmenPin() {
+  if (selected.value !== 'carmen' || identifier.value) return
+  const pending = pendingCarmenPin()
+  if (pending) identifier.value = pending
+}
 
 watch(
   () => [props.open, props.focusApp, apps.value.length],
@@ -75,6 +83,7 @@ watch(
     identifier.value = ''
     password.value = ''
     error.value = ''
+    fillPendingCarmenPin()
     refreshVoices()
     probeMediaPerms()
     await nextTick()
@@ -86,6 +95,8 @@ watch(
     }
   },
 )
+
+watch(selected, () => fillPendingCarmenPin())
 
 async function probeMediaPerms() {
   if (!navigator.permissions?.query) return
@@ -220,12 +231,16 @@ async function submitLink() {
   try {
     await auth.link(current.value.key, {
       identifier: identifier.value,
-      password: password.value,
+      pin: identifier.value,
+      password: pinAuth.value ? '' : password.value,
     })
+    if (current.value.key === 'carmen') clearCarmenPin()
     identifier.value = ''
     password.value = ''
   } catch (err) {
-    error.value = err.message || 'No se pudo vincular. Revisa usuario y contraseña de esa app.'
+    error.value = err.message || (pinAuth.value
+      ? 'No se pudo vincular. Revisa el código de Carmen.'
+      : 'No se pudo vincular. Revisa usuario y contraseña de esa app.')
   } finally {
     busy.value = false
   }
@@ -642,9 +657,17 @@ async function logout() {
         </p>
         <label>
           {{ current.identifierLabel }}
-          <input v-model="identifier" type="text" autocomplete="username" required />
+          <input
+            v-model="identifier"
+            type="text"
+            :inputmode="pinAuth ? 'numeric' : 'text'"
+            :autocomplete="pinAuth ? 'one-time-code' : 'username'"
+            :maxlength="pinAuth ? 6 : undefined"
+            :pattern="pinAuth ? '\\d{6}' : undefined"
+            required
+          />
         </label>
-        <label>
+        <label v-if="!pinAuth">
           Contraseña de {{ current.label }}
           <input v-model="password" type="password" autocomplete="current-password" required />
         </label>

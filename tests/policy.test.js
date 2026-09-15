@@ -82,11 +82,12 @@ test('tools incluyen musametrica y questly', () => {
   assert.ok(map.has('questly_list_pending_tasks'));
 });
 
-test('prompt menciona MusaMetrica y Questly', () => {
+test('prompt menciona MusaMetrica, Questly y Carmen', () => {
   const prompt = buildSystemPrompt({ dryRun: true });
   assert.match(prompt, /Eres Gara/);
   assert.match(prompt, /MusaMetrica/);
   assert.match(prompt, /Questly/);
+  assert.match(prompt, /Carmen/);
   assert.doesNotMatch(prompt, /Jarvis/i);
 });
 

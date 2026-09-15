@@ -164,10 +164,85 @@ async function reuseEnvTokenIfSameUser(appKey, remote, loginBody) {
   return null;
 }
 
+async function linkCarmenAccount(credentials) {
+  const app = config.apps.carmen;
+  if (!app?.baseUrl) {
+    throw new LinkError('No hay URL configurada para Carmen.', {
+      code: 'APP_UNCONFIGURED',
+      status: 503,
+    });
+  }
+
+  const pin = String(credentials?.identifier || credentials?.pin || credentials?.password || '')
+    .replace(/\D/g, '')
+    .slice(0, 6);
+  if (!/^\d{6}$/.test(pin)) {
+    throw new LinkError('Carmen se vincula con el código de 6 dígitos del PC.', {
+      code: 'MISSING_CREDENTIALS',
+      status: 400,
+    });
+  }
+
+  const url = `${app.baseUrl.replace(/\/$/, '')}/pair`;
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-Gara-Link': '1',
+      },
+      body: JSON.stringify({ pin, name: 'Gara' }),
+    });
+  } catch (err) {
+    const cause = String(err?.cause?.code || err?.code || err?.message || '');
+    if (/ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|fetch failed|AbortError/i.test(cause)) {
+      throw new LinkError(
+        `No pude contactar con Carmen (${app.baseUrl}). En el servidor, CARMEN_API_BASE debe ser la URL pública, no localhost.`,
+        { code: 'APP_UNREACHABLE', status: 502 },
+      );
+    }
+    throw new LinkError('No pude contactar con Carmen: comprueba la red o que el hub esté en marcha.', {
+      code: 'APP_UNREACHABLE',
+      status: 502,
+    });
+  }
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new LinkError(String(data?.error || 'Ese código no vale o ya caducó.'), {
+      code: 'APP_AUTH_FAILED',
+      status: 401,
+    });
+  }
+
+  const token = extractToken(data);
+  if (!token) {
+    throw new LinkError('Carmen no devolvió un token de sesión.', {
+      code: 'NO_TOKEN',
+      status: 502,
+    });
+  }
+
+  return {
+    token,
+    remoteUserId: null,
+    remoteEmail: null,
+    remoteLabel: 'PC',
+    familiaId: null,
+    role: null,
+  };
+}
+
 export async function linkAppAccount(appKey, credentials) {
   const entry = getAppCatalogEntry(appKey);
   if (!entry) {
     throw new LinkError('App desconocida.', { code: 'UNKNOWN_APP', status: 404 });
+  }
+
+  if (appKey === 'carmen' || entry.identifierField === 'pin') {
+    return linkCarmenAccount(credentials);
   }
 
   const identifier = String(credentials?.identifier || credentials?.email || credentials?.usuario || '').trim();

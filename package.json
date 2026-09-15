@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Orquestador personal multi-app Gara (Mindra, iGym, QueFalta) vía prompts",
+  "description": "Orquestador personal multi-app Gara (Mindra, iGym, QueFalta, Easyout, Carmen) vía prompts",
   "main": "src/server.js",
   "scripts": {
     "dev": "npm run start",

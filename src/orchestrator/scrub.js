@@ -2,9 +2,10 @@
 export function isReadOnlyTool(toolName) {
   const tool = String(toolName || '');
   if (!tool) return true;
-  if (tool === 'ask_clarification' || tool === 'request_location' || tool === 'open_app' || tool === 'undo') {
+  if (tool === 'ask_clarification' || tool === 'open_app' || tool === 'request_location' || tool === 'undo') {
     return true;
   }
+  if (String(tool).startsWith('carmen_')) return true;
   // Lecturas: get/query/list_* — no add_to_list / remove_from_list
   if (/(^|_)(get|query)_/.test(tool) || /_(get|query)_/.test(tool)) return true;
   if (/(^|_)list_/.test(tool)) return true;
@@ -22,6 +23,7 @@ function appLabelFromTool(tool = '') {
   if (app === 'mediatools') return 'Media Tools';
   if (app === 'fck') return 'FCK';
   if (app === 'easyout') return 'Easyout';
+  if (app === 'carmen') return 'Carmen';
   return 'la app';
 }
 

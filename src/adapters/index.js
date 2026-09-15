@@ -81,6 +81,12 @@ import {
   easyoutAddExpense,
   easyoutAddIncome,
 } from './easyout.js';
+import {
+  carmenPcStatus,
+  carmenListFolders,
+  carmenSearch,
+  carmenOpenFile,
+} from './carmen.js';
 import { getTurnContext } from '../orchestrator/turnContext.js';
 import { parseConversionIntent } from '../intent/mediaConvert.js';
 import {
@@ -1075,6 +1081,18 @@ export const adapters = {
   },
   async easyout_add_income(args) {
     return easyoutAddIncome(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async carmen_pc_status() {
+    return carmenPcStatus({ apiFetch, dryRun: config.dryRun });
+  },
+  async carmen_list_folders() {
+    return carmenListFolders({ apiFetch, dryRun: config.dryRun });
+  },
+  async carmen_search(args) {
+    return carmenSearch(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async carmen_open_file(args) {
+    return carmenOpenFile(args, { apiFetch, dryRun: config.dryRun });
   },
 };
 

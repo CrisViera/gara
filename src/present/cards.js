@@ -23,7 +23,7 @@ function cardType(tool, action) {
   if (action.status === 'pending_confirmation') return 'confirm';
   if (action.status === 'needs_context' || tool === 'ask_clarification') return 'clarify';
   if (action.status === 'error') return 'error';
-  if (tool === 'open_app') return 'open';
+  if (tool === 'open_app' || tool === 'carmen_open_file') return 'open';
   if (tool === 'request_location') return 'location';
   if (tool === 'mindra_create_emotion' || tool === 'mindra_list_emotions' || tool === 'mindra_delete_emotions') return 'emotion';
   if (tool === 'mindra_get_weekly_report') return 'report';
@@ -38,6 +38,7 @@ function cardType(tool, action) {
   if (tool === 'questly_list_pending_tasks' || tool === 'questly_complete_task' || tool === 'questly_list_history' || tool === 'questly_list_rewards' || tool === 'questly_redeem_reward' || tool === 'questly_create_task' || tool === 'questly_list_reviews' || tool === 'questly_review_item' || tool === 'questly_parent_plan') return 'tasks';
   if (tool === 'musametrica_list_recent_poems' || tool === 'musametrica_create_poem' || tool === 'musametrica_get_poem' || tool === 'musametrica_revise_poem') return 'poem';
   if (String(tool || '').startsWith('mediatools_')) return 'media';
+  if (String(tool || '').startsWith('carmen_')) return 'generic';
   if (tool === 'mindra_list_notes' || tool === 'mindra_create_note' || tool === 'mindra_thought_record' || tool === 'mindra_couple_task' || tool === 'mindra_couple_plan' || tool === 'mindra_intimacy') return 'emotion';
   return 'generic';
 }
@@ -79,6 +80,9 @@ function itemsFrom(action) {
         return `${label}: ${i.nombre || 'alimento'}${kcal}`;
       });
     });
+  }
+  if (Array.isArray(r.hits) && r.hits.length) {
+    return r.hits.map((h) => h.name || h.path || String(h));
   }
   if (Array.isArray(r.items) && r.items.length) {
     return r.items.map((i) => i.producto || i.name || String(i));

@@ -20,7 +20,7 @@ const subtitle = computed(() => {
   if (props.offline) {
     return 'Tus mensajes se guardan y se envían en cuanto vuelva la conexión.'
   }
-  return 'Apunto comida, lista, emociones y más — en tus apps.'
+  return 'Apunto comida, lista, emociones, archivos del PC y más — en tus apps.'
 })
 
 const examples = computed(() => buildQuickExamples(props.links))

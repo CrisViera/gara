@@ -107,6 +107,10 @@ MEDIA_TOOLS_APP_URL=https://mediatools.cristianvieracruz.es
 EASYOUT_API_BASE=https://easyout.cristianvieracruz.es/api
 EASYOUT_APP_URL=https://easyout.cristianvieracruz.es
 EASYOUT_TOKEN=
+
+CARMEN_API_BASE=https://carmen.cristianvieracruz.es/api
+CARMEN_APP_URL=https://carmen.cristianvieracruz.es
+CARMEN_TOKEN=
 ```
 
 ### Montar en Jenkins

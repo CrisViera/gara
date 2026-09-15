@@ -17,6 +17,7 @@ test('open_app está en el catálogo y es auto', () => {
     'mediatools',
     'fck',
     'easyout',
+    'carmen',
   ]);
 });
 

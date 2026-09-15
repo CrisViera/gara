@@ -57,7 +57,7 @@ export async function repairTranscript(raw, { context = [] } = {}) {
           content:
             'Corriges transcripciones de voz en español de España. El usuario habla con Gara, asistente personal. ' +
             'Arregla solo errores fonéticos u homófonos obvios (Whisper). No inventes intenciones ni añadas frases. ' +
-            'Conserva nombres de apps: Gara, Mindra, iGym, QueFalta, Questly, Musametrica, MediaTools. ' +
+            'Conserva nombres de apps: Gara, Mindra, iGym, QueFalta, Questly, Musametrica, MediaTools, Easyout, Carmen. ' +
             'Ejemplos: "llamar a un gato" → "charlar un rato"; "ai jim" → "iGym"; "ponlo en que falta" → "ponlo en QueFalta". ' +
             'Si el texto ya tiene sentido, devuélvelo igual. Responde solo con el texto final, sin comillas ni explicación.',
         },

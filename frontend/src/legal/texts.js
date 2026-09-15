@@ -10,7 +10,7 @@ export const privacyText = {
     },
     {
       heading: 'Qué datos usamos',
-      body: 'Cuenta (nombre, email y contraseña cifrada). Vínculos con Mindra, iGym, QueFalta, MusaMetrica y Questly (credenciales cifradas). Conversaciones. Memoria de hábitos. Avisos y recordatorios. Ubicación aproximada solo si la concedes. Audio de voz solo para transcribir el turno. Si compartes un enlace o foto con Gara, se usa para ese turno.',
+      body: 'Cuenta (nombre, email y contraseña cifrada). Vínculos con Mindra, iGym, QueFalta, MusaMetrica, Questly, Easyout y Carmen (tokens cifrados; Carmen se empareja con un código del PC, no con email). Conversaciones. Memoria de hábitos. Avisos y recordatorios. Ubicación aproximada solo si la concedes. Audio de voz solo para transcribir el turno. Si compartes un enlace o foto con Gara, se usa para ese turno.',
     },
     {
       heading: 'Para qué',

@@ -30,7 +30,7 @@ import AnalyticsDashboard from './components/AnalyticsDashboard.vue'
 import AppSidebar from './components/app/AppSidebar.vue'
 import ChatThread from './components/chat/ChatThread.vue'
 import ChatComposer from './components/chat/ChatComposer.vue'
-import { compressImageForChat } from './lib/compressImage.js'
+import { captureCarmenPin, clearCarmenPin, pendingCarmenPin } from './lib/carmenHandoff.js'
 import { renderRichText } from './lib/richText.js'
 import { useAuth } from './composables/useAuth.js'
 import { useConsent } from './composables/useConsent.js'
@@ -417,6 +417,8 @@ const apps = computed(() => {
     { key: 'musametrica', label: 'MusaMetrica', linked: false },
     { key: 'questly', label: 'Questly', linked: false },
     { key: 'fck', label: 'FCK BORING STUDY', linked: false },
+    { key: 'easyout', label: 'Easyout', linked: false },
+    { key: 'carmen', label: 'Carmen', linked: false },
   ]
 })
 const linkedCount = computed(() => apps.value.filter((a) => a.linked).length)
@@ -558,6 +560,7 @@ const voice = useVoice({
 
 onMounted(async () => {
   await auth.restore()
+  await connectCarmenFromHandoff()
   if (user.value) {
     await hydrateRemoteData()
     const list = store.list()
@@ -937,7 +940,7 @@ function finishOnboarding(payload) {
   saveDevicePrefs()
   feedback.haptic('success')
   if (payload?.openAccount) {
-    const map = { mindra: 'mindra', igym: 'igym', quefalta: 'quefalta', musametrica: 'musametrica', questly: 'questly', fck: 'fck' }
+    const map = { mindra: 'mindra', igym: 'igym', quefalta: 'quefalta', musametrica: 'musametrica', questly: 'questly', fck: 'fck', easyout: 'easyout', carmen: 'carmen' }
     const raw = String(payload.app || '').toLowerCase()
     openAccount(map[raw] || '')
     feedback.soft('Vincula una app y vuelve al chat')
@@ -980,11 +983,40 @@ function openAccount(appKey = '') {
   accountOpen.value = true
 }
 
+let carmenHandoffBusy = false
+async function connectCarmenFromHandoff() {
+  if (carmenHandoffBusy) return
+  const pin = captureCarmenPin()
+  if (!pin) return
+  if (!user.value) {
+    feedback.soft('Entra en Gara y vinculo Carmen con la clave que trajiste.')
+    return
+  }
+  if (auth.isLinked('carmen')) {
+    clearCarmenPin()
+    feedback.soft('Carmen ya está vinculada.')
+    return
+  }
+  carmenHandoffBusy = true
+  try {
+    await auth.link('carmen', { identifier: pin, pin })
+    clearCarmenPin()
+    feedback.soft('Carmen vinculada. Ya puedo buscar en el PC.')
+  } catch (err) {
+    openAccount('carmen')
+    feedback.warn(err.message || 'No pude vincular Carmen. Prueba la clave en Cuenta.')
+  } finally {
+    carmenHandoffBusy = false
+  }
+}
+
 watch(user, (u) => {
   refreshList()
   activeId.value = store.list()[0]?.id
-  if (u) schedule.start(() => ({ memory: memory.value, name: displayName.value }))
-  else schedule.stop()
+  if (u) {
+    schedule.start(() => ({ memory: memory.value, name: displayName.value }))
+    if (pendingCarmenPin()) void connectCarmenFromHandoff()
+  } else schedule.stop()
 })
 
 function refreshList() {

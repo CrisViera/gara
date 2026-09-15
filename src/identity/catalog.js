@@ -99,6 +99,18 @@ export const ECOSYSTEM_APPS = [
     },
   },
   {
+    key: 'carmen',
+    label: 'Carmen',
+    loginPath: '/pair',
+    identifierField: 'pin',
+    identifierLabel: 'Clave de casa (6 dígitos)',
+    hint: 'Si ya usas Carmen en el teléfono: menú → «Conectar Gara u otro teléfono» → «Abrir en Gara», o escribe aquí esa clave. No hace falta el número del PC.',
+    defaultAppUrl: 'https://carmen.cristianvieracruz.es',
+    screens: {
+      home: '/',
+    },
+  },
+  {
     key: 'mediatools',
     label: 'Media Tools',
     linkRequired: false,
@@ -152,6 +164,10 @@ const SCREEN_ALIASES = {
   gastos: 'home',
   calendario: 'calendar',
   movimientos: 'moves',
+  carmen: 'home',
+  archivos: 'home',
+  pc: 'home',
+  windows: 'home',
 };
 
 export function getAppCatalogEntry(appKey) {

@@ -34,6 +34,7 @@ const musametricaAppUrl = process.env.MUSAMETRICA_APP_URL || 'https://musametric
 const questlyAppUrl = process.env.QUESTLY_APP_URL || 'https://questly.cristianvieracruz.es';
 const fckAppUrl = process.env.FCK_APP_URL || 'https://fckboringstudy.cristianvieracruz.es';
 const easyoutAppUrl = process.env.EASYOUT_APP_URL || 'https://easyout.cristianvieracruz.es';
+const carmenAppUrl = process.env.CARMEN_APP_URL || 'https://carmen.cristianvieracruz.es';
 const mediaToolsAppUrl =
   process.env.MEDIA_TOOLS_APP_URL || 'https://mediatools.cristianvieracruz.es';
 const mediaToolsApiFallback =
@@ -161,6 +162,11 @@ export const config = {
       baseUrl: resolveApiBase(process.env.EASYOUT_API_BASE, easyoutAppUrl, 'http://localhost:8000/api'),
       token: process.env.EASYOUT_TOKEN || '',
       appUrl: easyoutAppUrl,
+    },
+    carmen: {
+      baseUrl: resolveApiBase(process.env.CARMEN_API_BASE, carmenAppUrl, 'http://localhost:4055/api'),
+      token: process.env.CARMEN_TOKEN || '',
+      appUrl: carmenAppUrl,
     },
     mediatools: {
       apiBase: resolveApiBase(process.env.MEDIA_TOOLS_API_BASE, mediaToolsAppUrl, mediaToolsApiFallback),

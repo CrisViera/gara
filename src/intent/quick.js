@@ -102,6 +102,9 @@ export function inferOpenTarget(text) {
   if (/easyout|disponible|gastos?|dinero|cashflow|calendario de gastos/.test(t)) {
     return { app: 'easyout', screen: 'home' };
   }
+  if (isCarmenAppOpen(t) && !isCarmenFileQuery(t)) {
+    return { app: 'carmen', screen: 'home' };
+  }
   if (/fck|examen|uned|asignatura/.test(t)) {
     return { app: 'fck', screen: 'home' };
   }
@@ -368,7 +371,59 @@ export function inferQuickAction(text, mem, opts = {}) {
   const easyout = inferEasyout(text);
   if (easyout) return easyout;
 
+  const carmen = inferCarmen(text);
+  if (carmen) return carmen;
+
   return inferUsualIntent(text, mem);
+}
+
+function isCarmenAppOpen(t) {
+  return /\bcarmen\b|archivos del pc|archivos del ordenador|mis archivos|\bel windows\b/.test(t);
+}
+
+function isCarmenScope(t) {
+  return (
+    /\b(en carmen|en el pc|del pc|en windows|en el ordenador)\b/.test(t) ||
+    /\bcarmen\b/.test(t)
+  );
+}
+
+function isCarmenFileQuery(t) {
+  return (
+    /(busca|buscame|encuentra|donde esta|trae)/.test(t) ||
+    /(factura|contrato|\bpdf\b|fotos?|documento)/.test(t) ||
+    (/\barchivo\b/.test(t) && !/mis archivos|archivos del/.test(t))
+  );
+}
+
+function carmenSearchQuery(text) {
+  return String(text || '')
+    .replace(
+      /\b(en carmen|en el pc|del pc|en windows|en el ordenador|buscame|busca|encuentra|donde esta|trae|ensename|muestrame|el archivo|abre(me)? ese)\b/gi,
+      ' ',
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function inferCarmen(text) {
+  const t = foldText(text);
+  if (!t) return null;
+
+  if (/(esta encendido|esta el pc|pc en linea|pc online|carmen.{0,24}conectad|el pc esta|conectad[oa].{0,12}(el )?pc)/.test(t)) {
+    return { tool: 'carmen_pc_status', args: {} };
+  }
+  if (/(que carpetas|carpetas del pc|que ve carmen|que hay en carmen)/.test(t) && !/busca/.test(t)) {
+    return { tool: 'carmen_list_folders', args: {} };
+  }
+
+  if (isOpenCue(t) && !isCarmenFileQuery(t)) return null;
+  if (!isCarmenScope(t)) return null;
+  if (!isCarmenFileQuery(t) && !/(ensename|muestrame|abre(me)? ese)/.test(t)) return null;
+
+  const q = carmenSearchQuery(text);
+  if (q.length >= 2) return { tool: 'carmen_search', args: { q } };
+  return { tool: 'carmen_list_folders', args: {} };
 }
 
 function inferEasyout(text) {

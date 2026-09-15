@@ -56,6 +56,10 @@ export const TOOL_LABELS = {
   easyout_get_available: 'consultar Easyout',
   easyout_add_expense: 'apuntar un gasto',
   easyout_add_income: 'apuntar un ingreso',
+  carmen_pc_status: 'consultar el PC de Carmen',
+  carmen_list_folders: 'ver carpetas de Carmen',
+  carmen_search: 'buscar en el PC',
+  carmen_open_file: 'abrir un archivo de Carmen',
   ask_clarification: 'pedir aclaración',
   request_location: 'pedir tu ubicación',
   gara_set_reminder: 'crear un aviso',
@@ -145,6 +149,7 @@ export function toolApp(name) {
   if (String(name || '').startsWith('questly_')) return 'Questly';
   if (String(name || '').startsWith('fck_')) return 'FCK BORING STUDY';
   if (String(name || '').startsWith('easyout_')) return 'Easyout';
+  if (String(name || '').startsWith('carmen_')) return 'Carmen';
   if (String(name || '').startsWith('mediatools_')) return 'Media Tools';
   return 'Gara';
 }
@@ -157,6 +162,7 @@ export function toolAppKey(name) {
   if (String(name || '').startsWith('questly_')) return 'questly';
   if (String(name || '').startsWith('fck_')) return 'fck';
   if (String(name || '').startsWith('easyout_')) return 'easyout';
+  if (String(name || '').startsWith('carmen_')) return 'carmen';
   if (String(name || '').startsWith('mediatools_')) return 'mediatools';
   return 'gara';
 }
@@ -164,6 +170,7 @@ export function toolAppKey(name) {
 export function phaseLabel(toolName) {
   if (!toolName) return 'Pensando…';
   if (toolName === 'open_app') return 'Preparando el enlace…';
+  if (toolName === 'carmen_open_file') return 'Preparando el archivo…';
   if (String(toolName || '').startsWith('mediatools_convert')) return 'Convirtiendo en Media Tools…';
   if (toolName === 'ask_clarification') return 'Pensando…';
   if (toolName === 'request_location') return 'Pidiendo ubicación…';

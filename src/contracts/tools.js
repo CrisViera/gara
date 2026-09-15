@@ -66,14 +66,14 @@ export const TOOLS = [
       properties: {
         app: {
           type: 'string',
-          enum: ['mindra', 'igym', 'quefalta', 'musametrica', 'questly', 'mediatools', 'fck', 'easyout'],
+          enum: ['mindra', 'igym', 'quefalta', 'musametrica', 'questly', 'mediatools', 'fck', 'easyout', 'carmen'],
           description:
-            'App a abrir. Emociones → mindra. Despensa → quefalta. Gym → igym. Estudio/exámenes UNED → fck. Dinero/gastos → easyout.',
+            'App a abrir. Emociones → mindra. Despensa → quefalta. Gym → igym. Estudio/exámenes UNED → fck. Dinero/gastos → easyout. Archivos del PC Windows → carmen.',
         },
         screen: {
           type: ['string', 'null'],
           description:
-            'Pantalla opcional. Mindra: emotions, notes… iGym: nutricion, entrenamiento. FCK: home/subjects. Easyout: home. Default home.',
+            'Pantalla opcional. Mindra: emotions, notes… iGym: nutricion, entrenamiento. FCK: home/subjects. Easyout: home. Carmen: home. Default home.',
         },
         subject_id: {
           type: ['string', 'null'],
@@ -1626,6 +1626,64 @@ export const TOOLS = [
         amount: { type: ['number', 'null'], description: 'Importe en euros (positivo)' },
         description: { type: ['string', 'null'], description: 'Concepto del ingreso' },
         booked_at: { type: ['string', 'null'], description: 'Fecha ISO YYYY-MM-DD opcional' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'carmen_pc_status',
+    app: 'carmen',
+    autonomy: 'auto',
+    description:
+      'Dice si el PC de Carmen está en línea. «está el PC encendido», «Carmen está conectada».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'carmen_list_folders',
+    app: 'carmen',
+    autonomy: 'auto',
+    description:
+      'Lista las carpetas permitidas del PC en Carmen. «qué carpetas hay en el PC», «qué ve Carmen».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'carmen_search',
+    app: 'carmen',
+    autonomy: 'auto',
+    description:
+      'Busca archivos en el PC Windows vía Carmen. «busca las facturas de marzo en el PC», «encuentra el contrato en Carmen». Obligatorio: q.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        q: { type: ['string', 'null'], description: 'Qué buscar (nombre, tipo o descripción)' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'carmen_open_file',
+    app: 'carmen',
+    autonomy: 'auto',
+    description:
+      'Prepara un enlace para ver o traer un archivo del PC vía Carmen. Usa root y path de un resultado de carmen_search. «ábreme ese PDF», «tráeme el contrato».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        root: { type: ['string', 'null'], description: 'Id de carpeta raíz de Carmen' },
+        path: { type: ['string', 'null'], description: 'Ruta relativa del archivo' },
+        download: { type: ['boolean', 'null'], description: 'true para descargar; false para ver' },
       },
       required: [],
     },
