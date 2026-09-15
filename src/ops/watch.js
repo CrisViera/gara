@@ -70,7 +70,7 @@ export async function maybeNotifyOps({
     const fingerprint = toneFingerprint(
       'crowdsec',
       tone,
-      `${dash?.alertsToday || 0}:${local}:${dash?.motor?.ok ? 'up' : 'down'}`,
+      `${dash?.alertsToday || 0}:${local}:${dash?.motor?.ok ? 'up' : 'down'}:${dash?.bouncer?.ok === false ? 'bouncer-down' : 'bouncer-ok'}`,
     );
     if (shouldNotifyTone(state.crowdsec, tone, fingerprint, now)) {
       await notify({

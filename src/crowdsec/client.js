@@ -1,19 +1,21 @@
 import { config } from '../config.js';
+import { addAllow, isAllowlisted, listAllow, removeAllow } from './allowlist.js';
+import { crowdsecAsk } from './ask.js';
+import { crowdsecBlockers } from './blockers.js';
 import { crowdsecTone } from '../ops/tone.js';
+import {
+  buildDayTimeline,
+  buildRepeatOffenders,
+  countryName,
+  normalizeIp,
+  scenarioKind,
+} from './stats.js';
 
-const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
-const IPV6 = /^[0-9a-f:]+$/i;
+export { normalizeIp };
 
 let watcherToken = '';
 let watcherUntil = 0;
 let dashboardCache = { at: 0, data: null };
-
-export function normalizeIp(raw) {
-  const value = String(raw || '').trim().replace(/^\[|\]$/g, '');
-  if (IPV4.test(value)) return value;
-  if (value.includes(':') && IPV6.test(value) && value.length >= 3) return value;
-  return '';
-}
 
 export function extrasOriginBucket(origin) {
   const o = String(origin || '').toLowerCase();
@@ -46,12 +48,17 @@ export function filterAlertsToday(alerts = [], now = new Date()) {
 
 export function presentAlert(alert) {
   const source = alert?.source || {};
+  const countryCode = source.cn || source.Country || '';
   return {
     id: alert?.id || null,
     ip: source.value || source.ip || '',
     scenario: alert?.scenario || '',
+    kind: scenarioKind(alert?.scenario),
     message: alert?.message || '',
     at: alert?.start_at || alert?.created_at || '',
+    countryCode,
+    country: countryName(countryCode),
+    asName: source.as_name || source.asname || '',
   };
 }
 
@@ -161,6 +168,10 @@ async function watcherAuth() {
   return watcherToken;
 }
 
+export function crowdsecLapi(path, opts) {
+  return lapi(path, opts);
+}
+
 export async function crowdsecPing() {
   if (!crowdsecConfigured()) {
     return { ok: false, mode: '', configured: false };
@@ -187,6 +198,10 @@ export async function crowdsecDashboard({ force = false } = {}) {
       alertsToday: 0,
       recentAlerts: [],
       recentBans: [],
+      timeline: [],
+      offenders: [],
+      allowlist: [],
+      bouncer: { ok: null, detail: '', items: [] },
       mensaje: 'CrowdSec no está conectado. Falta CROWDSEC_LAPI_URL y la clave en el .env de Gara.',
     };
     data.tone = crowdsecTone(data);
@@ -196,19 +211,20 @@ export async function crowdsecDashboard({ force = false } = {}) {
     return dashboardCache.data;
   }
   let reachable = false;
-  const [decisions, alerts] = await Promise.all([
+  const [decisions, alerts, allowlist] = await Promise.all([
     lapi('/v1/decisions').then((d) => {
       reachable = true;
       return d;
     }).catch(() => []),
-    lapi('/v1/alerts?limit=80').then((d) => {
+    lapi('/v1/alerts?limit=200').then((d) => {
       reachable = true;
       return d;
     }).catch(() => []),
+    listAllow({ lapi }).catch(() => []),
   ]);
   const list = Array.isArray(decisions) ? decisions : [];
   const alertList = Array.isArray(alerts) ? alerts : [];
-  const today = filterAlertsToday(alertList);
+  const today = filterAlertsToday(alertList).map(presentAlert);
   const bans = summarizeDecisions(list);
   const localish = list
     .filter((d) => {
@@ -226,14 +242,19 @@ export async function crowdsecDashboard({ force = false } = {}) {
       : '',
     configured: true,
   };
+  const bouncer = await crowdsecBlockers({ motorOk: reachable });
   const data = {
     configured: true,
     canWrite: crowdsecCanWrite(),
     motor,
     bans,
     alertsToday: today.length,
-    recentAlerts: today.slice(0, 30).map(presentAlert),
+    recentAlerts: today.slice(0, 30),
     recentBans: localish,
+    timeline: buildDayTimeline(today),
+    offenders: buildRepeatOffenders(today),
+    allowlist,
+    bouncer,
     mensaje: motor.ok
       ? `CrowdSec activo. ${bans.total} bans, ${today.length} alertas hoy.`
       : 'No pude hablar con CrowdSec. Revisa la URL y las claves.',
@@ -251,13 +272,17 @@ export async function crowdsecLookup(ip) {
   const found = await lapi(`/v1/decisions?ip=${encodeURIComponent(value)}`).catch(() => []);
   const list = Array.isArray(found) ? found.map(presentDecision) : [];
   const banned = list.length > 0;
+  const allowlisted = isAllowlisted(value);
   return {
     ip: value,
     banned,
+    allowlisted,
     decisions: list,
-    mensaje: banned
-      ? `**${value}** está bloqueada (${list.length} decisión${list.length === 1 ? '' : 'es'}).`
-      : `**${value}** no está en los bans activos.`,
+    mensaje: allowlisted
+      ? `**${value}** está en la lista blanca. No la bloquees.`
+      : banned
+        ? `**${value}** está bloqueada (${list.length} decisión${list.length === 1 ? '' : 'es'}).`
+        : `**${value}** no está en los bans activos.`,
   };
 }
 
@@ -284,6 +309,9 @@ export async function crowdsecBan(ip, { duration = '4h', reason = 'manual Gara' 
   }
   if (!crowdsecCanWrite()) {
     throw new Error('Para bloquear hace falta la cuenta máquina de CrowdSec (CROWDSEC_MACHINE_ID).');
+  }
+  if (isAllowlisted(value)) {
+    throw new Error(`${value} está en la lista blanca. Quítala de ahí si de verdad quieres bloquearla.`);
   }
   const dur = String(duration || '4h').trim() || '4h';
   const now = new Date();
@@ -321,4 +349,33 @@ export async function crowdsecBan(ip, { duration = '4h', reason = 'manual Gara' 
     duration: dur,
     mensaje: `He bloqueado **${value}** en CrowdSec (${dur}).`,
   };
+}
+
+export async function crowdsecAllowAdd(raw, { note = '' } = {}) {
+  const result = await addAllow(raw, { note, lapi });
+  if (crowdsecCanWrite() && normalizeIp(result.value)) {
+    await crowdsecUnban(result.value).catch(() => null);
+  }
+  invalidateCache();
+  return result;
+}
+
+export async function crowdsecAllowRemove(raw) {
+  const result = await removeAllow(raw, { lapi });
+  invalidateCache();
+  return result;
+}
+
+export async function crowdsecAskAbout({ kind = '', value = '', question = '' } = {}) {
+  const ip = normalizeIp(value);
+  const lookup = ip ? await crowdsecLookup(ip).catch(() => null) : null;
+  const dash = await crowdsecDashboard().catch(() => ({ recentAlerts: [] }));
+  const inferred = kind || (ip ? 'ip' : value ? 'scenario' : 'general');
+  return crowdsecAsk({
+    kind: inferred,
+    value: value || ip || '',
+    question,
+    lookup,
+    alerts: dash.recentAlerts || [],
+  });
 }

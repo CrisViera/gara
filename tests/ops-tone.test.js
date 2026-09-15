@@ -35,6 +35,16 @@ test('crowdsecTone: idle, ok, alerta, advertencia y urgencia', () => {
     crowdsecTone({ configured: true, motor: { ok: false }, alertsToday: 0, bans: {} }).level,
     'critical',
   );
+  assert.equal(
+    crowdsecTone({
+      configured: true,
+      motor: { ok: true },
+      alertsToday: 0,
+      bans: {},
+      bouncer: { ok: false, detail: 'El bouncer no recoge los bans.' },
+    }).level,
+    'warning',
+  );
 });
 
 test('openaiTone marca pico de gasto', () => {

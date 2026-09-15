@@ -365,6 +365,18 @@ export async function banCrowdsecIp(ip, { duration = '4h', reason = '' } = {}) {
   return request('/api/crowdsec/ip', { method: 'POST', body: { ip, duration, reason } })
 }
 
+export async function addCrowdsecAllow(value, note = '') {
+  return request('/api/crowdsec/allowlist', { method: 'POST', body: { value, note } })
+}
+
+export async function removeCrowdsecAllow(value) {
+  return request('/api/crowdsec/allowlist', { method: 'DELETE', body: { value } })
+}
+
+export async function askCrowdsec({ kind = '', value = '', question = '' } = {}) {
+  return request('/api/crowdsec/ask', { method: 'POST', body: { kind, value, question } })
+}
+
 export async function exportAnalyticsCsv(days = 30) {
   const res = await fetch(`/api/analytics/export?days=${days}`, {
     headers: headers(),

@@ -30,6 +30,13 @@ export function crowdsecTone(data = {}) {
       detail: `${alerts} alertas hoy y ${local} bans locales o manuales.`,
     };
   }
+  if (data.bouncer?.ok === false) {
+    return {
+      level: 'warning',
+      title: 'Advertencia: el cortafuegos no recoge los bans',
+      detail: data.bouncer.detail || 'El motor responde, pero el bouncer no está aplicando las decisiones.',
+    };
+  }
   if (alerts >= 8 || local >= 2) {
     return {
       level: 'warning',
