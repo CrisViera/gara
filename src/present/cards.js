@@ -39,6 +39,8 @@ function cardType(tool, action) {
   if (tool === 'musametrica_list_recent_poems' || tool === 'musametrica_create_poem' || tool === 'musametrica_get_poem' || tool === 'musametrica_revise_poem') return 'poem';
   if (String(tool || '').startsWith('mediatools_')) return 'media';
   if (String(tool || '').startsWith('carmen_')) return 'generic';
+  if (String(tool || '').startsWith('crowdsec_')) return 'generic';
+  if (String(tool || '').startsWith('openai_')) return 'generic';
   if (tool === 'mindra_list_notes' || tool === 'mindra_create_note' || tool === 'mindra_thought_record' || tool === 'mindra_couple_task' || tool === 'mindra_couple_plan' || tool === 'mindra_intimacy') return 'emotion';
   return 'generic';
 }

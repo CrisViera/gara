@@ -368,6 +368,12 @@ export function inferQuickAction(text, mem, opts = {}) {
   const yt = inferYoutubeConversion(text);
   if (yt) return { tool: 'mediatools_convert_youtube', args: yt };
 
+  const openai = inferOpenaiSpend(text);
+  if (openai) return openai;
+
+  const crowdsec = inferCrowdsec(text);
+  if (crowdsec) return crowdsec;
+
   const easyout = inferEasyout(text);
   if (easyout) return easyout;
 
@@ -404,6 +410,50 @@ function carmenSearchQuery(text) {
     )
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function extractIp(text) {
+  const m = String(text || '').match(/\b(\d{1,3}(?:\.\d{1,3}){3})\b/);
+  return m ? m[1] : '';
+}
+
+function isCrowdsecTalk(t) {
+  return /\bcrowd\s?sec\b|\bcrowsec\b|\bbaneos?\b|\bbans\b|\bips? bloquead|\bips? banead|seguridad del (vps|servidor)|alertas (de seguridad|crowd)/.test(
+    t,
+  );
+}
+
+function inferCrowdsec(text) {
+  const t = foldText(text);
+  if (!t) return null;
+  const ip = extractIp(text);
+  if (/(desbloquea|quita el ban|unban|quita(le)? el bloqueo)/.test(t) && (ip || isCrowdsecTalk(t))) {
+    return { tool: 'crowdsec_unban', args: ip ? { ip } : {} };
+  }
+  if (/(bloquea|banea|banear)\b/.test(t) && (ip || isCrowdsecTalk(t)) && !/desbloquea/.test(t)) {
+    let duration = '4h';
+    if (/7\s*d|una semana/.test(t)) duration = '7d';
+    else if (/24\s*h|un dia/.test(t)) duration = '24h';
+    else if (/1\s*h|una hora/.test(t)) duration = '1h';
+    return { tool: 'crowdsec_ban', args: ip ? { ip, duration } : { duration } };
+  }
+  if (ip && /(bloquead|banead|en crowd|esta esa ip|mir[ae] esa ip)/.test(t)) {
+    return { tool: 'crowdsec_lookup', args: { ip } };
+  }
+  if (!isCrowdsecTalk(t)) return null;
+  if (ip) return { tool: 'crowdsec_lookup', args: { ip } };
+  return { tool: 'crowdsec_status', args: {} };
+}
+
+function inferOpenaiSpend(text) {
+  const t = foldText(text);
+  if (!t) return null;
+  if (!/\bopenai\b|gasto de la api|coste[s]? de (openai|la api)|consumo de (la )?api/.test(t)) return null;
+  if (/easyout/.test(t)) return null;
+  let days = 30;
+  if (/\b7\s*dias\b|esta semana/.test(t)) days = 7;
+  if (/\b90\s*dias\b|tres meses/.test(t)) days = 90;
+  return { tool: 'openai_costs', args: { days } };
 }
 
 function inferCarmen(text) {

@@ -3,6 +3,7 @@ import express from 'express';
 import { readFileSync } from 'node:fs';
 import { createServer as createHttpsServer } from 'node:https';
 import { config } from './config.js';
+import { corsOriginDelegate } from './lib/cors.js';
 import { authStatus } from './auth/index.js';
 import { validateStartup } from './startup/validate.js';
 import { startScheduler } from './scheduler/index.js';
@@ -10,10 +11,14 @@ import chatRouter from './routes/chat.js';
 import identityRouter from './routes/identity.js';
 import downloadsRouter from './routes/downloads.js';
 import analyticsRouter from './routes/analytics.js';
+import crowdsecRouter from './routes/crowdsec.js';
+import openaiCostsRouter from './routes/openaiCosts.js';
 import mediaRouter from './routes/media.js';
+import { crowdsecConfigured } from './crowdsec/client.js';
+import { openaiAdminConfigured } from './openai/costs.js';
 
 const app = express();
-app.use(cors());
+app.use(cors({ origin: corsOriginDelegate(process.env.CORS_ORIGINS) }));
 app.use(express.json({ limit: '22mb' }));
 app.use((req, res, next) => {
   const start = Date.now();
@@ -73,6 +78,8 @@ app.get('/health', async (_req, res) => {
     llmProvider: config.llmProvider,
     hasGroqKey: Boolean(config.llmApiKey),
     auth: authStatus(),
+    crowdsec: { configured: crowdsecConfigured() },
+    openaiCosts: { configured: openaiAdminConfigured() },
     apps,
   });
 });
@@ -81,6 +88,8 @@ app.use('/api', identityRouter);
 app.use('/api', chatRouter);
 app.use('/api', downloadsRouter);
 app.use('/api', analyticsRouter);
+app.use('/api', crowdsecRouter);
+app.use('/api', openaiCostsRouter);
 app.use('/api', mediaRouter);
 
 function listen(server, proto) {

@@ -6,6 +6,7 @@ export function isReadOnlyTool(toolName) {
     return true;
   }
   if (String(tool).startsWith('carmen_')) return true;
+  if (tool === 'crowdsec_status' || tool === 'crowdsec_lookup' || tool === 'openai_costs') return true;
   // Lecturas: get/query/list_* — no add_to_list / remove_from_list
   if (/(^|_)(get|query)_/.test(tool) || /_(get|query)_/.test(tool)) return true;
   if (/(^|_)list_/.test(tool)) return true;
@@ -24,6 +25,8 @@ function appLabelFromTool(tool = '') {
   if (app === 'fck') return 'FCK';
   if (app === 'easyout') return 'Easyout';
   if (app === 'carmen') return 'Carmen';
+  if (app === 'crowdsec') return 'CrowdSec';
+  if (app === 'openai') return 'OpenAI';
   return 'la app';
 }
 

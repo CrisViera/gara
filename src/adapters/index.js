@@ -87,6 +87,13 @@ import {
   carmenSearch,
   carmenOpenFile,
 } from './carmen.js';
+import {
+  crowdsecStatus,
+  crowdsecSearchIp,
+  crowdsecRemoveBan,
+  crowdsecAddBan,
+} from './crowdsec.js';
+import { openaiCostsStatus } from './openaiCosts.js';
 import { getTurnContext } from '../orchestrator/turnContext.js';
 import { parseConversionIntent } from '../intent/mediaConvert.js';
 import {
@@ -1093,6 +1100,21 @@ export const adapters = {
   },
   async carmen_open_file(args) {
     return carmenOpenFile(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async crowdsec_status() {
+    return crowdsecStatus();
+  },
+  async crowdsec_lookup(args) {
+    return crowdsecSearchIp(args);
+  },
+  async crowdsec_unban(args) {
+    return crowdsecRemoveBan(args);
+  },
+  async crowdsec_ban(args) {
+    return crowdsecAddBan(args);
+  },
+  async openai_costs(args) {
+    return openaiCostsStatus(args);
   },
 };
 

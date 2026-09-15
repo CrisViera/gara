@@ -111,7 +111,31 @@ EASYOUT_TOKEN=
 CARMEN_API_BASE=https://carmen.cristianvieracruz.es/api
 CARMEN_APP_URL=https://carmen.cristianvieracruz.es
 CARMEN_TOKEN=
+
+# CORS de casa (https://*.cristianvieracruz.es + localhost). Extra opcional:
+# CORS_ORIGINS=
+
+# CrowdSec — panel Seguridad (desde el contenedor usa host.docker.internal).
+# CROWDSEC_LAPI_URL=http://host.docker.internal:8080
+# CROWDSEC_LAPI_KEY=
+# CROWDSEC_MACHINE_ID=
+# CROWDSEC_MACHINE_PASSWORD=
+
+# Costs API de OpenAI (panel de gasto). NO uses la clave del chat.
+# OPENAI_ADMIN_KEY=
+# OPENAI_ORG_ID=
 ```
+
+Gara no trae Lid-IA ni el calendario de commits. Sí incluye CrowdSec y el gasto de OpenAI. Quien ya tiene `analytics` lo ve; si no:
+
+```bash
+node scripts/grant-capability.js tu@email.com analytics
+# o por piezas:
+node scripts/grant-capability.js tu@email.com crowdsec
+node scripts/grant-capability.js tu@email.com openai
+```
+
+La LAPI de CrowdSec tiene que ser alcanzable desde `gara_backend_prod`. Si solo escucha en `127.0.0.1:8080`, el contenedor no entra: o `listen_uri: 0.0.0.0:8080` con el puerto cerrado al WAN, o un bouncer `cscli bouncers add gara`.
 
 ### Montar en Jenkins
 

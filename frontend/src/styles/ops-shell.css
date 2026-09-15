@@ -1,0 +1,431 @@
+.ops-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  width: 100%;
+  max-width: 100%;
+  padding: clamp(1rem, 2.5vw, 2rem) clamp(1rem, 3vw, 2.75rem)
+    calc(clamp(1.5rem, 3vw, 2.5rem) + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+  color: var(--ink);
+  font-family: var(--font-body);
+}
+
+.ops-shell .head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1.25rem;
+  margin: 0 0 1.25rem;
+}
+
+.ops-shell .head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.45rem, 2.2vw, 1.85rem);
+  font-weight: 700;
+}
+
+.ops-shell .sub {
+  margin: 0.35rem 0 0;
+  color: var(--ink-soft);
+  font-size: clamp(0.9rem, 1.2vw, 1rem);
+}
+
+.ops-shell .head-actions {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.ops-shell .updated {
+  font-size: 0.78rem;
+  color: var(--mist);
+  white-space: nowrap;
+}
+
+.ops-shell .range,
+.ops-shell .close,
+.ops-shell .ghost-btn,
+.ops-shell .tab,
+.ops-shell .primary {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--ink);
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.ops-shell .ghost-btn,
+.ops-shell .close {
+  min-width: 2.75rem;
+  height: 2.75rem;
+}
+
+.ops-shell .ghost-btn:disabled,
+.ops-shell .primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ops-shell .primary {
+  background: var(--sea-soft);
+  border-color: var(--sea);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--sea) 22%, transparent);
+}
+
+.ops-shell .tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 1.25rem;
+}
+
+.ops-shell .tab.on {
+  background: var(--sea-soft);
+  border-color: var(--sea);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--sea) 22%, transparent);
+}
+
+.ops-shell .kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+  gap: clamp(0.75rem, 1.5vw, 1.1rem);
+  margin: 0 0 1.25rem;
+}
+
+.ops-shell .kpi {
+  padding: clamp(1rem, 1.8vw, 1.35rem) clamp(1rem, 2vw, 1.5rem);
+  min-height: clamp(5.5rem, 10vw, 7rem);
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius-card) + 2px);
+  background: var(--sea-soft);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.45rem;
+  transition:
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.3s ease;
+}
+
+.ops-shell .kpi:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--sea) 20%, transparent);
+}
+
+.ops-shell .kpi .k,
+.ops-shell .kpi .hint {
+  display: block;
+  font-size: clamp(0.78rem, 1.1vw, 0.92rem);
+  color: var(--mist);
+}
+
+.ops-shell .kpi strong {
+  display: block;
+  font-size: clamp(1.45rem, 2.8vw, 2.15rem);
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-shell .kpi .dot {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: var(--mist);
+  vertical-align: 0.08rem;
+}
+
+.ops-shell .kpi[data-tone='ok'] .dot {
+  background: #2d7a4f;
+}
+
+.ops-shell .kpi[data-tone='warn'] .dot {
+  background: #c4554a;
+}
+
+.ops-shell .empty-banner,
+.ops-shell .state,
+.ops-shell .error {
+  margin: 0 0 1.25rem;
+  padding: clamp(0.85rem, 1.5vw, 1.1rem) clamp(1rem, 2vw, 1.35rem);
+  border-radius: calc(var(--radius-card) + 2px);
+  border: 1px dashed color-mix(in srgb, var(--sea) 45%, var(--line));
+  background: color-mix(in srgb, var(--sea-soft) 65%, var(--surface));
+  color: var(--ink-soft);
+  font-size: clamp(0.88rem, 1.1vw, 0.98rem);
+  line-height: 1.45;
+}
+
+.ops-shell .error {
+  border-style: solid;
+  color: color-mix(in srgb, #c4554a 90%, var(--ink));
+}
+
+.ops-shell .panel {
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius-card) + 2px);
+  background: var(--surface);
+  padding: clamp(1rem, 2vw, 1.5rem) clamp(1rem, 2.2vw, 1.65rem);
+  margin: 0 0 1.25rem;
+  min-width: 0;
+}
+
+.ops-shell .panel:hover {
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--sea) 12%, transparent);
+}
+
+.ops-shell .panel h3 {
+  margin: 0 0 0.85rem;
+  font-size: clamp(1rem, 1.4vw, 1.15rem);
+  font-weight: 800;
+}
+
+.ops-shell .row {
+  display: flex;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  margin: 0 0 0.65rem;
+}
+
+.ops-shell input,
+.ops-shell select {
+  flex: 1;
+  min-width: 8rem;
+  min-height: 2.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  padding: 0.5rem 0.85rem;
+  font: inherit;
+}
+
+.ops-shell .list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ops-shell .list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  font-size: 0.95rem;
+  min-width: 0;
+}
+
+.ops-shell .list li span,
+.ops-shell .list li em {
+  color: var(--ink-soft);
+  font-style: normal;
+}
+
+.ops-shell .split {
+  margin: -0.5rem 0 1.15rem;
+  color: var(--mist);
+  font-size: 0.88rem;
+}
+
+.ops-shell .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: -0.35rem 0 1.15rem;
+}
+
+.ops-shell .chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+
+.ops-shell .chip strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.ops-shell .result {
+  margin: 0.35rem 0 0.85rem;
+  padding: 0.85rem 1rem;
+  border-radius: calc(var(--radius-card) + 2px);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--sea-soft) 55%, var(--surface));
+}
+
+.ops-shell .result h4 {
+  margin: 0 0 0.35rem;
+  font-size: 1.05rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-shell .result p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.ops-shell .result.banned {
+  border-color: color-mix(in srgb, #c4554a 40%, var(--line));
+  background: color-mix(in srgb, #c4554a 8%, var(--surface));
+}
+
+.ops-shell .result.clear {
+  border-color: color-mix(in srgb, #2d7a4f 35%, var(--line));
+  background: color-mix(in srgb, #2d7a4f 8%, var(--surface));
+}
+
+.ops-shell .list li.tap {
+  cursor: pointer;
+  border-radius: 0.55rem;
+  padding-left: 0.35rem;
+  padding-right: 0.35rem;
+  margin: 0 -0.35rem;
+}
+
+.ops-shell .list li.tap:hover {
+  background: color-mix(in srgb, var(--sea-soft) 70%, transparent);
+}
+
+.ops-shell .list li span.grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-shell .empty-inline {
+  margin: 0;
+  color: var(--mist);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.ops-shell .toast {
+  margin: 0.35rem 0 0;
+  color: var(--sea-deep);
+  font-weight: 700;
+}
+
+.ops-shell .bars {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.ops-shell .bars li {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 8rem) minmax(0, 1fr) 4.4rem;
+  gap: 0.55rem;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+.ops-shell .track {
+  height: 0.7rem;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--line) 70%, transparent);
+  overflow: hidden;
+}
+
+.ops-shell .track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--sea-deep), var(--sea));
+}
+
+.ops-shell .bars strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-shell .cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1.25rem;
+}
+
+.ops-shell .pager {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 0.85rem;
+  color: var(--mist);
+  font-size: 0.88rem;
+}
+
+.ops-shell-enter-active,
+.ops-shell-leave-active {
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ops-shell-enter-from,
+.ops-shell-leave-to {
+  opacity: 0;
+}
+
+html[data-theme='dark'] .ops-shell {
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+}
+
+html[data-theme='dark'] .ops-shell .kpi {
+  background: color-mix(in srgb, var(--sea-soft) 35%, var(--surface));
+}
+
+html[data-theme='dark'] .ops-shell .panel {
+  background: color-mix(in srgb, var(--surface) 96%, black);
+}
+
+@media (max-width: 720px) {
+  .ops-shell .kpis {
+    grid-template-columns: 1fr;
+  }
+
+  .ops-shell .bars li {
+    grid-template-columns: 1fr auto;
+  }
+
+  .ops-shell .track {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ops-shell,
+  .ops-shell .kpi {
+    transition: none;
+  }
+
+  .ops-shell .kpi:hover {
+    transform: none;
+  }
+}

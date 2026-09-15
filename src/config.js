@@ -125,6 +125,14 @@ export const config = {
   maxAttachmentBytes: Number(process.env.GARA_MAX_ATTACHMENT_BYTES || 20 * 1024 * 1024),
   tlsCert: process.env.GARA_TLS_CERT || '',
   tlsKey: process.env.GARA_TLS_KEY || '',
+  crowdsec: {
+    lapiUrl: String(process.env.CROWDSEC_LAPI_URL || '').replace(/\/$/, ''),
+    apiKey: process.env.CROWDSEC_LAPI_KEY || '',
+    machineId: process.env.CROWDSEC_MACHINE_ID || '',
+    password: process.env.CROWDSEC_MACHINE_PASSWORD || '',
+  },
+  openaiAdminKey: process.env.OPENAI_ADMIN_KEY?.trim() || '',
+  openaiOrgId: process.env.OPENAI_ORG_ID?.trim() || '',
   apps: {
     mindra: {
       baseUrl: resolveApiBase(process.env.MINDRA_API_BASE, mindraAppUrl, 'http://localhost:8001/api'),

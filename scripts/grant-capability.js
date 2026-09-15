@@ -2,7 +2,7 @@
 /**
  * Otorga una capability a un usuario por email (persistido en identity.json).
  * Uso: node scripts/grant-capability.js email@dominio.com [capability]
- * Capabilities: analytics | analytics:product | analytics:ops | analytics:users
+ * Capabilities: analytics | analytics:product | analytics:ops | analytics:users | crowdsec | openai
  */
 import { grantCapability } from '../src/identity/store.js';
 import { CAPABILITIES } from '../src/identity/capabilities.js';

@@ -339,6 +339,28 @@ export async function fetchAnalyticsDashboard(days = 30) {
   return request(`/api/analytics/dashboard?days=${days}`)
 }
 
+export async function fetchCrowdsecDashboard() {
+  return request('/api/crowdsec/dashboard')
+}
+
+export async function fetchOpenaiCosts(days = 30, refresh = false) {
+  const q = new URLSearchParams({ days: String(days) })
+  if (refresh) q.set('refresh', '1')
+  return request(`/api/openai/costs?${q}`)
+}
+
+export async function lookupCrowdsecIp(ip) {
+  return request(`/api/crowdsec/ip?ip=${encodeURIComponent(ip)}`)
+}
+
+export async function unbanCrowdsecIp(ip) {
+  return request('/api/crowdsec/ip', { method: 'DELETE', body: { ip } })
+}
+
+export async function banCrowdsecIp(ip, { duration = '4h', reason = '' } = {}) {
+  return request('/api/crowdsec/ip', { method: 'POST', body: { ip, duration, reason } })
+}
+
 export async function exportAnalyticsCsv(days = 30) {
   const res = await fetch(`/api/analytics/export?days=${days}`, {
     headers: headers(),

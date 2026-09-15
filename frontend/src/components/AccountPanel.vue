@@ -28,6 +28,9 @@ const emit = defineEmits([
   'delete-account',
   'save-device-prefs',
   'preview-voice',
+  'show-security',
+  'show-analytics',
+  'show-openai',
 ])
 const auth = useAuth()
 const { goOlivito } = useOlivitoNav()
@@ -599,6 +602,30 @@ async function logout() {
           <p class="hint">Juegos de mesa con dados (Olivito). Secundario respecto a Gara.</p>
           <div class="legal-links">
             <button type="button" class="linkish" @click="openOlivito">Abrir juegos de mesa</button>
+            <button
+              v-if="auth.canViewAnalytics"
+              type="button"
+              class="linkish"
+              @click="emit('close'); emit('show-analytics')"
+            >
+              Analíticas
+            </button>
+            <button
+              v-if="auth.canViewCrowdsec"
+              type="button"
+              class="linkish"
+              @click="emit('close'); emit('show-security')"
+            >
+              Seguridad CrowdSec
+            </button>
+            <button
+              v-if="auth.canViewOpenaiSpend"
+              type="button"
+              class="linkish"
+              @click="emit('close'); emit('show-openai')"
+            >
+              Gasto OpenAI
+            </button>
           </div>
         </details>
       </section>

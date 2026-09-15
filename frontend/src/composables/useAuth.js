@@ -13,6 +13,8 @@ import { setConversationOwner } from './useConversations.js'
 import {
   userHasCapability,
   userHasAnyAnalytics,
+  userHasCrowdsec,
+  userHasOpenaiSpend,
   canAccessAnalyticsSection,
   normalizeCapabilities,
   CAPABILITIES,
@@ -51,6 +53,8 @@ function applySession(data) {
 }
 
 const canViewAnalytics = computed(() => userHasAnyAnalytics(user.value))
+const canViewCrowdsec = computed(() => userHasCrowdsec(user.value))
+const canViewOpenaiSpend = computed(() => userHasOpenaiSpend(user.value))
 
 export function useAuth() {
   const isLoggedIn = computed(() => Boolean(user.value))
@@ -123,6 +127,8 @@ export function useAuth() {
     restoring,
     isLoggedIn,
     canViewAnalytics,
+    canViewCrowdsec,
+    canViewOpenaiSpend,
     hasCapability,
     canAccessSection,
     restore,

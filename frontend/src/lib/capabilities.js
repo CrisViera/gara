@@ -8,6 +8,8 @@ export const CAPABILITIES = {
   ANALYTICS_PRODUCT: 'analytics:product',
   ANALYTICS_OPS: 'analytics:ops',
   ANALYTICS_USERS: 'analytics:users',
+  CROWDSEC: 'crowdsec',
+  OPENAI: 'openai',
 }
 
 export function userHasCapability(user, capability) {
@@ -15,6 +17,20 @@ export function userHasCapability(user, capability) {
   const caps = normalizeCapabilities(user.capabilities)
   if (caps.includes(CAPABILITIES.ANALYTICS)) return true
   return caps.includes(String(capability))
+}
+
+export function userHasOpenaiSpend(user) {
+  if (!user) return false
+  if (userHasCapability(user, CAPABILITIES.OPENAI)) return true
+  const caps = normalizeCapabilities(user.capabilities)
+  return caps.includes(CAPABILITIES.ANALYTICS_OPS)
+}
+
+export function userHasCrowdsec(user) {
+  if (!user) return false
+  if (userHasCapability(user, CAPABILITIES.CROWDSEC)) return true
+  const caps = normalizeCapabilities(user.capabilities)
+  return caps.includes(CAPABILITIES.ANALYTICS_OPS)
 }
 
 export function userHasAnyAnalytics(user) {

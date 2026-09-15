@@ -60,6 +60,11 @@ export const TOOL_LABELS = {
   carmen_list_folders: 'ver carpetas de Carmen',
   carmen_search: 'buscar en el PC',
   carmen_open_file: 'abrir un archivo de Carmen',
+  crowdsec_status: 'consultar CrowdSec',
+  crowdsec_lookup: 'buscar una IP en CrowdSec',
+  crowdsec_unban: 'desbloquear una IP',
+  crowdsec_ban: 'bloquear una IP',
+  openai_costs: 'consultar el gasto de OpenAI',
   ask_clarification: 'pedir aclaración',
   request_location: 'pedir tu ubicación',
   gara_set_reminder: 'crear un aviso',
@@ -132,6 +137,8 @@ export const WRITE_TOOLS = new Set([
   'fck_submit_exam',
   'easyout_add_expense',
   'easyout_add_income',
+  'crowdsec_unban',
+  'crowdsec_ban',
   'musametrica_revise_poem',
   'gara_set_habit',
 ]);
@@ -150,6 +157,8 @@ export function toolApp(name) {
   if (String(name || '').startsWith('fck_')) return 'FCK BORING STUDY';
   if (String(name || '').startsWith('easyout_')) return 'Easyout';
   if (String(name || '').startsWith('carmen_')) return 'Carmen';
+  if (String(name || '').startsWith('crowdsec_')) return 'CrowdSec';
+  if (String(name || '').startsWith('openai_')) return 'OpenAI';
   if (String(name || '').startsWith('mediatools_')) return 'Media Tools';
   return 'Gara';
 }
@@ -163,6 +172,8 @@ export function toolAppKey(name) {
   if (String(name || '').startsWith('fck_')) return 'fck';
   if (String(name || '').startsWith('easyout_')) return 'easyout';
   if (String(name || '').startsWith('carmen_')) return 'carmen';
+  if (String(name || '').startsWith('crowdsec_')) return 'crowdsec';
+  if (String(name || '').startsWith('openai_')) return 'openai';
   if (String(name || '').startsWith('mediatools_')) return 'mediatools';
   return 'gara';
 }

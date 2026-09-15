@@ -82,12 +82,14 @@ test('tools incluyen musametrica y questly', () => {
   assert.ok(map.has('questly_list_pending_tasks'));
 });
 
-test('prompt menciona MusaMetrica, Questly y Carmen', () => {
+test('prompt menciona MusaMetrica, Questly, Carmen, CrowdSec y OpenAI', () => {
   const prompt = buildSystemPrompt({ dryRun: true });
   assert.match(prompt, /Eres Gara/);
   assert.match(prompt, /MusaMetrica/);
   assert.match(prompt, /Questly/);
   assert.match(prompt, /Carmen/);
+  assert.match(prompt, /CrowdSec/);
+  assert.match(prompt, /openai_costs/);
   assert.doesNotMatch(prompt, /Jarvis/i);
 });
 

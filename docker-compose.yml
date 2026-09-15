@@ -34,5 +34,7 @@ services:
       GARA_IDENTITY_FILE: /app/data/identity.json
     volumes:
       - ./data:/app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     expose:
       - "4050"

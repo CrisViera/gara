@@ -24,6 +24,8 @@ const APP_LABELS = {
   mediatools: 'Media Tools',
   easyout: 'Easyout',
   carmen: 'Carmen',
+  crowdsec: 'CrowdSec',
+  openai: 'OpenAI',
   gara: 'Gara',
 }
 
@@ -109,6 +111,11 @@ const TOOL_LABELS = {
   carmen_list_folders: 'Carpetas de Carmen',
   carmen_search: 'Buscar en el PC',
   carmen_open_file: 'Abrir archivo de Carmen',
+  crowdsec_status: 'Estado de CrowdSec',
+  crowdsec_lookup: 'Buscar IP en CrowdSec',
+  crowdsec_unban: 'Desbloquear IP',
+  crowdsec_ban: 'Bloquear IP',
+  openai_costs: 'Gasto OpenAI',
   ask_clarification: 'Pedir aclaración',
   request_location: 'Pedir ubicación',
   gara_set_reminder: 'Crear aviso',

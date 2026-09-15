@@ -1688,6 +1688,81 @@ export const TOOLS = [
       required: [],
     },
   },
+  {
+    name: 'crowdsec_status',
+    app: 'crowdsec',
+    autonomy: 'auto',
+    description:
+      'Resumen de CrowdSec: si el motor está activo, cuántos bans hay y alertas de hoy. «cuántos bans», «estado de CrowdSec», «alertas de seguridad del VPS».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'crowdsec_lookup',
+    app: 'crowdsec',
+    autonomy: 'auto',
+    description:
+      'Mira si una IP está baneada en CrowdSec. «está bloqueada 1.2.3.4».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        ip: { type: ['string', 'null'], description: 'IPv4 o IPv6' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'crowdsec_unban',
+    app: 'crowdsec',
+    autonomy: 'confirm',
+    description:
+      'Quita el ban de una IP en CrowdSec. «desbloquea 1.2.3.4». Pide confirmación.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        ip: { type: ['string', 'null'], description: 'IP a desbloquear' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'crowdsec_ban',
+    app: 'crowdsec',
+    autonomy: 'confirm',
+    description:
+      'Banea una IP en CrowdSec. «bloquea 1.2.3.4 cuatro horas». Pide confirmación.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        ip: { type: ['string', 'null'], description: 'IP a bloquear' },
+        duration: { type: ['string', 'null'], description: 'Duración CrowdSec, p. ej. 4h, 24h, 7d' },
+        reason: { type: ['string', 'null'], description: 'Motivo corto' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'openai_costs',
+    app: 'openai',
+    autonomy: 'auto',
+    description:
+      'Consulta el gasto de la organización en OpenAI (Costs API). «cuánto he gastado en OpenAI», «gasto de la API». No uses esto para Easyout.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        days: { type: ['number', 'null'], description: '7, 30 o 90. Default 30.' },
+      },
+      required: [],
+    },
+  },
 ];
 
 export function toolsByName() {

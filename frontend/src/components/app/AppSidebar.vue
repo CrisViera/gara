@@ -7,6 +7,8 @@ const props = defineProps({
   activeId: { type: String, default: null },
   user: { type: Object, default: null },
   canViewAnalytics: { type: Boolean, default: false },
+  canViewCrowdsec: { type: Boolean, default: false },
+  canViewOpenai: { type: Boolean, default: false },
   apps: { type: Array, default: () => [] },
   voiceMode: { type: Boolean, default: false },
   voiceSupported: { type: Boolean, default: false },
@@ -20,6 +22,8 @@ const emit = defineEmits([
   'new-chat',
   'open-account',
   'show-analytics',
+  'show-security',
+  'show-openai',
   'toggle-voice',
   'renaming-change',
 ])
@@ -330,6 +334,24 @@ defineExpose({ closeUi })
         @click="emit('show-analytics')"
       >
         Analíticas
+      </button>
+      <button
+        v-if="canViewCrowdsec"
+        type="button"
+        class="app-pill"
+        title="Seguridad CrowdSec"
+        @click="emit('show-security')"
+      >
+        Seguridad
+      </button>
+      <button
+        v-if="canViewOpenai"
+        type="button"
+        class="app-pill"
+        title="Gasto OpenAI"
+        @click="emit('show-openai')"
+      >
+        OpenAI
       </button>
       <button
         v-for="a in apps"

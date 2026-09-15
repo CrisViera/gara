@@ -27,6 +27,8 @@ import Onboarding from './components/Onboarding.vue'
 import ToastHost from './components/ToastHost.vue'
 import VoiceListenOverlay from './components/VoiceListenOverlay.vue'
 import AnalyticsDashboard from './components/AnalyticsDashboard.vue'
+import SecurityDashboard from './components/SecurityDashboard.vue'
+import OpenaiSpendDashboard from './components/OpenaiSpendDashboard.vue'
 import AppSidebar from './components/app/AppSidebar.vue'
 import ChatThread from './components/chat/ChatThread.vue'
 import ChatComposer from './components/chat/ChatComposer.vue'
@@ -54,6 +56,8 @@ import { cookiesText, privacyText } from './legal/texts.js'
 const auth = useAuth()
 const { user, ready } = auth
 const showAnalytics = ref(false)
+const showSecurity = ref(false)
+const showOpenai = ref(false)
 const geo = useLocation()
 const devicePrefs = useDevicePrefs()
 const feedback = useFeedback()
@@ -197,11 +201,11 @@ function onScrimClick() {
 
 function onSidebarGestureStart(e) {
   if (!isCompact.value) return
-  if (accountOpen.value || showOnboarding.value || showAnalytics.value) return
+  if (accountOpen.value || showOnboarding.value || showAnalytics.value || showSecurity.value || showOpenai.value) return
   if (e.pointerType === 'mouse' && e.button !== 0) return
 
   const t = e.target
-  if (t?.closest?.('.account-panel, .voice-hud, .onboard, .overlay:not(.scrim), .analytics')) return
+  if (t?.closest?.('.account-panel, .voice-hud, .onboard, .overlay:not(.scrim), .analytics, .security-shell, .ops-shell')) return
   if (t?.closest?.('.conv-row')) return
 
   const inEdge = e.clientX <= SIDEBAR_EDGE
@@ -2090,6 +2094,8 @@ async function copyMessage(m) {
       :active-id="activeId"
       :user="user"
       :can-view-analytics="auth.canViewAnalytics"
+      :can-view-crowdsec="auth.canViewCrowdsec"
+      :can-view-openai="auth.canViewOpenaiSpend"
       :apps="apps"
       :voice-mode="voiceMode"
       :voice-supported="voiceCaps.supported"
@@ -2100,6 +2106,8 @@ async function copyMessage(m) {
       @new-chat="newChat"
       @open-account="openAccount"
       @show-analytics="showAnalytics = true"
+      @show-security="showSecurity = true"
+      @show-openai="showOpenai = true"
       @toggle-voice="toggleVoiceMode()"
       @renaming-change="sidebarRenaming = $event"
     />
@@ -2252,8 +2260,13 @@ async function copyMessage(m) {
       @request-notify="requestNotify"
       @export-data="downloadMyData"
       @delete-account="deleteMyAccount"
+      @show-analytics="showAnalytics = true"
+      @show-security="showSecurity = true"
+      @show-openai="showOpenai = true"
     />
     <AnalyticsDashboard :open="showAnalytics" @close="showAnalytics = false" />
+    <SecurityDashboard :open="showSecurity" @close="showSecurity = false" />
+    <OpenaiSpendDashboard :open="showOpenai" @close="showOpenai = false" />
     <ToastHost />
   </div>
   <Transition name="lift">
