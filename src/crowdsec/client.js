@@ -93,7 +93,7 @@ async function lapi(path, { method = 'GET', body, timeoutMs = 12000 } = {}) {
   }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  const headers = { Accept: 'application/json' };
+  const headers = { Accept: 'application/json', 'User-Agent': 'Gara/0.1' };
   const token = await watcherAuth();
   if (token) headers.Authorization = `Bearer ${token}`;
   else if (config.crowdsec.apiKey) headers['X-Api-Key'] = config.crowdsec.apiKey;
@@ -140,7 +140,11 @@ async function watcherAuth() {
   const base = lapiUrl();
   const res = await fetch(`${base}/v1/watchers/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'User-Agent': 'Gara/0.1',
+    },
     body: JSON.stringify({ machine_id: cs.machineId, password: cs.password }),
   });
   const data = await res.json().catch(() => ({}));
