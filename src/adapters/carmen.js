@@ -18,11 +18,6 @@ function formatBytes(n) {
   return `${x.toFixed(i ? 1 : 0)} ${units[i]}`;
 }
 
-function formatSpeed(n) {
-  const label = formatBytes(n);
-  return label ? `${label}/s` : '';
-}
-
 function hitLine(hit) {
   const where = [hit.root, hit.path].filter(Boolean).join('/');
   const kind = hit.dir ? 'carpeta' : formatBytes(hit.size) || 'archivo';
