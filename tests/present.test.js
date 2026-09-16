@@ -22,6 +22,49 @@ test('decorateAction crea tarjeta de serie con deshacer', () => {
   assert.equal(action.undo.app, 'iGym');
 });
 
+test('decorateAction crea tarjeta torrent con barra y sin checkboxes', () => {
+  const action = decorateAction({
+    status: 'executed',
+    tool: 'carmen_torrent_status',
+    result: {
+      ok: true,
+      client: 'utorrent',
+      active: 1,
+      done: 0,
+      count: 2,
+      mensaje: 'En µTorrent: 1 bajando, 0 listos.\n· línea fea',
+      items: [
+        {
+          hash: 'ABC',
+          name: 'Harry Potter y la Piedra Filosofal (2001)',
+          progress: 12,
+          status: 'iniciado',
+          size: 2649198840,
+          downSpeed: 32000,
+        },
+        {
+          hash: 'DEF',
+          name: 'Otra peli',
+          progress: 82,
+          status: 'pausado',
+          size: 1000,
+          downSpeed: 0,
+        },
+      ],
+    },
+  });
+  assert.equal(action.card.type, 'torrent');
+  assert.equal(action.card.title, 'Descargas');
+  assert.equal(action.card.checks.length, 0);
+  assert.equal(action.card.items.length, 0);
+  assert.equal(action.card.torrents.length, 2);
+  assert.equal(action.card.torrents[0].progress, 12);
+  assert.equal(action.card.torrents[0].status, 'Bajando');
+  assert.match(action.card.torrents[0].speedLabel, /\/s$/);
+  assert.equal(action.card.torrentStats.active, 1);
+  assert.ok(!action.card.body.includes('·'));
+});
+
 test('decorateAction crea tarjeta de emociones de lectura sin undo', () => {
   const action = decorateAction({
     status: 'executed',

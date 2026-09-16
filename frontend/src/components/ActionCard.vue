@@ -103,8 +103,40 @@ function applyChecks() {
       <span class="app">{{ card.app }}</span>
       <span class="title">{{ card.title }}</span>
     </header>
-    <p v-if="card.body && card.type !== 'clarify' && !card.macros" class="body">{{ card.body }}</p>
+    <p v-if="card.body && card.type !== 'clarify' && card.type !== 'torrent' && !card.macros" class="body">{{ card.body }}</p>
     <p v-if="card.errorHint" class="hint">{{ card.errorHint }}</p>
+
+    <div v-if="card.type === 'torrent'" class="torrent-card">
+      <div v-if="card.torrentStats" class="torrent-summary">
+        <span v-if="card.torrentStats.client" class="torrent-client">{{ card.torrentStats.client }}</span>
+        <span class="torrent-pill" data-kind="active">{{ card.torrentStats.active }} bajando</span>
+        <span class="torrent-pill" data-kind="done">{{ card.torrentStats.done }} listos</span>
+        <span class="torrent-pill" data-kind="total">{{ card.torrentStats.total }} en cola</span>
+      </div>
+      <ul v-if="card.torrents?.length" class="torrent-list">
+        <li
+          v-for="(t, i) in card.torrents"
+          :key="t.hash || i"
+          class="torrent-row"
+          :data-active="t.active ? '1' : '0'"
+          :data-done="t.progress >= 100 ? '1' : '0'"
+        >
+          <div class="torrent-top">
+            <strong class="torrent-name">{{ t.name }}</strong>
+            <span class="torrent-pct">{{ t.progress }}%</span>
+          </div>
+          <div class="torrent-bar" :aria-valuenow="t.progress" aria-valuemin="0" aria-valuemax="100" role="progressbar">
+            <span class="torrent-fill" :style="{ width: `${t.progress}%` }" />
+          </div>
+          <div class="torrent-meta">
+            <span>{{ t.status }}</span>
+            <span v-if="t.sizeLabel">{{ t.sizeLabel }}</span>
+            <span v-if="t.speedLabel">{{ t.speedLabel }}</span>
+          </div>
+        </li>
+      </ul>
+      <p v-else-if="card.body" class="body">{{ card.body }}</p>
+    </div>
 
     <div
       v-if="card.type === 'media' && (card.sourcePreviewUrl || previewSrc)"
@@ -296,6 +328,104 @@ header {
   line-height: 1.4;
   color: var(--ink-soft);
   white-space: pre-wrap;
+}
+.torrent-card {
+  margin-top: 0.45rem;
+}
+.torrent-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  margin-bottom: 0.55rem;
+}
+.torrent-client {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--sea-deep);
+  margin-right: 0.15rem;
+}
+.torrent-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.18rem 0.45rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 55%, transparent);
+  color: var(--ink-soft);
+}
+.torrent-pill[data-kind='active'] {
+  background: color-mix(in srgb, var(--sea) 22%, transparent);
+  color: var(--sea-deep);
+}
+.torrent-pill[data-kind='done'] {
+  background: color-mix(in srgb, #2f9e6a 18%, transparent);
+  color: #1f6b47;
+}
+.torrent-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+.torrent-row {
+  padding: 0.55rem 0.6rem;
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, var(--surface) 88%, var(--sea-soft));
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+}
+.torrent-top {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.torrent-name {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.torrent-pct {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--sea-deep);
+  font-variant-numeric: tabular-nums;
+}
+.torrent-bar {
+  margin-top: 0.4rem;
+  height: 0.42rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 70%, transparent);
+  overflow: hidden;
+}
+.torrent-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--sea), var(--sea-deep));
+  transition: width 0.35s ease;
+}
+.torrent-row[data-done='1'] .torrent-fill {
+  background: linear-gradient(90deg, #3bb27a, #1f6b47);
+}
+.torrent-row[data-active='0'][data-done='0'] .torrent-fill {
+  background: color-mix(in srgb, var(--mist) 70%, var(--sea));
+}
+.torrent-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  margin-top: 0.35rem;
+  font-size: 0.74rem;
+  color: var(--mist);
+  font-variant-numeric: tabular-nums;
 }
 .hint,
 .expiry,

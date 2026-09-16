@@ -38,6 +38,17 @@ function cardType(tool, action) {
   if (tool === 'questly_list_pending_tasks' || tool === 'questly_complete_task' || tool === 'questly_list_history' || tool === 'questly_list_rewards' || tool === 'questly_redeem_reward' || tool === 'questly_create_task' || tool === 'questly_list_reviews' || tool === 'questly_review_item' || tool === 'questly_parent_plan') return 'tasks';
   if (tool === 'musametrica_list_recent_poems' || tool === 'musametrica_create_poem' || tool === 'musametrica_get_poem' || tool === 'musametrica_revise_poem') return 'poem';
   if (String(tool || '').startsWith('mediatools_')) return 'media';
+  if (
+    tool === 'carmen_torrent_status' ||
+    tool === 'carmen_torrent_list' ||
+    tool === 'carmen_torrent_detect' ||
+    tool === 'carmen_torrent_add' ||
+    tool === 'carmen_torrent_pause' ||
+    tool === 'carmen_torrent_resume' ||
+    tool === 'carmen_torrent_remove'
+  ) {
+    return 'torrent';
+  }
   if (String(tool || '').startsWith('carmen_')) return 'generic';
   if (String(tool || '').startsWith('crowdsec_')) return 'generic';
   if (String(tool || '').startsWith('openai_')) return 'generic';
@@ -45,7 +56,52 @@ function cardType(tool, action) {
   return 'generic';
 }
 
+function formatTorrentBytes(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v) || v <= 0) return '';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let i = 0;
+  let x = v;
+  while (x >= 1024 && i < units.length - 1) {
+    x /= 1024;
+    i += 1;
+  }
+  return `${x.toFixed(i ? 1 : 0)} ${units[i]}`;
+}
+
+function torrentStatusLabel(raw) {
+  const s = String(raw || '').toLowerCase();
+  if (s.includes('paus')) return 'Pausado';
+  if (s.includes('error')) return 'Error';
+  if (s.includes('cola')) return 'En cola';
+  if (s.includes('comprob')) return 'Comprobando';
+  if (s.includes('parado')) return 'Parado';
+  if (s.includes('inici')) return 'Bajando';
+  return raw ? String(raw) : '—';
+}
+
+function torrentsFrom(action) {
+  const r = action.result || {};
+  const list = Array.isArray(r.items) ? r.items : Array.isArray(r._gara?.torrents) ? r._gara.torrents : [];
+  return list.slice(0, 12).map((t) => {
+    const progress = Math.max(0, Math.min(100, Number(t.progress) || 0));
+    const speed = Number(t.downSpeed) || 0;
+    return {
+      name: String(t.name || t.title || 'Sin nombre').slice(0, 120),
+      hash: t.hash || null,
+      progress,
+      status: torrentStatusLabel(t.status),
+      statusRaw: t.status || '',
+      sizeLabel: formatTorrentBytes(t.size),
+      speedLabel: progress < 100 && speed > 0 ? `${formatTorrentBytes(speed)}/s` : '',
+      active: progress < 100 && !/paus|parado|error/i.test(String(t.status || '')),
+    };
+  });
+}
+
 function itemsFrom(action) {
+  const tool = action.tool || action.toolName || '';
+  if (String(tool).startsWith('carmen_torrent_')) return [];
   const r = action.result || {};
   if (Array.isArray(r.emotions) && r.emotions.length) {
     return r.emotions.map((e) => {
@@ -108,15 +164,30 @@ export function buildCard(action) {
             ? `Abrir ${result.label || app}`
             : type === 'location'
               ? 'Ubicación'
-              : humanToolLabel(tool);
+              : type === 'torrent'
+                ? tool === 'carmen_torrent_detect'
+                  ? 'Cliente torrent'
+                  : tool === 'carmen_torrent_list'
+                    ? 'Cola torrent'
+                    : 'Descargas'
+                : humanToolLabel(tool);
 
-  const body =
+  const torrents = type === 'torrent' ? torrentsFrom(action) : [];
+  const rawBody =
     result.mensaje ||
     result.message ||
     result.question ||
     action.message ||
     action.error ||
     '';
+  // En torrents el detalle va en filas; el body es solo el resumen (primera línea).
+  const body =
+    type === 'torrent'
+      ? String(rawBody || '')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter((l) => l && !l.startsWith('·'))[0] || ''
+      : rawBody;
 
   const options = result.options || action.options || [];
   const fallbackApp = getAppCatalogEntry(toolAppKey(tool));
@@ -133,13 +204,16 @@ export function buildCard(action) {
         intensity: e.intensity ?? e.intensidad ?? null,
       }))
     : [];
-  const checks = (gara.items || result.items || [])
-    .filter((i) => i && (i.producto || i.name))
-    .slice(0, 12)
-    .map((i) => ({
-      label: `${i.producto || i.name}${i.cantidad ? ` ×${i.cantidad}` : ''}`,
-      producto: i.producto || i.name,
-    }));
+  const shoppingChecks =
+    type === 'torrent'
+      ? []
+      : (gara.items || result.items || [])
+          .filter((i) => i && (i.producto || (i.name && !i.hash && i.progress == null)))
+          .slice(0, 12)
+          .map((i) => ({
+            label: `${i.producto || i.name}${i.cantidad ? ` ×${i.cantidad}` : ''}`,
+            producto: i.producto || i.name,
+          }));
   const serie =
     gara.ejercicio
       ? {
@@ -162,6 +236,16 @@ export function buildCard(action) {
   const mediatoolsUrl = result.openUrl || result.mediatoolsUrl || null;
   const errorCode = result.code || null;
   const errorHint = result.hint || null;
+  const torrentStats =
+    type === 'torrent'
+      ? {
+          active: result.active ?? torrents.filter((t) => t.active).length,
+          done: result.done ?? torrents.filter((t) => t.progress >= 100).length,
+          total: result.count ?? torrents.length,
+          client: result.client === 'bittorrent' ? 'BitTorrent' : result.client === 'utorrent' ? 'µTorrent' : '',
+          ok: result.ok !== false,
+        }
+      : null;
 
   return {
     type,
@@ -170,6 +254,8 @@ export function buildCard(action) {
     title,
     body: String(body || '').replace(/\*/g, '').trim(),
     items: itemsFrom(action),
+    torrents,
+    torrentStats,
     options: Array.isArray(errorOptions) ? errorOptions.slice(0, 12) : [],
     openUrl:
       result.type === 'open_app'
@@ -179,7 +265,7 @@ export function buildCard(action) {
           : null,
     openLabel: result.label || fallbackApp?.label || null,
     emotions,
-    checks,
+    checks: shoppingChecks,
     serie,
     macros,
     visuals,

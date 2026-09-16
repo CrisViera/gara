@@ -29,15 +29,6 @@ function hitLine(hit) {
   return `· ${hit.name} (${kind})${where ? ` — ${where}` : ''}`;
 }
 
-function torrentLine(t) {
-  const size = formatBytes(t.size);
-  const speed = formatSpeed(t.downSpeed);
-  const bits = [`${t.progress ?? 0}%`, t.status].filter(Boolean);
-  if (size) bits.push(size);
-  if (speed && t.progress < 100) bits.push(speed);
-  return `· ${t.name} (${bits.join(', ')})`;
-}
-
 export function titleFromMagnet(url) {
   try {
     const m = String(url || '').match(/[?&]dn=([^&]+)/i);
@@ -270,12 +261,11 @@ export async function carmenTorrentStatus({ apiFetch, dryRun } = {}) {
   }
   const data = unwrap(await rpc(apiFetch, 'torrentStatus'));
   const items = Array.isArray(data?.items) ? data.items : [];
-  const lines = items.slice(0, 6).map(torrentLine);
   return {
     app: 'carmen',
     ...data,
     items,
-    mensaje: (data?.mensaje || 'Estado torrent') + (lines.length ? `\n${lines.join('\n')}` : ''),
+    mensaje: data?.mensaje || (items.length ? `${items.length} en cola.` : 'No hay nada en cola ahora.'),
   };
 }
 
@@ -297,7 +287,7 @@ export async function carmenTorrentList(args = {}, { apiFetch, dryRun } = {}) {
     app: 'carmen',
     ...data,
     items: shown,
-    mensaje: (data?.mensaje || 'Cola torrent') + (shown.length ? `\n${shown.map(torrentLine).join('\n')}` : ''),
+    mensaje: data?.mensaje || (shown.length ? `Hay ${shown.length} torrents.` : 'No hay torrents en cola.'),
   };
 }
 
