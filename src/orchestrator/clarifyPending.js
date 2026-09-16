@@ -47,6 +47,26 @@ export function pendingFromNeedsContext(toolName, callArgs = {}, result = {}) {
 }
 
 /**
+ * Pending tras needs_confirmation del adapter (p. ej. torrent add/remove).
+ * Conserva url/title/hash enriquecidos para el «sí».
+ */
+export function pendingFromConfirmation(toolName, callArgs = {}, result = {}) {
+  const args = { ...(callArgs || {}) };
+  if (result?.url) args.url = result.url;
+  if (result?.magnet) args.magnet = result.magnet;
+  if (result?.title) args.title = result.title;
+  if (result?.hash) args.hash = result.hash;
+  if (result?.delete_files != null) args.delete_files = result.delete_files;
+  if (result?.name) args.name = result.name;
+  args.confirmed = false;
+  return {
+    toolName,
+    arguments: args,
+    question: result.mensaje || result.message || null,
+  };
+}
+
+/**
  * Fusiona la respuesta del usuario (chip o texto) en los args del tool.
  * @returns {{ arguments: object, done: boolean, cancelled?: boolean, hint?: string }}
  */

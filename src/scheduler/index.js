@@ -6,9 +6,12 @@ import { listReminders, markFired } from '../reminders/store.js';
 import { getBriefing, setBriefing, briefingDayKey } from '../briefing/store.js';
 import { dispatchNotification } from '../push/dispatch.js';
 import { garaPrepareDay } from '../adapters/backlog.js';
-import { apiFetch } from '../adapters/index.js';
+import { apiFetch, executeTool } from '../adapters/index.js';
 import { formatReminder } from '../reminders/store.js';
 import { maybeNotifyOps } from '../ops/watch.js';
+import { listQueuedActions, takeRetryBatch, markQueueItem } from '../reliability/queue.js';
+import { flags } from '../reliability/util.js';
+import { listCircuits } from '../reliability/circuitBreaker.js';
 
 const DAY = () => briefingDayKey();
 const TICK_MS = Number(process.env.GARA_SCHEDULER_MS || 60_000);
@@ -52,10 +55,16 @@ async function runUserTick(userId) {
     markFired(userId, item.id, day);
   }
 
-  if (!dueBriefing(memory, now)) return;
-  if (getBriefing(userId, day)?.text) return;
+  if (!dueBriefing(memory, now)) {
+    await maybeRetryQueue(userId, identityFor(user));
+    return;
+  }
+  if (getBriefing(userId, day)?.text) {
+    await maybeRetryQueue(userId, identityFor(user));
+    return;
+  }
 
-  const identity = { user: publicUser(user), links: getDecryptedLinks(userId) };
+  const identity = identityFor(user);
   let text = '';
   try {
     await runWithIdentity(identity, async () => {
@@ -73,6 +82,55 @@ async function runUserTick(userId) {
     body: text.length > 220 ? `${text.slice(0, 217)}…` : text,
     tag: 'gara-briefing',
     kind: 'briefing',
+  });
+
+  await maybeRetryQueue(userId, identity);
+  await maybeNotifyCircuit(userId);
+}
+
+function identityFor(user) {
+  return { user: publicUser(user), links: getDecryptedLinks(user.id) };
+}
+
+async function maybeRetryQueue(userId, identity) {
+  if (!flags().queue) return;
+  const pending = listQueuedActions(userId);
+  if (!pending.length) return;
+  const batch = takeRetryBatch(userId, 2);
+  if (!batch.length) return;
+  await runWithIdentity(identity, async () => {
+    for (const item of batch) {
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        await executeTool(item.toolName, { ...item.arguments, confirmed: true });
+        markQueueItem(userId, item.id, { status: 'done' });
+      } catch (err) {
+        markQueueItem(userId, item.id, {
+          status: Number(item.attempts || 0) >= 5 ? 'failed' : 'pending',
+          error: err.message,
+        });
+      }
+    }
+  });
+  const left = listQueuedActions(userId).length;
+  if (left === 0) {
+    await dispatchNotification(userId, {
+      title: 'Gara',
+      body: 'He reintentado pedidos pendientes y ya están al día.',
+      tag: 'gara-queue-ok',
+      kind: 'ops',
+    });
+  }
+}
+
+async function maybeNotifyCircuit(userId) {
+  const open = listCircuits().filter((c) => c.state === 'open');
+  if (!open.length) return;
+  await dispatchNotification(userId, {
+    title: 'Gara · apps en pausa',
+    body: `Circuito abierto: ${open.map((c) => c.app).join(', ')}. Las reintento sola en un rato.`,
+    tag: 'gara-circuit',
+    kind: 'ops',
   });
 }
 

@@ -23,6 +23,7 @@ function blank() {
     styleNotes: '',
     durableFacts: [],
     chatAgreements: [],
+    pendingConflict: null,
     briefingHour: 8,
     briefingOn: true,
     notifyOn: true,
@@ -100,6 +101,14 @@ export function sanitizeMemory(parsed = {}) {
       .map((c) => String(c || '').replace(/\s+/g, ' ').trim())
       .filter((c) => c.length >= 6)
       .slice(0, 12),
+    pendingConflict:
+      parsed.pendingConflict && typeof parsed.pendingConflict === 'object'
+        ? {
+            previous: String(parsed.pendingConflict.previous || '').slice(0, 160),
+            next: String(parsed.pendingConflict.next || '').slice(0, 160),
+            at: Number(parsed.pendingConflict.at) || 0,
+          }
+        : null,
     briefingHour: Math.min(23, Math.max(0, Number(parsed.briefingHour ?? 8) || 8)),
     briefingOn: parsed.briefingOn !== false,
     notifyOn: parsed.notifyOn !== false,
@@ -172,6 +181,32 @@ function pushCustom(list, fact) {
   if (/^(hola )?soy |me llamo |mi nombre es /.test(f.toLowerCase())) return list;
   const rest = (list || []).filter((x) => String(x).toLowerCase() !== f.toLowerCase());
   return [f, ...rest].slice(0, 12);
+}
+
+function findAgreementConflict(existing = [], incoming = '') {
+  const next = foldText(incoming);
+  if (!next) return null;
+  const neg = /no me |no (voy|entreno|recuerdes|avises)|fuera|de viaje|ocupad/.test(next);
+  const pos = /si me |recuerda|avisa|entreno|voy al gym|acordamos que si/.test(next);
+  for (const prev of existing) {
+    const p = foldText(prev);
+    if (!p) continue;
+    const prevNeg = /no me |no (voy|entreno|recuerdes|avises)|fuera|de viaje|ocupad/.test(p);
+    const prevPos = /si me |recuerda|avisa|entreno|voy al gym/.test(p);
+    const sameTopic =
+      (/(gym|gimnasio|entren)/.test(p) && /(gym|gimnasio|entren)/.test(next)) ||
+      (/(viaje|fuera)/.test(p) && /(viaje|fuera)/.test(next)) ||
+      (/(recuerd|avis)/.test(p) && /(recuerd|avis)/.test(next));
+    if (sameTopic && ((neg && prevPos) || (pos && prevNeg))) return prev;
+  }
+  return null;
+}
+
+export function clearPendingConflict(userId) {
+  if (!userId) return getMemory(userId);
+  const mem = load(userId);
+  if (!mem.pendingConflict) return mem;
+  return save(userId, { ...mem, pendingConflict: null });
 }
 
 const WEEKDAYS = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
@@ -251,7 +286,15 @@ export function learnFromUtterance(userId, text) {
     t.match(/a partir de ahora (.{8,80})/);
   if (agreement) {
     const line = String(agreement[0] || '').slice(0, 120);
+    const conflict = findAgreementConflict(mem.chatAgreements || [], line);
     next.chatAgreements = pushCustom(mem.chatAgreements, line);
+    if (conflict) {
+      next.pendingConflict = {
+        previous: conflict,
+        next: line,
+        at: Date.now(),
+      };
+    }
     changed = true;
   }
 
@@ -351,6 +394,11 @@ export function memoryPromptLines(mem) {
   }
   if (mem.chatAgreements?.length) {
     lines.push(`Acuerdos del chat: ${mem.chatAgreements.slice(0, 6).join('; ')}. Respétalos.`);
+  }
+  if (mem.pendingConflict?.previous && mem.pendingConflict?.next) {
+    lines.push(
+      `Conflicto de acuerdo pendiente: antes «${mem.pendingConflict.previous}», ahora «${mem.pendingConflict.next}». Pregunta cuál prevalece antes de asumir.`,
+    );
   }
   if (mem.lastThreadTopic) {
     lines.push(`Tema reciente del chat: ${mem.lastThreadTopic}.`);

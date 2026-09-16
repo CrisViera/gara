@@ -5,7 +5,13 @@ export function isReadOnlyTool(toolName) {
   if (tool === 'ask_clarification' || tool === 'open_app' || tool === 'request_location' || tool === 'undo') {
     return true;
   }
-  if (String(tool).startsWith('carmen_')) return true;
+  if (String(tool).startsWith('carmen_')) {
+    if (/torrent_add|torrent_pause|torrent_resume|torrent_remove/.test(tool)) return false;
+    return true;
+  }
+  if (tool === 'gara_house_health' || tool === 'gara_list_pending' || tool === 'gara_reliability_status') {
+    return true;
+  }
   if (tool === 'crowdsec_status' || tool === 'crowdsec_lookup' || tool === 'openai_costs') return true;
   // Lecturas: get/query/list_* — no add_to_list / remove_from_list
   if (/(^|_)(get|query)_/.test(tool) || /_(get|query)_/.test(tool)) return true;

@@ -60,11 +60,23 @@ export const TOOL_LABELS = {
   carmen_list_folders: 'ver carpetas de Carmen',
   carmen_search: 'buscar en el PC',
   carmen_open_file: 'abrir un archivo de Carmen',
+  carmen_torrent_detect: 'comprobar el cliente torrent',
+  carmen_torrent_status: 'ver descargas torrent',
+  carmen_torrent_list: 'listar torrents',
+  carmen_torrent_add: 'añadir un torrent',
+  carmen_torrent_pause: 'pausar un torrent',
+  carmen_torrent_resume: 'reanudar un torrent',
+  carmen_torrent_remove: 'quitar un torrent',
   crowdsec_status: 'consultar CrowdSec',
   crowdsec_lookup: 'buscar una IP en CrowdSec',
   crowdsec_unban: 'desbloquear una IP',
   crowdsec_ban: 'bloquear una IP',
   openai_costs: 'consultar el gasto de OpenAI',
+  gara_house_health: 'revisar el estado de la casa',
+  gara_list_pending: 'ver pedidos pendientes',
+  gara_retry_pending: 'reintentar pedidos',
+  gara_cancel_pending: 'cancelar un pedido',
+  gara_reliability_status: 'ver fiabilidad de Gara',
   ask_clarification: 'pedir aclaración',
   request_location: 'pedir tu ubicación',
   gara_set_reminder: 'crear un aviso',
@@ -137,8 +149,14 @@ export const WRITE_TOOLS = new Set([
   'fck_submit_exam',
   'easyout_add_expense',
   'easyout_add_income',
+  'carmen_torrent_add',
+  'carmen_torrent_pause',
+  'carmen_torrent_resume',
+  'carmen_torrent_remove',
   'crowdsec_unban',
   'crowdsec_ban',
+  'gara_retry_pending',
+  'gara_cancel_pending',
   'musametrica_revise_poem',
   'gara_set_habit',
 ]);
@@ -182,6 +200,10 @@ export function phaseLabel(toolName) {
   if (!toolName) return 'Pensando…';
   if (toolName === 'open_app') return 'Preparando el enlace…';
   if (toolName === 'carmen_open_file') return 'Preparando el archivo…';
+  if (toolName === 'carmen_torrent_add') return 'Preparando la descarga…';
+  if (toolName === 'carmen_torrent_status' || toolName === 'carmen_torrent_list' || toolName === 'carmen_torrent_detect') {
+    return 'Mirando torrents en el PC…';
+  }
   if (String(toolName || '').startsWith('mediatools_convert')) return 'Convirtiendo en Media Tools…';
   if (toolName === 'ask_clarification') return 'Pensando…';
   if (toolName === 'request_location') return 'Pidiendo ubicación…';

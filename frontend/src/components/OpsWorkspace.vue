@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import AnalyticsDashboard from './AnalyticsDashboard.vue'
 import OpenaiSpendDashboard from './OpenaiSpendDashboard.vue'
 import SecurityDashboard from './SecurityDashboard.vue'
+import HouseDashboard from './HouseDashboard.vue'
 import OpsNav from './OpsNav.vue'
 import { useAuth } from '../composables/useAuth.js'
 import '../styles/ops-shell.css'
@@ -11,6 +12,7 @@ const props = defineProps({
   panel: { type: String, default: '' },
   crowdsecTone: { type: String, default: 'idle' },
   openaiTone: { type: String, default: 'idle' },
+  houseTone: { type: String, default: 'idle' },
 })
 
 const emit = defineEmits(['go', 'close'])
@@ -20,6 +22,7 @@ const panes = {
   analytics: AnalyticsDashboard,
   security: SecurityDashboard,
   openai: OpenaiSpendDashboard,
+  house: HouseDashboard,
 }
 
 const dir = ref('ops-next')
@@ -31,12 +34,16 @@ const panels = computed(() => {
   if (auth.canViewAnalytics.value) list.push('analytics')
   if (auth.canViewCrowdsec.value) list.push('security')
   if (auth.canViewOpenaiSpend.value) list.push('openai')
+  if (auth.canViewCrowdsec.value || auth.canViewOpenaiSpend.value || auth.canViewAnalytics.value) {
+    list.push('house')
+  }
   return list
 })
 
 const workspaceLevel = computed(() => {
   if (props.panel === 'security') return props.crowdsecTone
   if (props.panel === 'openai') return props.openaiTone
+  if (props.panel === 'house') return props.houseTone
   return 'idle'
 })
 
@@ -116,6 +123,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           :current="panel"
           :crowdsec-tone="crowdsecTone"
           :openai-tone="openaiTone"
+          :house-tone="houseTone"
           @go="emit('go', $event)"
           @close="emit('close')"
         />

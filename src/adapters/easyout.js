@@ -60,6 +60,7 @@ export async function easyoutAddExpense(args = {}, { apiFetch, dryRun }) {
     description,
     amount: -amount,
     mensaje: `Apuntado en Easyout: ${description} · ${money(amount)}.`,
+    _gara: { id: data?.id || null },
   };
 }
 
@@ -91,5 +92,6 @@ export async function easyoutAddIncome(args = {}, { apiFetch, dryRun }) {
     description,
     amount,
     mensaje: `Ingreso apuntado en Easyout: ${description} · ${money(amount)}.`,
+    _gara: { id: data?.id || null },
   };
 }

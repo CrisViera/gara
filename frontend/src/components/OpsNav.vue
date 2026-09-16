@@ -6,6 +6,7 @@ const props = defineProps({
   current: { type: String, required: true },
   crowdsecTone: { type: String, default: 'idle' },
   openaiTone: { type: String, default: 'idle' },
+  houseTone: { type: String, default: 'idle' },
 })
 
 const emit = defineEmits(['go', 'close'])
@@ -28,6 +29,9 @@ const items = computed(() => {
   }
   if (auth.canViewOpenaiSpend.value) {
     list.push({ id: 'openai', label: 'OpenAI', tone: props.openaiTone })
+  }
+  if (auth.canViewCrowdsec.value || auth.canViewOpenaiSpend.value || auth.canViewAnalytics.value) {
+    list.push({ id: 'house', label: 'Casa', tone: props.houseTone })
   }
   return list
 })

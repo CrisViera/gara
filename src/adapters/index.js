@@ -3,6 +3,11 @@ import { getIdentity } from '../identity/context.js';
 import { trackToolResult } from '../analytics/track.js';
 import { assertAppConfigured, getAppAuthHeaders } from '../auth/index.js';
 import { resolveLaunch } from '../identity/launch.js';
+import { circuitStatus, circuitRecordFailure, circuitRecordSuccess } from '../reliability/circuitBreaker.js';
+import { isAppEnabled } from '../reliability/util.js';
+import { afterToolFailure, afterToolSuccess, guardBeforeTool } from '../reliability/guard.js';
+import { noteWrite } from '../reliability/anomaly.js';
+import { WRITE_TOOLS } from '../present/labels.js';
 import { toGramos, resolveAlimentoAndRegister } from './igymConsumo.js';
 import { maybeQuefaltaBatchConfirm } from './quefaltaBatch.js';
 import { findActiveEntrenamiento, resolveSerieAndRegister } from './igymSerie.js';
@@ -86,7 +91,21 @@ import {
   carmenListFolders,
   carmenSearch,
   carmenOpenFile,
+  carmenTorrentDetect,
+  carmenTorrentStatus,
+  carmenTorrentList,
+  carmenTorrentAdd,
+  carmenTorrentPause,
+  carmenTorrentResume,
+  carmenTorrentRemove,
 } from './carmen.js';
+import {
+  garaHouseHealth,
+  garaListPending,
+  garaRetryPending,
+  garaCancelPending,
+  garaReliabilityStatus,
+} from './reliability.js';
 import {
   crowdsecStatus,
   crowdsecSearchIp,
@@ -105,6 +124,20 @@ import {
 export async function apiFetch(appKey, path, { method = 'GET', body, requireToken = true, retries = 3 } = {}) {
   assertAppConfigured(appKey, { requireToken });
 
+  if (!isAppEnabled(appKey)) {
+    const err = new Error(`${appKey} está desactivada (GARA_DISABLED_APPS).`);
+    err.code = 'APP_DISABLED';
+    throw err;
+  }
+
+  const circ = circuitStatus(appKey);
+  if (!circ.allowed) {
+    const err = new Error(circ.mensaje || `${appKey} en pausa por fallos recientes.`);
+    err.code = 'CIRCUIT_OPEN';
+    err.status = 503;
+    throw err;
+  }
+
   const app = config.apps[appKey];
 
   if (config.dryRun) {
@@ -120,13 +153,18 @@ export async function apiFetch(appKey, path, { method = 'GET', body, requireToke
   let lastErr = null;
   for (let attempt = 1; attempt <= retries; attempt += 1) {
     try {
-      return await apiFetchOnce(appKey, path, { method, body, app });
+      const data = await apiFetchOnce(appKey, path, { method, body, app });
+      circuitRecordSuccess(appKey);
+      return data;
     } catch (err) {
       lastErr = err;
       const status = Number(err?.status);
-      const retryable = status === 502 || status === 503 || status === 504 || status === 429 || err?.code === 'APP_UNREACHABLE';
+      const retryable =
+        status === 502 || status === 503 || status === 504 || status === 429 || err?.code === 'APP_UNREACHABLE';
+      if (retryable && attempt >= retries) circuitRecordFailure(appKey);
       if (!retryable || attempt >= retries) throw err;
-      await new Promise((r) => setTimeout(r, 250 * attempt));
+      const jitter = Math.floor(Math.random() * 120);
+      await new Promise((r) => setTimeout(r, 250 * attempt + jitter));
     }
   }
   throw lastErr;
@@ -135,19 +173,30 @@ export async function apiFetch(appKey, path, { method = 'GET', body, requireToke
 async function apiFetchOnce(appKey, path, { method = 'GET', body, app: appIn }) {
   const app = appIn || config.apps[appKey];
   const headers = getAppAuthHeaders(appKey);
-  const res = await fetch(`${app.baseUrl.replace(/\/$/, '')}${path}`, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-  }).catch((err) => {
+  const timeoutMs = Number(process.env.GARA_APP_FETCH_TIMEOUT_MS || 12000);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  let res;
+  try {
+    res = await fetch(`${app.baseUrl.replace(/\/$/, '')}${path}`, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+      signal: ctrl.signal,
+    });
+  } catch (err) {
+    clearTimeout(timer);
     const wrapped = new Error(
-      `No pude contactar con ${appKey} en ${app.baseUrl}. Si Gara corre en Docker, usa la URL pública (p. ej. https://igym.cristianvieracruz.es/api), no localhost.`,
+      err?.name === 'AbortError'
+        ? `${appKey} tardó demasiado.`
+        : `No pude contactar con ${appKey} en ${app.baseUrl}. Si Gara corre en Docker, usa la URL pública (p. ej. https://igym.cristianvieracruz.es/api), no localhost.`,
     );
     wrapped.status = 502;
     wrapped.code = 'APP_UNREACHABLE';
     wrapped.cause = err;
     throw wrapped;
-  });
+  }
+  clearTimeout(timer);
 
   const text = await res.text();
   let data;
@@ -158,6 +207,22 @@ async function apiFetchOnce(appKey, path, { method = 'GET', body, app: appIn }) 
   }
 
   if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      const userId = getIdentity()?.user?.id;
+      if (userId) {
+        try {
+          const { tryRefreshAppLink } = await import('../identity/refresh.js');
+          const refreshed = await tryRefreshAppLink(appKey, { userId });
+          if (refreshed.ok) {
+            return await apiFetchOnce(appKey, path, { method, body, app });
+          }
+          const { markLinkStale } = await import('../identity/store.js');
+          markLinkStale(userId, appKey, remote || 'Sesión de la app caducada');
+        } catch {
+          // ignore refresh errors
+        }
+      }
+    }
     throw remoteAppError(appKey, method, path, res.status, data);
   }
 
@@ -300,6 +365,7 @@ export const adapters = {
       type: 'reminder',
       mensaje: item ? `Te recuerdo: ${formatReminder(item)}.` : 'No pude guardar el aviso.',
       reminder: item,
+      _gara: item ? { id: item.id, text: item.text } : {},
     };
   },
 
@@ -630,6 +696,7 @@ export const adapters = {
     return {
       ...data,
       mensaje: data?.mensaje || `He apuntado tu métrica en iGym${body.peso != null ? ` (${body.peso} kg)` : ''}.`,
+      _gara: { id: data?.id || data?.data?.id || null, ...body },
     };
   },
 
@@ -1101,6 +1168,27 @@ export const adapters = {
   async carmen_open_file(args) {
     return carmenOpenFile(args, { apiFetch, dryRun: config.dryRun });
   },
+  async carmen_torrent_detect() {
+    return carmenTorrentDetect({ apiFetch, dryRun: config.dryRun });
+  },
+  async carmen_torrent_status() {
+    return carmenTorrentStatus({ apiFetch, dryRun: config.dryRun });
+  },
+  async carmen_torrent_list(args) {
+    return carmenTorrentList(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async carmen_torrent_add(args) {
+    return carmenTorrentAdd(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async carmen_torrent_pause(args) {
+    return carmenTorrentPause(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async carmen_torrent_resume(args) {
+    return carmenTorrentResume(args, { apiFetch, dryRun: config.dryRun });
+  },
+  async carmen_torrent_remove(args) {
+    return carmenTorrentRemove(args, { apiFetch, dryRun: config.dryRun });
+  },
   async crowdsec_status() {
     return crowdsecStatus();
   },
@@ -1116,6 +1204,21 @@ export const adapters = {
   async openai_costs(args) {
     return openaiCostsStatus(args);
   },
+  async gara_house_health() {
+    return garaHouseHealth();
+  },
+  async gara_list_pending() {
+    return garaListPending();
+  },
+  async gara_retry_pending(args) {
+    return garaRetryPending(args);
+  },
+  async gara_cancel_pending(args) {
+    return garaCancelPending(args);
+  },
+  async gara_reliability_status() {
+    return garaReliabilityStatus();
+  },
 };
 
 export async function executeTool(name, args) {
@@ -1125,8 +1228,30 @@ export async function executeTool(name, args) {
   }
   const started = Date.now();
   const userId = getIdentity()?.user?.id || null;
+  const safeArgs = args || {};
   try {
-    const result = await fn(args || {});
+    const gate = guardBeforeTool(name, safeArgs);
+    if (gate?.blocked) {
+      return { app: 'gara', blocked: true, mensaje: gate.mensaje };
+    }
+    if (gate?.needs_confirmation) {
+      return {
+        needs_confirmation: true,
+        mensaje: gate.mensaje,
+        anomaly: gate.anomaly,
+        ...gate,
+      };
+    }
+    if (gate?.cached) {
+      trackToolResult({ name, userId, durationMs: Date.now() - started, ok: true });
+      return gate.result;
+    }
+
+    const result = await fn(safeArgs);
+    afterToolSuccess(name, safeArgs, result);
+    if (WRITE_TOOLS.has(name) && result && !result.needs_confirmation && !result.needs_context && !result.dry_run) {
+      noteWrite(userId, name);
+    }
     trackToolResult({
       name,
       userId,
@@ -1135,6 +1260,7 @@ export async function executeTool(name, args) {
     });
     return result;
   } catch (err) {
+    afterToolFailure(name, safeArgs, err);
     trackToolResult({
       name,
       userId,

@@ -1,6 +1,9 @@
 import { config } from '../config.js';
 import { apiFetch } from './index.js';
 import { humanToolLabel, pickRemoteId, toolApp } from '../present/labels.js';
+import { cancelReminder } from '../reminders/store.js';
+import { getIdentity } from '../identity/context.js';
+import { crowdsecRemoveBan } from './crowdsec.js';
 
 function localOnly(app, detail) {
   return {
@@ -51,6 +54,10 @@ export async function undoAction(hint) {
       return { undone: true, mensaje: ids.length > 1 ? 'He quitado esos registros de Mindra.' : 'He quitado ese registro de Mindra.' };
     }
 
+    if (tool === 'mindra_delete_emotions') {
+      return localOnly('Mindra', 'Esas emociones ya se borraron; no puedo recuperarlas desde aquí.');
+    }
+
     if (tool === 'igym_register_serie') {
       const series = Array.isArray(result._gara?.series) && result._gara.series.length
         ? result._gara.series
@@ -99,6 +106,26 @@ export async function undoAction(hint) {
         undone: true,
         mensaje: isWater ? 'He restado ese agua en iGym.' : 'He restado esa creatina en iGym.',
       };
+    }
+
+    if (tool === 'igym_register_swim' || tool === 'igym_register_distance') {
+      const remoteId = result._gara?.id || id;
+      if (!remoteId) return localOnly('iGym', 'No tengo el id de esa sesión.');
+      const base = tool === 'igym_register_swim' ? '/natacion/sesiones' : '/distancias';
+      await tryDelete('igym', `${base}/${remoteId}`);
+      return {
+        undone: true,
+        mensaje: tool === 'igym_register_swim' ? 'He quitado esa natación en iGym.' : 'He quitado esa distancia en iGym.',
+      };
+    }
+
+    if (tool === 'igym_register_metrics') {
+      const remoteId = result._gara?.id || id;
+      if (remoteId) {
+        await tryDelete('igym', `/metricas/${remoteId}`);
+        return { undone: true, mensaje: 'He quitado esa métrica en iGym.' };
+      }
+      return localOnly('iGym', 'No tengo el id de la métrica para borrarla allí.');
     }
 
     if (tool === 'igym_finish_workout') {
@@ -152,6 +179,15 @@ export async function undoAction(hint) {
         });
       }
       return { undone: true, mensaje: 'He deshecho esa compra en QueFalta.' };
+    }
+
+    if (tool === 'quefalta_clear_shopping_list' || tool === 'quefalta_clear_pantry') {
+      return localOnly(
+        'QueFalta',
+        tool === 'quefalta_clear_shopping_list'
+          ? 'La lista ya se vació; vuelve a añadir lo que falte si hace falta.'
+          : 'La despensa ya se vació; no puedo restaurar el inventario desde aquí.',
+      );
     }
 
     if (tool === 'mindra_create_note') {
@@ -228,6 +264,10 @@ export async function undoAction(hint) {
       return { undone: true, mensaje: 'He retirado el poema en MusaMetrica.' };
     }
 
+    if (tool === 'musametrica_revise_poem') {
+      return localOnly('MusaMetrica', 'La revisión ya está guardada; edítala a mano si hace falta.');
+    }
+
     if (tool === 'questly_complete_task') {
       const ids = [
         ...(Array.isArray(result._gara?.task_ids) ? result._gara.task_ids : []),
@@ -245,6 +285,80 @@ export async function undoAction(hint) {
         }
       }
       return { undone: true, mensaje: 'He deshecho eso en Gara. En Questly puede seguir pendiente de revisión.' };
+    }
+
+    if (tool === 'questly_create_task') {
+      const taskId = result._gara?.id || id;
+      if (!taskId) return localOnly('Questly', 'No tengo el id de la tarea.');
+      await tryDelete('questly', `/parent/tasks/${taskId}`).catch(() =>
+        tryDelete('questly', `/child/tasks/${taskId}`),
+      );
+      return { undone: true, mensaje: 'He quitado esa tarea en Questly.' };
+    }
+
+    if (tool === 'questly_redeem_reward') {
+      return localOnly('Questly', 'El canje ya se pidió; revísalo en Questly si hace falta.');
+    }
+
+    if (tool === 'gara_set_reminder') {
+      const reminderId = result._gara?.id || result.reminder?.id || id;
+      if (!reminderId) return localOnly('Gara', 'No tengo el id del aviso.');
+      const hit = cancelReminder(getIdentity()?.user?.id, reminderId);
+      if (!hit) return localOnly('Gara', 'Ese aviso ya no estaba.');
+      return { undone: true, mensaje: 'He cancelado ese aviso.' };
+    }
+
+    if (tool === 'gara_cancel_reminder') {
+      return localOnly('Gara', 'Ese aviso ya se canceló; créalo otra vez si lo quieres.');
+    }
+
+    if (tool === 'easyout_add_expense' || tool === 'easyout_add_income') {
+      const txId = result._gara?.id || result.id || id;
+      if (!txId) return localOnly('Easyout', 'No tengo el id del movimiento.');
+      await tryDelete('easyout', `/v1/transactions/${txId}`);
+      return {
+        undone: true,
+        mensaje: tool === 'easyout_add_expense' ? 'He quitado ese gasto en Easyout.' : 'He quitado ese ingreso en Easyout.',
+      };
+    }
+
+    if (tool === 'carmen_torrent_add') {
+      const hash = result._gara?.hash || args.hash || result.hash;
+      if (!hash) return localOnly('Carmen', 'No tengo el hash para quitarlo de la cola.');
+      const { carmenTorrentRemove } = await import('./carmen.js');
+      await carmenTorrentRemove({ hash, confirmed: true, delete_files: false }, { apiFetch, dryRun: false });
+      return { undone: true, mensaje: 'He quitado esa descarga de la cola del PC.' };
+    }
+
+    if (tool === 'carmen_torrent_pause') {
+      const hash = result._gara?.hash || args.hash || result.hash;
+      if (!hash) return localOnly('Carmen');
+      const { carmenTorrentResume } = await import('./carmen.js');
+      await carmenTorrentResume({ hash }, { apiFetch, dryRun: false });
+      return { undone: true, mensaje: 'He reanudado esa descarga en el PC.' };
+    }
+
+    if (tool === 'carmen_torrent_resume') {
+      const hash = result._gara?.hash || args.hash || result.hash;
+      if (!hash) return localOnly('Carmen');
+      const { carmenTorrentPause } = await import('./carmen.js');
+      await carmenTorrentPause({ hash }, { apiFetch, dryRun: false });
+      return { undone: true, mensaje: 'He vuelto a pausar esa descarga en el PC.' };
+    }
+
+    if (tool === 'carmen_torrent_remove') {
+      return localOnly('Carmen', 'Ya salió de la cola; vuelve a añadir el magnet si lo quieres.');
+    }
+
+    if (tool === 'crowdsec_ban') {
+      const ip = args.ip || result.ip || result._gara?.ip;
+      if (!ip) return localOnly('CrowdSec');
+      await crowdsecRemoveBan({ ip, confirmed: true });
+      return { undone: true, mensaje: `He quitado el ban de ${ip}.` };
+    }
+
+    if (tool === 'crowdsec_unban') {
+      return localOnly('CrowdSec', 'Esa IP ya está libre; vuelve a banearla si hace falta.');
     }
 
     return localOnly(app, `${app} no permite deshacer ${humanToolLabel(tool)} desde aquí.`);

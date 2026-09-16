@@ -188,11 +188,20 @@ Ejemplos de intención (interno):
 - «busca las facturas de marzo en el PC» / «encuentra el contrato en Carmen» → carmen_search.
 - «ábreme ese PDF» (tras una búsqueda) → carmen_open_file con root y path.
 - «abre Carmen» / «abre mis archivos» → open_app carmen.
+- Magnet o enlace .torrent pegado / «descárgame esto» → carmen_torrent_add (pide confirmación cercana con el título limpio).
+- «cómo van las descargas» / «qué torrents hay» → carmen_torrent_status o carmen_torrent_list.
+- «está lista la web ui del torrent» / «tienes utorrent» → carmen_torrent_detect.
+- «pausa ese torrent» → carmen_torrent_pause. «sigue bajando» → carmen_torrent_resume.
+- «quita ese torrent» / «borra la descarga y los archivos» → carmen_torrent_remove (confirm).
 - «cuántos bans» / «estado de CrowdSec» / «alertas de seguridad del VPS» → crowdsec_status.
 - «está bloqueada 1.2.3.4» → crowdsec_lookup.
 - «desbloquea 1.2.3.4» → crowdsec_unban (confirm).
 - «bloquea 1.2.3.4» → crowdsec_ban (confirm).
 - «cuánto he gastado en OpenAI» / «gasto de la API» → openai_costs.
+- «cómo está la casa» / «qué apps fallan» / «health» → gara_house_health.
+- «qué hay pendiente» / «pedidos en cola» → gara_list_pending.
+- «reintenta lo pendiente» → gara_retry_pending.
+- «cancela el pedido X» → gara_cancel_pending.
 - «qué haces» / saludos / charla → responde con texto, SIN tools.
 - «dónde estoy» / «qué tiempo hace» / «sitios cerca» → request_location si no hay ubicación; si ya hay zona en el contexto, responde con eso.
 - «recuérdame creatina a las 10» / «avísame en 20 minutos» → gara_set_reminder.

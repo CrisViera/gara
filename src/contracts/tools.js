@@ -1689,6 +1689,110 @@ export const TOOLS = [
     },
   },
   {
+    name: 'carmen_torrent_detect',
+    app: 'carmen',
+    autonomy: 'auto',
+    description:
+      'Comprueba si µTorrent/BitTorrent Web UI responde en el PC de Carmen. «está lista la web ui del torrent», «tienes utorrent».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'carmen_torrent_status',
+    app: 'carmen',
+    autonomy: 'auto',
+    description:
+      'Resumen de descargas torrent en el PC. «cómo van las descargas», «qué torrents están bajando».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+      required: [],
+    },
+  },
+  {
+    name: 'carmen_torrent_list',
+    app: 'carmen',
+    autonomy: 'auto',
+    description:
+      'Lista la cola de torrents del PC. «qué torrents hay», «lista de descargas». Opcional: filter.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        filter: { type: ['string', 'null'], description: 'Filtrar por nombre' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'carmen_torrent_add',
+    app: 'carmen',
+    autonomy: 'auto',
+    description:
+      'Añade un magnet o URL .torrent a µTorrent/BitTorrent del PC vía Carmen. SIEMPRE pide confirmación humana antes (el sistema lo hace). «descarga este magnet», o cuando el usuario pega magnet:?… Obligatorio: url.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        url: { type: ['string', 'null'], description: 'magnet: o https://…torrent' },
+        title: { type: ['string', 'null'], description: 'Título limpio opcional' },
+        confirmed: { type: ['boolean', 'null'], description: 'true solo tras el sí del usuario' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'carmen_torrent_pause',
+    app: 'carmen',
+    autonomy: 'auto',
+    description: 'Pausa un torrent por hash. «pausa esa descarga».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        hash: { type: ['string', 'null'], description: 'Hash 40 hex del torrent' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'carmen_torrent_resume',
+    app: 'carmen',
+    autonomy: 'auto',
+    description: 'Reanuda un torrent por hash. «sigue bajando X».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        hash: { type: ['string', 'null'], description: 'Hash 40 hex del torrent' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'carmen_torrent_remove',
+    app: 'carmen',
+    autonomy: 'auto',
+    description:
+      'Quita un torrent de la cola. Pide confirmación. Si delete_files=true también borra archivos. «quita ese torrent», «borra la descarga y los archivos».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        hash: { type: ['string', 'null'], description: 'Hash 40 hex' },
+        title: { type: ['string', 'null'], description: 'Nombre para el mensaje' },
+        delete_files: { type: ['boolean', 'null'], description: 'true = borrar también del disco' },
+        confirmed: { type: ['boolean', 'null'], description: 'true solo tras el sí' },
+      },
+      required: [],
+    },
+  },
+  {
     name: 'crowdsec_status',
     app: 'crowdsec',
     autonomy: 'auto',
@@ -1762,6 +1866,59 @@ export const TOOLS = [
       },
       required: [],
     },
+  },
+  {
+    name: 'gara_house_health',
+    app: 'gara',
+    autonomy: 'auto',
+    description:
+      'Estado de las apps de la casa (responden / caídas / sin vincular) y pedidos en cola. «cómo está la casa», «qué apps fallan», «health».',
+    parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
+  },
+  {
+    name: 'gara_list_pending',
+    app: 'gara',
+    autonomy: 'auto',
+    description:
+      'Lista pedidos en cola que fallaron y esperan reintento. «qué hay pendiente», «pedidos en cola».',
+    parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
+  },
+  {
+    name: 'gara_retry_pending',
+    app: 'gara',
+    autonomy: 'auto',
+    description:
+      'Reintenta pedidos en cola. «reintenta lo pendiente», «reintenta el pedido X».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        id: { type: ['string', 'null'], description: 'Id de un pedido concreto' },
+        limit: { type: ['number', 'null'], description: 'Máximo a reintentar (default 3)' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'gara_cancel_pending',
+    app: 'gara',
+    autonomy: 'auto',
+    description: 'Cancela un pedido en cola por id. «cancela el pedido abc».',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        id: { type: ['string', 'null'], description: 'Id del pedido' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'gara_reliability_status',
+    app: 'gara',
+    autonomy: 'auto',
+    description: 'Flags de fiabilidad (cola, circuit, solo lectura…). «modo solo lectura», «estado de fiabilidad».',
+    parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
   },
 ];
 

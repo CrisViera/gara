@@ -5,7 +5,7 @@
 export const DEFAULT_WHISPER_PROMPT =
   'Transcripción en español castellano. Usuario hablando con Gara, asistente personal. ' +
   'Apps: Gara, Mindra, iGym, QueFalta, Questly, Musametrica, MediaTools, FCK, Easyout, Carmen, CrowdSec, OpenAI. ' +
-  'Ejemplos: añade leche a QueFalta, registra mi entrenamiento en iGym, anota cómo me siento en Mindra, cuánto me queda en Easyout, busca en Carmen, cuántos bans hay en CrowdSec, cuánto he gastado en OpenAI. ' +
+  'Ejemplos: añade leche a QueFalta, registra mi entrenamiento en iGym, anota cómo me siento en Mindra, cuánto me queda en Easyout, busca en Carmen, descarga este magnet, cómo van las descargas, cuántos bans hay en CrowdSec, cuánto he gastado en OpenAI. ' +
   'Conversación: charlar un rato, hablar contigo, cuéntame, qué tal, un momento, gracias, vale, perfecto, ' +
   'explícame, ayúdame, recuérdame, apunta, anota, busca, abre, cierra, para, cancela.';
 

@@ -31,6 +31,7 @@ const emit = defineEmits([
   'show-security',
   'show-analytics',
   'show-openai',
+  'show-house',
 ])
 const auth = useAuth()
 const { goOlivito } = useOlivitoNav()
@@ -625,6 +626,14 @@ async function logout() {
               @click="emit('close'); emit('show-openai')"
             >
               Gasto OpenAI
+            </button>
+            <button
+              v-if="auth.canViewCrowdsec || auth.canViewOpenaiSpend || auth.canViewAnalytics"
+              type="button"
+              class="linkish"
+              @click="emit('close'); emit('show-house')"
+            >
+              Estado de la casa
             </button>
           </div>
         </details>

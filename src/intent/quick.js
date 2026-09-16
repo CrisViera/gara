@@ -371,6 +371,9 @@ export function inferQuickAction(text, mem, opts = {}) {
   const openai = inferOpenaiSpend(text);
   if (openai) return openai;
 
+  const house = inferHouseReliability(text);
+  if (house) return house;
+
   const crowdsec = inferCrowdsec(text);
   if (crowdsec) return crowdsec;
 
@@ -456,9 +459,46 @@ function inferOpenaiSpend(text) {
   return { tool: 'openai_costs', args: { days } };
 }
 
+function inferHouseReliability(text) {
+  const t = foldText(text);
+  if (!t) return null;
+  if (/(como esta la casa|estado de la casa|que apps fallan|apps caidas|house health|\bhealth\b|salud de (las )?apps)/.test(t)) {
+    return { tool: 'gara_house_health', args: {} };
+  }
+  if (/(pedidos en cola|que hay pendiente|cola de pedidos|acciones pendientes)/.test(t)) {
+    return { tool: 'gara_list_pending', args: {} };
+  }
+  if (/(reintenta (lo )?pendiente|reintenta (los )?pedidos|reintentar cola)/.test(t)) {
+    return { tool: 'gara_retry_pending', args: {} };
+  }
+  if (/(fiabilidad|modo solo lectura|solo lectura|read only)/.test(t)) {
+    return { tool: 'gara_reliability_status', args: {} };
+  }
+  return null;
+}
+
 function inferCarmen(text) {
   const t = foldText(text);
   if (!t) return null;
+
+  const magnetOrTorrent =
+    /magnet:\?/i.test(text) || /\.torrent(\s|$|\?)/i.test(text) || /https?:\/\/\S+\.torrent/i.test(text);
+  if (magnetOrTorrent || /(descarga(me)? este (magnet|torrent)|añade (este )?magnet|mete (este )?torrent)/.test(t)) {
+    const urlMatch =
+      String(text).match(/magnet:\?[^\s<>"']+/i) ||
+      String(text).match(/https?:\/\/[^\s<>"']+\.torrent(?:\?[^\s<>"']*)?/i);
+    return {
+      tool: 'carmen_torrent_add',
+      args: urlMatch ? { url: urlMatch[0].replace(/[),.;]+$/, '') } : {},
+    };
+  }
+  if (/(web ?ui|utorrent|bittorrent|cliente torrent).{0,40}(lista|ready|activa|conectad)|tienes utorrent|esta (lista|activa) la web ?ui/.test(t)) {
+    return { tool: 'carmen_torrent_detect', args: {} };
+  }
+  if (/(como van las descargas|que torrents|torrents hay|descargas torrent|cola de torrents|que se esta bajando)/.test(t)) {
+    if (/lista|que torrents hay|cola/.test(t)) return { tool: 'carmen_torrent_list', args: {} };
+    return { tool: 'carmen_torrent_status', args: {} };
+  }
 
   if (/(esta encendido|esta el pc|pc en linea|pc online|carmen.{0,24}conectad|el pc esta|conectad[oa].{0,12}(el )?pc)/.test(t)) {
     return { tool: 'carmen_pc_status', args: {} };

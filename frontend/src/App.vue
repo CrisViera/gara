@@ -572,6 +572,14 @@ const voice = useVoice({
 
 const crowdsecToneLevel = computed(() => opsStatus.value?.crowdsec?.tone?.level || 'idle')
 const openaiToneLevel = computed(() => opsStatus.value?.openai?.tone?.level || 'idle')
+const houseToneLevel = computed(() => {
+  const apps = opsStatus.value?.house?.apps || []
+  if (!apps.length) return 'idle'
+  const down = apps.filter((a) => !a.ok).length
+  if (down >= 3) return 'critical'
+  if (down >= 1 || (opsStatus.value?.house?.queueCount || 0) > 0) return 'warning'
+  return 'ok'
+})
 
 function applyOpsQuery() {
   if (typeof location === 'undefined') return
@@ -580,11 +588,17 @@ function applyOpsQuery() {
   if (ops === 'security' && auth.canViewCrowdsec.value) openOps('security')
   if (ops === 'openai' && auth.canViewOpenaiSpend.value) openOps('openai')
   if (ops === 'analytics' && auth.canViewAnalytics.value) openOps('analytics')
+  if (
+    ops === 'house' &&
+    (auth.canViewCrowdsec.value || auth.canViewOpenaiSpend.value || auth.canViewAnalytics.value)
+  ) {
+    openOps('house')
+  }
   if (ops) history.replaceState({}, '', `${location.pathname}${location.hash}`)
 }
 
 async function refreshOpsStatus() {
-  if (!auth.canViewCrowdsec.value && !auth.canViewOpenaiSpend.value) return
+  if (!auth.canViewCrowdsec.value && !auth.canViewOpenaiSpend.value && !auth.canViewAnalytics.value) return
   try {
     opsStatus.value = await fetchOpsStatus()
   } catch {
@@ -610,6 +624,7 @@ function onSwMessage(ev) {
     const ops = new URL(url, location.origin).searchParams.get('ops')
     if (ops === 'security' && auth.canViewCrowdsec.value) openOps('security')
     if (ops === 'openai' && auth.canViewOpenaiSpend.value) openOps('openai')
+    if (ops === 'house' && (auth.canViewCrowdsec.value || auth.canViewOpenaiSpend.value || auth.canViewAnalytics.value)) openOps('house')
     if (ops === 'analytics' && auth.canViewAnalytics.value) openOps('analytics')
   } catch {
     /* ignore */
@@ -2162,6 +2177,7 @@ async function copyMessage(m) {
       :can-view-openai="auth.canViewOpenaiSpend"
       :crowdsec-tone="crowdsecToneLevel"
       :openai-tone="openaiToneLevel"
+      :house-tone="houseToneLevel"
       :apps="apps"
       :voice-mode="voiceMode"
       :voice-supported="voiceCaps.supported"
@@ -2174,6 +2190,7 @@ async function copyMessage(m) {
       @show-analytics="openOps('analytics')"
       @show-security="openOps('security')"
       @show-openai="openOps('openai')"
+      @show-house="openOps('house')"
       @toggle-voice="toggleVoiceMode()"
       @renaming-change="sidebarRenaming = $event"
     />
@@ -2329,11 +2346,13 @@ async function copyMessage(m) {
       @show-analytics="openOps('analytics')"
       @show-security="openOps('security')"
       @show-openai="openOps('openai')"
+      @show-house="openOps('house')"
     />
     <OpsWorkspace
       :panel="opsPanel"
       :crowdsec-tone="crowdsecToneLevel"
       :openai-tone="openaiToneLevel"
+      :house-tone="houseToneLevel"
       @close="closeOps"
       @go="openOps"
     />

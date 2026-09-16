@@ -157,13 +157,26 @@ test('undo quefalta_remove_from_list revierte en dry-run', async () => {
   assert.equal(result.undone, true);
 });
 
-test('undo mindra_couple_task create en dry-run', async () => {
-  const result = await undoAction({
+test('undo igym_register_swim / carmen_torrent_pause / gara_set_reminder en dry-run', async () => {
+  for (const tool of ['igym_register_swim', 'carmen_torrent_pause', 'gara_set_reminder', 'easyout_add_expense']) {
+    const result = await undoAction({
+      tool,
+      result: { dry_run: true, _gara: { id: 1, hash: 'A'.repeat(40) } },
+    });
+    assert.equal(result.undone, true, tool);
+  }
+});
+
+test('buildUndoHint mezcla arguments y _gara', async () => {
+  const { buildUndoHint } = await import('../src/present/cards.js');
+  const hint = buildUndoHint({
+    status: 'executed',
     tool: 'mindra_couple_task',
     arguments: { action: 'create' },
-    result: { dry_run: true, _gara: { id: 9 } },
+    result: { _gara: { id: 42 } },
   });
-  assert.equal(result.undone, true);
+  assert.equal(hint.arguments.action, 'create');
+  assert.equal(hint.arguments.id, 42);
 });
 
 test('handleTurn emite phase y done por SSE', async () => {

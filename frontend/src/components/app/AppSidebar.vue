@@ -11,6 +11,7 @@ const props = defineProps({
   canViewOpenai: { type: Boolean, default: false },
   crowdsecTone: { type: String, default: 'idle' },
   openaiTone: { type: String, default: 'idle' },
+  houseTone: { type: String, default: 'idle' },
   apps: { type: Array, default: () => [] },
   voiceMode: { type: Boolean, default: false },
   voiceSupported: { type: Boolean, default: false },
@@ -26,6 +27,7 @@ const emit = defineEmits([
   'show-analytics',
   'show-security',
   'show-openai',
+  'show-house',
   'toggle-voice',
   'renaming-change',
 ])
@@ -356,6 +358,16 @@ defineExpose({ closeUi })
         @click="emit('show-openai')"
       >
         OpenAI
+      </button>
+      <button
+        v-if="canViewCrowdsec || canViewOpenai || canViewAnalytics"
+        type="button"
+        class="app-pill"
+        title="Estado de la casa"
+        :data-tone="houseTone"
+        @click="emit('show-house')"
+      >
+        Casa
       </button>
       <button
         v-for="a in apps"

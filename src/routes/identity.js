@@ -6,6 +6,7 @@ import { issueSession, requireGaraSession } from '../identity/session.js';
 import {
   deleteUserAccount,
   listPublicLinks,
+  listStaleLinks,
   publicUser,
   registerUser,
   removeLink,
@@ -93,7 +94,19 @@ router.post('/auth/link/:app', requireGaraSession, async (req, res) => {
       return res.status(404).json({ error: 'App desconocida.', code: 'UNKNOWN_APP' });
     }
     const linked = await linkAppAccount(appKey, req.body || {});
-    const saved = upsertLink(req.garaUser.id, appKey, linked);
+    const body = req.body || {};
+    const storeCreds =
+      String(process.env.GARA_STORE_APP_CREDENTIALS || '').toLowerCase() === 'true' ||
+      process.env.GARA_STORE_APP_CREDENTIALS === '1';
+    const identifier = String(body.identifier || body.email || body.usuario || body.pin || '').trim();
+    const password = String(body.password || body.pin || '');
+    const saved = upsertLink(req.garaUser.id, appKey, {
+      ...linked,
+      credential:
+        storeCreds && identifier && password && appKey !== 'carmen'
+          ? { identifier, password }
+          : null,
+    });
     res.json({
       ok: true,
       link: saved,
@@ -103,6 +116,27 @@ router.post('/auth/link/:app', requireGaraSession, async (req, res) => {
     if (err instanceof LinkError) return sendIdentityError(res, err);
     return sendIdentityError(res, err);
   }
+});
+
+router.post('/auth/refresh-link/:app', requireGaraSession, async (req, res) => {
+  try {
+    const appKey = String(req.params.app || '').toLowerCase();
+    if (!getAppCatalogEntry(appKey)) {
+      return res.status(404).json({ error: 'App desconocida.', code: 'UNKNOWN_APP' });
+    }
+    const { tryRefreshAppLink } = await import('../identity/refresh.js');
+    const result = await tryRefreshAppLink(appKey, { userId: req.garaUser.id });
+    res.status(result.ok ? 200 : 401).json({
+      ...result,
+      links: listPublicLinks(req.garaUser.id),
+    });
+  } catch (err) {
+    return sendIdentityError(res, err);
+  }
+});
+
+router.get('/auth/stale-links', requireGaraSession, (req, res) => {
+  res.json({ stale: listStaleLinks(req.garaUser.id), links: listPublicLinks(req.garaUser.id) });
 });
 
 router.delete('/auth/link/:app', requireGaraSession, (req, res) => {

@@ -51,6 +51,7 @@ import { mergeMindraPendingReply } from '../adapters/mindraForms.js';
 import {
   applyClarifyReply,
   isCancelClarify,
+  pendingFromConfirmation,
   pendingFromNeedsContext,
 } from './clarifyPending.js';
 
@@ -625,7 +626,7 @@ async function runTurn({
         });
         facts.push(result.mensaje || result.message || `Confirma ${humanToolLabel(call.name)}.`);
         if (!nextPending) {
-          nextPending = { toolName: call.name, arguments: { ...call.arguments } };
+          nextPending = pendingFromConfirmation(call.name, call.arguments, result);
         }
         continue;
       }
@@ -722,7 +723,7 @@ async function finalizeConfirmedAction(pending, userText, history, onToken, onEv
         message: result.mensaje || result.message,
       });
       facts.push(result.mensaje || result.message || `Confirma ${humanToolLabel(pending.toolName)}.`);
-      nextPending = { toolName: pending.toolName, arguments: { ...args } };
+      nextPending = pendingFromConfirmation(pending.toolName, args, result);
     } else {
       actions.push({ status: 'executed', tool: pending.toolName, result });
       facts.push(factFromResult(pending.toolName, result));
@@ -833,7 +834,7 @@ async function runMixedQuickActions(plan, onEvent) {
           toolName: tool,
           message: result.mensaje || result.message,
         });
-        pending = { toolName: tool, arguments: { ...args } };
+        pending = pendingFromConfirmation(tool, args, result);
         break;
       }
       actions.push({ status: 'executed', tool, result });
@@ -1393,7 +1394,7 @@ async function handleLocalAuto(name, args, onEvent) {
     if (result?.needs_confirmation) {
       return {
         reply: result.mensaje || result.message || '¿Lo confirmo?',
-        pending: { toolName: name, arguments: { ...args } },
+        pending: pendingFromConfirmation(name, args, result),
         actions: [
           {
             status: 'pending_confirmation',

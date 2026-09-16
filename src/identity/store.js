@@ -150,6 +150,9 @@ function publicLink(link) {
     remoteEmail: link.remoteEmail,
     remoteLabel: link.remoteLabel,
     linkedAt: link.linkedAt,
+    needsRelink: Boolean(link.needsRelink),
+    relinkReason: link.relinkReason || null,
+    hasStoredCredentials: Boolean(link.credentialCipher),
     meta: {
       familiaId: link.meta?.familiaId || null,
       role: link.meta?.role || null,
@@ -165,8 +168,14 @@ export function listPublicLinks(userId) {
   return byApp;
 }
 
+export function listStaleLinks(userId) {
+  return load()
+    .links.filter((l) => l.userId === userId && l.needsRelink)
+    .map((l) => publicLink(l));
+}
+
 export function getDecryptedLinks(userId) {
-  /** @type {Record<string, { token: string, apiKey?: string, familiaId?: string, remoteUserId?: string }>} */
+  /** @type {Record<string, { token: string, apiKey?: string, familiaId?: string, remoteUserId?: string, needsRelink?: boolean }>} */
   const out = {};
   for (const link of load().links.filter((l) => l.userId === userId)) {
     try {
@@ -176,12 +185,51 @@ export function getDecryptedLinks(userId) {
         remoteUserId: link.remoteUserId,
         remoteEmail: link.remoteEmail,
         role: link.meta?.role || null,
+        needsRelink: Boolean(link.needsRelink),
       };
     } catch {
-      out[link.app] = { token: '', familiaId: '', remoteUserId: link.remoteUserId };
+      out[link.app] = {
+        token: '',
+        familiaId: '',
+        remoteUserId: link.remoteUserId,
+        needsRelink: true,
+      };
     }
   }
   return out;
+}
+
+export function getLinkCredential(userId, appKey) {
+  const link = load().links.find((l) => l.userId === userId && l.app === appKey);
+  if (!link?.credentialCipher) return null;
+  try {
+    const raw = decryptSecret(link.credentialCipher);
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function markLinkStale(userId, appKey, reason = '') {
+  const data = load();
+  const link = data.links.find((l) => l.userId === userId && l.app === appKey);
+  if (!link) return false;
+  link.needsRelink = true;
+  link.relinkReason = String(reason || '').slice(0, 200);
+  link.staleAt = Date.now();
+  save(data);
+  return true;
+}
+
+export function clearLinkStale(userId, appKey) {
+  const data = load();
+  const link = data.links.find((l) => l.userId === userId && l.app === appKey);
+  if (!link) return false;
+  link.needsRelink = false;
+  link.relinkReason = null;
+  link.staleAt = null;
+  save(data);
+  return true;
 }
 
 export function upsertLink(userId, appKey, payload) {
@@ -195,12 +243,24 @@ export function upsertLink(userId, appKey, payload) {
     remoteEmail: payload.remoteEmail || null,
     remoteLabel: payload.remoteLabel || payload.remoteEmail || null,
     tokenCipher: encryptSecret(payload.token),
+    credentialCipher: existing?.credentialCipher || null,
+    needsRelink: false,
+    relinkReason: null,
+    staleAt: null,
     meta: {
       familiaId: payload.familiaId ? String(payload.familiaId) : existing?.meta?.familiaId || null,
       role: payload.role || existing?.meta?.role || null,
     },
     linkedAt: Date.now(),
   };
+  if (payload.credential && payload.credential.identifier && payload.credential.password) {
+    next.credentialCipher = encryptSecret(
+      JSON.stringify({
+        identifier: String(payload.credential.identifier).slice(0, 200),
+        password: String(payload.credential.password).slice(0, 200),
+      }),
+    );
+  }
   if (existing) {
     data.links[data.links.indexOf(existing)] = next;
   } else {

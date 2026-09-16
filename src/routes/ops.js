@@ -24,6 +24,15 @@ router.get('/ops/status', async (_req, res) => {
         error: err.message,
       })),
     ]);
+    const { houseHealth } = await import('../reliability/health.js');
+    const { listCircuits } = await import('../reliability/circuitBreaker.js');
+    const { flags } = await import('../reliability/util.js');
+    let house = null;
+    try {
+      house = await houseHealth();
+    } catch (err) {
+      house = { error: err.message };
+    }
     res.json({
       crowdsec: {
         configured: Boolean(crowdsec.configured),
@@ -37,6 +46,14 @@ router.get('/ops/status', async (_req, res) => {
         today: openai.today || 0,
         last7: openai.last7 || 0,
         tone: openaiTone(openai),
+      },
+      house: {
+        flags: flags(),
+        circuits: listCircuits(),
+        queueCount: house?.queueCount || 0,
+        apps: house?.results || [],
+        mensaje: house?.mensaje || null,
+        error: house?.error || null,
       },
     });
   } catch (err) {

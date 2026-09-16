@@ -207,7 +207,10 @@ export function buildUndoHint(action) {
     app: toolApp(tool),
     label: `Deshacer en ${toolApp(tool)}`,
     result: compactResult(action.result),
-    arguments: action.result?._gara || {},
+    arguments: {
+      ...(action.arguments && typeof action.arguments === 'object' ? action.arguments : {}),
+      ...(action.result?._gara && typeof action.result._gara === 'object' ? action.result._gara : {}),
+    },
   };
 }
 
