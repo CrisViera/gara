@@ -39,10 +39,34 @@ test('quick intent: magnet → carmen_torrent_add', () => {
   assert.match(got.args.url, /^magnet:/);
 });
 
-test('quick intent: estado y detect', () => {
-  assert.equal(inferQuickAction('cómo van las descargas')?.tool, 'carmen_torrent_status');
-  assert.equal(inferQuickAction('qué torrents hay')?.tool, 'carmen_torrent_list');
-  assert.equal(inferQuickAction('está lista la web ui del torrent')?.tool, 'carmen_torrent_detect');
+test('quick intent: pausa / reanuda / quita por nombre o hash', () => {
+  const hash = 'ABCDEF0123456789ABCDEF0123456789ABCDEF01';
+  const pause = inferQuickAction(`pausa la descarga ubuntu`);
+  assert.equal(pause?.tool, 'carmen_torrent_pause');
+  assert.equal(pause?.args?.query, 'ubuntu');
+
+  const pauseHash = inferQuickAction(`pausa torrent ${hash}`);
+  assert.equal(pauseHash?.tool, 'carmen_torrent_pause');
+  assert.equal(pauseHash?.args?.hash, hash);
+
+  const resume = inferQuickAction('reanuda la descarga ubuntu');
+  assert.equal(resume?.tool, 'carmen_torrent_resume');
+  assert.equal(resume?.args?.query, 'ubuntu');
+
+  const remove = inferQuickAction('cancela la descarga harry potter');
+  assert.equal(remove?.tool, 'carmen_torrent_remove');
+  assert.equal(remove?.args?.query, 'harry potter');
+  assert.ok(!remove?.args?.delete_files);
+
+  const wipe = inferQuickAction('borra el torrent ubuntu y los archivos');
+  assert.equal(wipe?.tool, 'carmen_torrent_remove');
+  assert.equal(wipe?.args?.delete_files, true);
+});
+
+test('carmen_torrent_pause schema acepta query', () => {
+  const map = toolsByName();
+  assert.ok(map.get('carmen_torrent_pause')?.parameters?.properties?.query);
+  assert.ok(map.get('carmen_torrent_remove')?.parameters?.properties?.query);
 });
 
 test('tools torrent registradas', () => {

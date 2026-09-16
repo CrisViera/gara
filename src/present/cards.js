@@ -86,15 +86,18 @@ function torrentsFrom(action) {
   return list.slice(0, 12).map((t) => {
     const progress = Math.max(0, Math.min(100, Number(t.progress) || 0));
     const speed = Number(t.downSpeed) || 0;
+    const statusRaw = String(t.status || '');
+    const paused = /paus|parado/i.test(statusRaw);
     return {
       name: String(t.name || t.title || 'Sin nombre').slice(0, 120),
       hash: t.hash || null,
       progress,
       status: torrentStatusLabel(t.status),
-      statusRaw: t.status || '',
+      statusRaw,
       sizeLabel: formatTorrentBytes(t.size),
       speedLabel: progress < 100 && speed > 0 ? `${formatTorrentBytes(speed)}/s` : '',
-      active: progress < 100 && !/paus|parado|error/i.test(String(t.status || '')),
+      paused,
+      active: progress < 100 && !paused && !/error/i.test(statusRaw),
     };
   });
 }

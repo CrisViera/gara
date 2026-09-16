@@ -335,38 +335,45 @@ export async function carmenTorrentAdd(args = {}, { apiFetch, dryRun } = {}) {
 }
 
 export async function carmenTorrentPause(args = {}, { apiFetch, dryRun } = {}) {
-  const hash = String(args.hash || '').trim();
-  if (!hash) {
-    return { needs_context: true, question: '¿Cuál pauso? Dime el nombre o el hash.', await: 'hash' };
-  }
-  if (dryRun) return { dry_run: true, app: 'carmen', mensaje: `Dry-run: pausaría ${hash.slice(0, 8)}…`, _gara: { hash } };
+  const resolved = await resolveTorrentRef(args, { apiFetch, dryRun });
+  if (resolved.needs_context) return resolved;
+  const { hash, name } = resolved;
+  if (dryRun) return { dry_run: true, app: 'carmen', mensaje: `Dry-run: pausaría «${name || hash.slice(0, 8)}…».`, _gara: { hash, name } };
   const data = unwrap(await rpc(apiFetch, 'torrentPause', { hash }));
-  return { app: 'carmen', ...data, _gara: { hash: data?.hash || hash } };
+  return {
+    app: 'carmen',
+    ...data,
+    mensaje: data?.mensaje || `He pausado «${name || hash.slice(0, 8)}…».`,
+    _gara: { hash: data?.hash || hash, name },
+  };
 }
 
 export async function carmenTorrentResume(args = {}, { apiFetch, dryRun } = {}) {
-  const hash = String(args.hash || '').trim();
-  if (!hash) {
-    return { needs_context: true, question: '¿Cuál reanudo? Dime el nombre o el hash.', await: 'hash' };
-  }
-  if (dryRun) return { dry_run: true, app: 'carmen', mensaje: `Dry-run: reanudaría ${hash.slice(0, 8)}…`, _gara: { hash } };
+  const resolved = await resolveTorrentRef(args, { apiFetch, dryRun });
+  if (resolved.needs_context) return resolved;
+  const { hash, name } = resolved;
+  if (dryRun) return { dry_run: true, app: 'carmen', mensaje: `Dry-run: reanudaría «${name || hash.slice(0, 8)}…».`, _gara: { hash, name } };
   const data = unwrap(await rpc(apiFetch, 'torrentResume', { hash }));
-  return { app: 'carmen', ...data, _gara: { hash: data?.hash || hash } };
+  return {
+    app: 'carmen',
+    ...data,
+    mensaje: data?.mensaje || `He reanudado «${name || hash.slice(0, 8)}…».`,
+    _gara: { hash: data?.hash || hash, name },
+  };
 }
 
 export async function carmenTorrentRemove(args = {}, { apiFetch, dryRun } = {}) {
-  const hash = String(args.hash || '').trim();
   const deleteFiles = args.delete_files === true || args.deleteData === true;
-  const name = String(args.title || args.name || '').trim();
-  if (!hash) {
-    return { needs_context: true, question: '¿Cuál quito de la cola? Dime el nombre o el hash.', await: 'hash' };
-  }
+  const resolved = await resolveTorrentRef(args, { apiFetch, dryRun });
+  if (resolved.needs_context) return resolved;
+  const { hash, name } = resolved;
   if (args.confirmed !== true) {
     const label = name || `${hash.slice(0, 8)}…`;
     return {
       needs_confirmation: true,
       app: 'carmen',
       hash,
+      name: label,
       delete_files: deleteFiles,
       mensaje: deleteFiles
         ? `Vas a borrar «${label}» de la cola y también los archivos del disco. ¿Lo hago? Di «sí» o «no».`
@@ -377,9 +384,76 @@ export async function carmenTorrentRemove(args = {}, { apiFetch, dryRun } = {}) 
     return {
       dry_run: true,
       app: 'carmen',
-      mensaje: `Dry-run: quitaría ${hash.slice(0, 8)}…${deleteFiles ? ' con archivos' : ''}.`,
+      mensaje: `Dry-run: quitaría «${name || hash.slice(0, 8)}…»${deleteFiles ? ' con archivos' : ''}.`,
     };
   }
   const data = unwrap(await rpc(apiFetch, 'torrentRemove', { hash, deleteData: deleteFiles }));
-  return { app: 'carmen', ...data };
+  return {
+    app: 'carmen',
+    ...data,
+    mensaje:
+      data?.mensaje ||
+      (deleteFiles
+        ? `He quitado «${name || hash.slice(0, 8)}…» y sus archivos.`
+        : `He quitado «${name || hash.slice(0, 8)}…» de la cola.`),
+    _gara: { hash, name },
+  };
+}
+
+async function resolveTorrentRef(args = {}, { apiFetch, dryRun } = {}) {
+  let hash = String(args.hash || '')
+    .trim()
+    .toUpperCase();
+  let name = String(args.title || args.name || '').trim();
+  const query = String(args.query || args.q || name || '')
+    .trim()
+    .slice(0, 160);
+
+  if (/^[0-9A-F]{40}$/.test(hash)) {
+    return { hash, name: name || hash.slice(0, 8) };
+  }
+
+  if (!query && !hash) {
+    return { needs_context: true, question: '¿Cuál? Dime el nombre o pégame el hash.', await: 'query' };
+  }
+
+  if (dryRun) {
+    return { hash: hash || 'A'.repeat(40), name: name || query || 'torrent' };
+  }
+
+  const data = unwrap(await rpc(apiFetch, 'torrentList', query && !hash ? { filter: query } : {}));
+  const items = Array.isArray(data?.items) ? data.items : [];
+  if (!items.length) {
+    return {
+      needs_context: true,
+      question: query
+        ? `No encontré ningún torrent parecido a «${query}». ¿Cuál es?`
+        : 'No hay torrents en cola ahora.',
+      await: 'query',
+    };
+  }
+
+  const q = query.toLowerCase();
+  const exactHash = items.find((t) => String(t.hash || '').toUpperCase() === hash);
+  const exactName = items.find((t) => String(t.name || '').toLowerCase() === q);
+  const partial = items.filter((t) => String(t.name || '').toLowerCase().includes(q));
+  const picked = exactHash || exactName || (partial.length === 1 ? partial[0] : null);
+
+  if (!picked && partial.length >= 2) {
+    return {
+      needs_context: true,
+      reason: 'ambiguous_torrent',
+      question: `Hay varios parecidos a «${query}». ¿Cuál?`,
+      options: partial.map((t) => t.name).slice(0, 5),
+      await: 'query',
+    };
+  }
+  if (!picked) {
+    return {
+      needs_context: true,
+      question: `No encontré «${query}» en la cola. ¿Me das el nombre exacto?`,
+      await: 'query',
+    };
+  }
+  return { hash: String(picked.hash).toUpperCase(), name: picked.name || name || query };
 }

@@ -477,6 +477,28 @@ function inferHouseReliability(text) {
   return null;
 }
 
+/** Extrae el nombre/fragmento tras verbos de pausa/quita/reanuda. */
+function torrentActionQuery(rawText, folded) {
+  let q = String(folded || '')
+    .replace(/\b[a-f0-9]{40}\b/gi, ' ')
+    .replace(
+      /\b(pausa(r)?|para(r)?|reanud[ae]|sigue|contin[uú]a(r)?|despausa|quita(r)?|elimina(r)?|cancela(r)?|borra(r)?|bajando)\b/g,
+      ' ',
+    )
+    .replace(
+      /\b(el|la|los|las|ese|esa|este|esta|un|una|torrent|descarga|de|del|y|tambien|archivos|disco|cola|por favor|pf)\b/g,
+      ' ',
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!q) {
+    const original = String(rawText || '').trim();
+    const hash = original.match(/\b[a-fA-F0-9]{40}\b/)?.[0];
+    if (hash) return null;
+  }
+  return q ? q.slice(0, 120) : null;
+}
+
 function inferCarmen(text) {
   const t = foldText(text);
   if (!t) return null;
@@ -498,6 +520,46 @@ function inferCarmen(text) {
   if (/(como van las descargas|que torrents|torrents hay|descargas torrent|cola de torrents|que se esta bajando)/.test(t)) {
     if (/lista|que torrents hay|cola/.test(t)) return { tool: 'carmen_torrent_list', args: {} };
     return { tool: 'carmen_torrent_status', args: {} };
+  }
+
+  const torrentHash = String(text).match(/\b[a-fA-F0-9]{40}\b/)?.[0]?.toUpperCase() || null;
+  const deleteFiles = /(y (los |sus )?archivos|del disco|borra(r)? (tambien )?archivos|eliminar? (con|y) archivos)/.test(t);
+  if (
+    /(quita(r)?|elimina(r)?|cancela(r)?|borra(r)?).{0,40}(torrent|descarga)/.test(t) ||
+    /(torrent|descarga).{0,20}(quita|elimina|cancela|borra)/.test(t)
+  ) {
+    const query = torrentActionQuery(text, t);
+    return {
+      tool: 'carmen_torrent_remove',
+      args: {
+        ...(torrentHash ? { hash: torrentHash } : {}),
+        ...(query ? { query, title: query } : {}),
+        delete_files: deleteFiles || null,
+      },
+    };
+  }
+  if (/(pausa(r)?|para(r)?).{0,40}(torrent|descarga)/.test(t) || /(torrent|descarga).{0,20}(pausa|para)/.test(t)) {
+    const query = torrentActionQuery(text, t);
+    return {
+      tool: 'carmen_torrent_pause',
+      args: {
+        ...(torrentHash ? { hash: torrentHash } : {}),
+        ...(query ? { query, title: query } : {}),
+      },
+    };
+  }
+  if (
+    /(reanud[ae]|sigue|continua|continua bajando|despausa).{0,40}(torrent|descarga)/.test(t) ||
+    /(torrent|descarga).{0,20}(reanud|sigue|continua)/.test(t)
+  ) {
+    const query = torrentActionQuery(text, t);
+    return {
+      tool: 'carmen_torrent_resume',
+      args: {
+        ...(torrentHash ? { hash: torrentHash } : {}),
+        ...(query ? { query, title: query } : {}),
+      },
+    };
   }
 
   if (/(esta encendido|esta el pc|pc en linea|pc online|carmen.{0,24}conectad|el pc esta|conectad[oa].{0,12}(el )?pc)/.test(t)) {

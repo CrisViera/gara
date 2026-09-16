@@ -1750,12 +1750,14 @@ export const TOOLS = [
     name: 'carmen_torrent_pause',
     app: 'carmen',
     autonomy: 'auto',
-    description: 'Pausa un torrent por hash. «pausa esa descarga».',
+    description: 'Pausa un torrent por hash o nombre. «pausa ubuntu», «pausa esa descarga».',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
         hash: { type: ['string', 'null'], description: 'Hash 40 hex del torrent' },
+        query: { type: ['string', 'null'], description: 'Nombre o fragmento para buscar en la cola' },
+        title: { type: ['string', 'null'] },
       },
       required: [],
     },
@@ -1764,12 +1766,14 @@ export const TOOLS = [
     name: 'carmen_torrent_resume',
     app: 'carmen',
     autonomy: 'auto',
-    description: 'Reanuda un torrent por hash. «sigue bajando X».',
+    description: 'Reanuda un torrent por hash o nombre. «sigue bajando ubuntu», «reanuda esa descarga».',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
         hash: { type: ['string', 'null'], description: 'Hash 40 hex del torrent' },
+        query: { type: ['string', 'null'], description: 'Nombre o fragmento' },
+        title: { type: ['string', 'null'] },
       },
       required: [],
     },
@@ -1779,12 +1783,13 @@ export const TOOLS = [
     app: 'carmen',
     autonomy: 'auto',
     description:
-      'Quita un torrent de la cola. Pide confirmación. Si delete_files=true también borra archivos. «quita ese torrent», «borra la descarga y los archivos».',
+      'Quita un torrent de la cola (por hash o nombre). Pide confirmación. Si delete_files=true también borra archivos. «quita ese torrent», «cancela la descarga», «borra la descarga y los archivos».',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
         hash: { type: ['string', 'null'], description: 'Hash 40 hex' },
+        query: { type: ['string', 'null'], description: 'Nombre o fragmento' },
         title: { type: ['string', 'null'], description: 'Nombre para el mensaje' },
         delete_files: { type: ['boolean', 'null'], description: 'true = borrar también del disco' },
         confirmed: { type: ['boolean', 'null'], description: 'true solo tras el sí' },

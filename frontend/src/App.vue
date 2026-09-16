@@ -1791,6 +1791,23 @@ function onCardOption(opt, msg, action) {
   submit(label, { fromChip: true })
 }
 
+function onTorrentAction({ action, hash, name } = {}) {
+  const label = String(name || '').trim()
+  const ref = label || hash
+  if (!ref || !action) return
+  // Preferir nombre legible; si solo hay hash, el intent lo resuelve por hash.
+  const target = label || hash
+  const phrases = {
+    pause: `pausa la descarga ${target}`,
+    resume: `reanuda la descarga ${target}`,
+    remove: `quita el torrent ${target}`,
+    remove_files: `borra el torrent ${target} y los archivos`,
+  }
+  const text = phrases[action]
+  if (!text) return
+  submit(text, { fromChip: true })
+}
+
 async function persistMemoryPatch(patch) {
   try {
     const data = await saveMemory(patch)
@@ -2266,6 +2283,7 @@ async function copyMessage(m) {
           @stop="stopChat"
           @undo="undoFromCard"
           @card-option="onCardOption"
+          @torrent-action="onTorrentAction"
           @location="onAllowLocation"
           @apply-bought="applyBought"
           @copy="copyMessage"

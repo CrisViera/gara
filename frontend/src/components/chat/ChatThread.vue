@@ -31,6 +31,7 @@ const emit = defineEmits([
   'stop',
   'undo',
   'card-option',
+  'torrent-action',
   'location',
   'apply-bought',
   'copy',
@@ -135,6 +136,7 @@ defineExpose({
               :undoing="undoingKey === `${item.msg.id}:${ai}`"
               @undo="emit('undo', item.msg.id, ai)"
               @option="emit('card-option', $event, item.msg, action)"
+              @torrent-action="emit('torrent-action', $event)"
               @confirm="emit('submit', $event)"
               @location="emit('location')"
               @apply-checks="emit('apply-bought', $event)"

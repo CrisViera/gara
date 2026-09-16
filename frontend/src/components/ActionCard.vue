@@ -14,7 +14,16 @@ const props = defineProps({
   undone: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['undo', 'confirm', 'option', 'apply-checks', 'location'])
+const emit = defineEmits(['undo', 'confirm', 'option', 'apply-checks', 'location', 'torrent-action'])
+
+function torrentAction(action, t) {
+  if (!t?.hash && !t?.name) return
+  emit('torrent-action', {
+    action,
+    hash: t.hash || null,
+    name: t.name || '',
+  })
+}
 
 const checked = ref(new Set())
 const previewSrc = ref('')
@@ -132,6 +141,30 @@ function applyChecks() {
             <span>{{ t.status }}</span>
             <span v-if="t.sizeLabel">{{ t.sizeLabel }}</span>
             <span v-if="t.speedLabel">{{ t.speedLabel }}</span>
+          </div>
+          <div v-if="t.hash || t.name" class="torrent-actions">
+            <button
+              v-if="t.paused || (!t.active && t.progress < 100)"
+              type="button"
+              class="torrent-btn"
+              @click="torrentAction('resume', t)"
+            >
+              Reanudar
+            </button>
+            <button
+              v-else-if="t.active"
+              type="button"
+              class="torrent-btn"
+              @click="torrentAction('pause', t)"
+            >
+              Pausar
+            </button>
+            <button type="button" class="torrent-btn" @click="torrentAction('remove', t)">
+              Quitar
+            </button>
+            <button type="button" class="torrent-btn danger" @click="torrentAction('remove_files', t)">
+              Borrar archivos
+            </button>
           </div>
         </li>
       </ul>
@@ -426,6 +459,35 @@ header {
   font-size: 0.74rem;
   color: var(--mist);
   font-variant-numeric: tabular-nums;
+}
+.torrent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+.torrent-btn {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  background: color-mix(in srgb, var(--surface) 92%, white);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.28rem 0.55rem;
+  border-radius: 0.45rem;
+  cursor: pointer;
+}
+.torrent-btn:hover {
+  border-color: color-mix(in srgb, var(--sea) 45%, var(--line));
+  color: var(--sea-deep);
+}
+.torrent-btn.danger {
+  color: #8a3a3a;
+  border-color: color-mix(in srgb, #c45c5c 35%, var(--line));
+}
+.torrent-btn.danger:hover {
+  background: color-mix(in srgb, #c45c5c 12%, var(--surface));
 }
 .hint,
 .expiry,
