@@ -17,8 +17,10 @@ import {
 } from './lib/diceGames.js'
 import { hapticDice, playDiceSound, playRevealSound, resumeOlivitoAudio } from './lib/olivitoFx.js'
 import { useOlivitoNav } from './composables/useOlivitoNav.js'
+import { isDadoHost } from './lib/dadoHost.js'
 
 const emit = defineEmits(['back'])
+const standalone = isDadoHost()
 const { goGara } = useOlivitoNav()
 
 function backToGara() {
@@ -511,12 +513,12 @@ onBeforeUnmount(() => {
 
     <header class="chrome top" @click.stop>
       <div class="brand-block">
-        <span class="brand">Olivito</span>
+        <span class="brand">{{ standalone ? 'Dado' : 'Olivito' }}</span>
         <span class="meta">{{ label }} · {{ selectedGame.name }}</span>
       </div>
       <div class="top-actions">
         <span v-if="multiActive" class="turn-pill" :title="'Turno actual'">{{ currentPlayer }}</span>
-        <button type="button" class="chip-btn ghost" @click="backToGara">Gara</button>
+        <button v-if="!standalone" type="button" class="chip-btn ghost" @click="backToGara">Gara</button>
       </div>
     </header>
 
@@ -751,7 +753,7 @@ onBeforeUnmount(() => {
       >
         <div class="javi-gate-card">
           <div class="javi-gate-orb" aria-hidden="true" />
-          <p class="javi-gate-kicker">Olivito</p>
+          <p class="javi-gate-kicker">{{ standalone ? 'Dado' : 'Olivito' }}</p>
           <h2 id="javi-gate-title" class="javi-gate-title">¿Eres Javi Temisas?</h2>
           <p class="javi-gate-sub">Si lo eres, los dados llevan tu cara. Si no, solo puntos clásicos.</p>
           <div class="javi-gate-actions">

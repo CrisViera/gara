@@ -18,23 +18,29 @@ registerRoute(
   new NetworkFirst({ cacheName: 'gara-health', networkTimeoutSeconds: 3 }),
 )
 
+function isDadoScope() {
+  const host = self.location.hostname || ''
+  return host === 'olivito.cristianvieracruz.es' || host === 'olivito.localhost'
+}
+
 registerRoute(
-  new NavigationRoute(createHandlerBoundToURL('index.html'), {
+  new NavigationRoute(createHandlerBoundToURL(isDadoScope() ? 'dado.html' : 'index.html'), {
     denylist: [/^\/api\//, /^\/share$/],
   }),
 )
 
 self.addEventListener('push', (event) => {
-  let payload = { title: 'Gara', body: '', tag: 'gara', url: '/' }
+  const appName = isDadoScope() ? 'Dado' : 'Gara'
+  let payload = { title: appName, body: '', tag: appName.toLowerCase(), url: '/' }
   try {
     if (event.data) payload = { ...payload, ...event.data.json() }
   } catch {
     /* ignore */
   }
   event.waitUntil(
-    self.registration.showNotification(payload.title || 'Gara', {
+    self.registration.showNotification(payload.title || appName, {
       body: payload.body || '',
-      tag: payload.tag || 'gara',
+      tag: payload.tag || appName.toLowerCase(),
       data: { url: payload.url || '/', notificationId: payload.notificationId || null },
     }),
   )

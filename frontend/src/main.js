@@ -5,58 +5,75 @@ import './style.css'
 import './styles/chat.css'
 import './os-ui.css'
 import { applyPlatform } from './platform.js'
+import {
+  DADO_PUBLIC_ORIGIN,
+  isDadoHost,
+  isLocalDevHost,
+  pathIsOlivito,
+  shouldLeaveGaraForDado,
+} from './lib/dadoHost.js'
 
-applyPlatform()
+const shellIsDado = document.documentElement.dataset.pwa === 'dado'
+const leavingForDado =
+  (pathIsOlivito() && shouldLeaveGaraForDado()) ||
+  (shellIsDado && !isDadoHost() && !isLocalDevHost())
 
-function pinVisualViewport() {
-  const root = document.documentElement
-  const apply = () => {
-    const vv = window.visualViewport
-    const top = Math.max(0, Math.round(vv?.offsetTop || 0))
-    const height = Math.round(vv?.height || window.innerHeight || 0)
-    root.style.setProperty('--vv-top', `${top}px`)
-    root.style.setProperty('--vvh', `${height}px`)
+if (leavingForDado) {
+  window.location.replace(`${DADO_PUBLIC_ORIGIN}${window.location.search}${window.location.hash}`)
+} else {
+  boot()
+}
+
+function boot() {
+  applyPlatform()
+
+  function pinVisualViewport() {
+    const root = document.documentElement
+    const apply = () => {
+      const vv = window.visualViewport
+      const top = Math.max(0, Math.round(vv?.offsetTop || 0))
+      const height = Math.round(vv?.height || window.innerHeight || 0)
+      root.style.setProperty('--vv-top', `${top}px`)
+      root.style.setProperty('--vvh', `${height}px`)
+    }
+    apply()
+    window.visualViewport?.addEventListener('resize', apply)
+    window.visualViewport?.addEventListener('scroll', apply)
+    window.addEventListener('resize', apply)
+    window.addEventListener('orientationchange', apply)
   }
-  apply()
-  window.visualViewport?.addEventListener('resize', apply)
-  window.visualViewport?.addEventListener('scroll', apply)
-  window.addEventListener('resize', apply)
-  window.addEventListener('orientationchange', apply)
-}
 
-pinVisualViewport()
+  pinVisualViewport()
 
-function themeColorFor(ui, dark) {
-  if (dark) return ui === 'material' ? '#0c1217' : '#0a1218'
-  return '#ffffff'
-}
-
-try {
-  const onOlivito = (() => {
-    const path = window.location.pathname.replace(/\/$/, '') || '/'
-    return path === '/olivito' || path.startsWith('/olivito/')
-  })()
-  if (!onOlivito) {
-    const mode = localStorage.getItem('gara.theme') || 'system'
-    const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches
-    const dark = mode === 'dark' || (mode !== 'light' && prefersDark)
-    const ui = document.documentElement.dataset.ui || 'material'
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-    const meta = document.querySelector('meta[name="theme-color"]')
-    if (meta) meta.setAttribute('content', themeColorFor(ui, dark))
-  } else {
-    document.documentElement.dataset.app = 'olivito'
+  function themeColorFor(ui, dark) {
+    if (dark) return ui === 'material' ? '#0c1217' : '#0a1218'
+    return '#ffffff'
   }
-} catch {
-  /* ignore */
-}
 
-if (import.meta.env.PROD) {
   try {
-    registerSW({ immediate: true })
+    const onOlivito = isDadoHost() || pathIsOlivito()
+    if (!onOlivito) {
+      const mode = localStorage.getItem('gara.theme') || 'system'
+      const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches
+      const dark = mode === 'dark' || (mode !== 'light' && prefersDark)
+      const ui = document.documentElement.dataset.ui || 'material'
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      const meta = document.querySelector('meta[name="theme-color"]')
+      if (meta) meta.setAttribute('content', themeColorFor(ui, dark))
+    } else {
+      document.documentElement.dataset.app = 'olivito'
+    }
   } catch {
     /* ignore */
   }
-}
 
-createApp(RootApp).mount('#app')
+  if (import.meta.env.PROD) {
+    try {
+      registerSW({ immediate: true })
+    } catch {
+      /* ignore */
+    }
+  }
+
+  createApp(RootApp).mount('#app')
+}

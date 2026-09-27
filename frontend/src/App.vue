@@ -1337,12 +1337,12 @@ async function submit(text, opts = {}) {
   if ((!content && !pendingImage.value && !pendingFile.value) || sending.value) return
   const fromChip = Boolean(opts.fromChip)
 
-  // Olivito vive en Cuenta → Más; desde chat solo orientamos.
+  // Dado vive en su propio dominio; desde el chat solo orientamos.
   if (isOlivitoOpenIntent(content) && !pendingImage.value && !pendingFile.value) {
     input.value = ''
     liveTranscript.value = ''
     nextTick(resizeInput)
-    feedback.soft('Olivito está en Cuenta → Más → Juegos de mesa')
+    feedback.soft('Dado está en Cuenta → Más → Abrir Dado.')
     accountFocus.value = ''
     accountOpen.value = true
     return

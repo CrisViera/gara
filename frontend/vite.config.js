@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
@@ -6,6 +7,64 @@ import basicSsl from '@vitejs/plugin-basic-ssl'
 import { VitePWA } from 'vite-plugin-pwa'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
+function rewriteDadoDocument(req) {
+  const host = String(req.headers.host || '').split(':')[0]
+  if (host !== 'olivito.cristianvieracruz.es' && host !== 'olivito.localhost') return
+  const accept = String(req.headers.accept || '')
+  if (!accept.includes('text/html')) return
+  const raw = req.url || '/'
+  const q = raw.indexOf('?')
+  const pathOnly = q === -1 ? raw : raw.slice(0, q)
+  const search = q === -1 ? '' : raw.slice(q)
+  if (pathOnly === '/dado.html') return
+  if (
+    pathOnly.startsWith('/src/') ||
+    pathOnly.startsWith('/@') ||
+    pathOnly.startsWith('/node_modules/')
+  ) {
+    return
+  }
+  req.url = `/dado.html${search}`
+}
+
+function dadoPwaPlugin() {
+  const attach = (server) => {
+    server.middlewares.use((req, _res, next) => {
+      rewriteDadoDocument(req)
+      next()
+    })
+  }
+  return {
+    name: 'dado-pwa',
+    enforce: 'post',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        const filename = String(ctx?.filename || ctx?.path || '')
+        if (!filename.endsWith('dado.html')) return html
+        const stripped = html.replace(/<link rel="manifest" href="[^"]*"[^>]*>\s*/g, '')
+        return stripped.replace(
+          '</head>',
+          '<link rel="manifest" href="/dado.webmanifest">\n</head>',
+        )
+      },
+    },
+    closeBundle() {
+      const file = path.resolve(__dirname, 'dist/dado.html')
+      if (!fs.existsSync(file)) return
+      const html = fs.readFileSync(file, 'utf8')
+      const stripped = html.replace(/<link rel="manifest" href="[^"]*"[^>]*>\s*/g, '')
+      const next = stripped.replace(
+        '</head>',
+        '<link rel="manifest" href="/dado.webmanifest">\n</head>',
+      )
+      if (next !== html) fs.writeFileSync(file, next)
+    },
+    configureServer: attach,
+    configurePreviewServer: attach,
+  }
+}
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
@@ -28,7 +87,7 @@ export default defineConfig(({ mode }) => {
         registerType: 'autoUpdate',
         includeAssets: ['icons/icon-192.png', 'icons/icon-512.png', 'apple-touch-icon.png'],
         injectManifest: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,webmanifest}'],
         },
         manifest: {
           name: 'Gara',
@@ -57,7 +116,7 @@ export default defineConfig(({ mode }) => {
               ],
             },
           },
-          categories: ['productivity', 'lifestyle', 'games'],
+          categories: ['productivity', 'lifestyle'],
           shortcuts: [
             {
               name: 'Chat con Gara',
@@ -91,7 +150,16 @@ export default defineConfig(({ mode }) => {
           type: 'module',
         },
       }),
+      dadoPwaPlugin(),
     ],
+    build: {
+      rollupOptions: {
+        input: {
+          main: path.resolve(__dirname, 'index.html'),
+          dado: path.resolve(__dirname, 'dado.html'),
+        },
+      },
+    },
     server: {
       host: true,
       port: 4173,

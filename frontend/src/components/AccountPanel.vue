@@ -600,9 +600,9 @@ async function logout() {
         <p class="kicker">Otras apps</p>
         <details class="extras">
           <summary>Más</summary>
-          <p class="hint">Juegos de mesa con dados (Olivito). Secundario respecto a Gara.</p>
+          <p class="hint">Dados para juegos de mesa. App aparte, con su propio icono.</p>
           <div class="legal-links">
-            <button type="button" class="linkish" @click="openOlivito">Abrir juegos de mesa</button>
+            <button type="button" class="linkish" @click="openOlivito">Abrir Dado</button>
             <button
               v-if="auth.canViewAnalytics"
               type="button"

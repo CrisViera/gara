@@ -3,7 +3,9 @@ import { onBeforeUnmount, onMounted } from 'vue'
 import App from './App.vue'
 import OlivitoApp from './OlivitoApp.vue'
 import { useOlivitoNav } from './composables/useOlivitoNav.js'
+import { isDadoHost } from './lib/dadoHost.js'
 
+const standalone = isDadoHost()
 const { view, goGara, syncFromLocation } = useOlivitoNav()
 
 function onPopState() {
@@ -21,16 +23,21 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="root-shell" :data-view="view">
-    <div class="layer gara-layer" :data-active="view === 'gara'">
-      <App />
+  <div class="root-shell" :data-view="standalone ? 'olivito' : view">
+    <div v-if="standalone" class="layer olivito-layer">
+      <OlivitoApp />
     </div>
-
-    <Transition name="olivito-swap">
-      <div v-if="view === 'olivito'" key="olivito" class="layer olivito-layer">
-        <OlivitoApp @back="goGara()" />
+    <template v-else>
+      <div class="layer gara-layer" :data-active="view === 'gara'">
+        <App />
       </div>
-    </Transition>
+
+      <Transition name="olivito-swap">
+        <div v-if="view === 'olivito'" key="olivito" class="layer olivito-layer">
+          <OlivitoApp @back="goGara()" />
+        </div>
+      </Transition>
+    </template>
   </div>
 </template>
 

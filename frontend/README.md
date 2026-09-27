@@ -10,7 +10,7 @@ Asistente personal en español que actúa en tus apps: iGym, Mindra, QueFalta, Q
 - **Offline** — guarda mensajes sin red y los envía al reconectar.
 - **PWA** — instalable en móvil y escritorio.
 
-Olivito (dados para juegos de mesa) vive en `/olivito` como extra, no como producto principal.
+Dado (dados para juegos de mesa) es una PWA aparte en `https://olivito.cristianvieracruz.es`. En local sigue en `/olivito`.
 
 ## Desarrollo
 

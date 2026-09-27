@@ -5,6 +5,7 @@ pipeline {
         DEPLOY_DIR = '/opt/gara'
         COMPOSE_FILE = 'deploy/docker-compose.prod.yml'
         PUBLIC_URL = 'https://gara.cristianvieracruz.es'
+        OLIVITO_URL = 'https://olivito.cristianvieracruz.es'
         APP_REPO = 'git@github.com:CrisViera/gara.git'
         GIT_CREDENTIALS = 'github-deploy-key'
     }
@@ -140,6 +141,25 @@ pipeline {
             }
         }
 
+        stage('Olivito') {
+            steps {
+                dir("${DEPLOY_DIR}") {
+                    sh '''
+                        set -e
+                        html=$(docker exec gara_frontend_prod wget -q -O - --header="Host: olivito.cristianvieracruz.es" http://127.0.0.1/)
+                        printf '%s' "$html" | grep -q 'data-pwa="dado"'
+                        printf '%s' "$html" | grep -q '/dado.webmanifest'
+                        echo "Shell Olivito OK"
+                        gara=$(docker exec gara_frontend_prod wget -q -O - --header="Host: gara.cristianvieracruz.es" http://127.0.0.1/)
+                        printf '%s' "$gara" | grep -q '<title>Gara</title>'
+                        echo "Shell Gara OK"
+                        chmod +x deploy/enable-olivito-apache.sh
+                        bash deploy/enable-olivito-apache.sh
+                    '''
+                }
+            }
+        }
+
         stage('Mindra smoke') {
             steps {
                 catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
@@ -160,7 +180,7 @@ pipeline {
 
     post {
         success {
-            echo "Desplegado en ${PUBLIC_URL}"
+            echo "Desplegado en ${PUBLIC_URL} y ${OLIVITO_URL}"
         }
         failure {
             echo 'Deploy fallido. Revisa: docker compose -f deploy/docker-compose.prod.yml logs'

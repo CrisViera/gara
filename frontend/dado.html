@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es" data-pwa="dado">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#eef7fb" />
+    <meta name="description" content="Dado — dados para juegos de mesa." />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Dado" />
+    <script>
+      (function () {
+        var ua = navigator.userAgent || '';
+        var plat = navigator.platform || '';
+        var ios = /iPhone|iPad|iPod/i.test(ua) || (plat === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+        var android = /Android/i.test(ua);
+        var macos = !ios && /Mac/i.test(plat || ua);
+        var os = ios ? 'ios' : android ? 'android' : macos ? 'macos' : 'desktop';
+        var ui = ios || macos ? 'glass' : 'material';
+        var root = document.documentElement;
+        root.setAttribute('data-os', os);
+        root.setAttribute('data-ui', ui);
+        root.setAttribute('data-app', 'olivito');
+        root.classList.add(ui === 'glass' ? 'is-glass' : 'is-material');
+      })();
+    </script>
+    <link rel="manifest" href="/dado.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/dado-favicon.svg" />
+    <link rel="apple-touch-icon" href="/icons/dado-180.png" />
+    <title>Dado</title>
+    <style>
+      html,
+      body,
+      #app {
+        margin: 0;
+        height: 100%;
+        background: #eef7fb;
+      }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito+Sans:wght@400;500;600;700&family=Roboto:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
