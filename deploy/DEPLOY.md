@@ -189,7 +189,7 @@ sudo systemctl reload apache2
 
 Olivito (PWA de dados) sale en el mismo job `gara`: Docker construye el frontend y nginx elige `dado.html` si el `Host` es `olivito.cristianvieracruz.es`. El stage `Olivito` comprueba esa respuesta y activa el virtual host con `deploy/enable-olivito-apache.sh`.
 
-`ProxyPreserveHost` tiene que quedarse activo. El certificado wildcard `*.cristianvieracruz.es` ya cubre este nombre.
+`ProxyPreserveHost` tiene que quedarse activo. El stage emite un certificado solo para `olivito.cristianvieracruz.es`: el de `cristianvieracruz.es` no incluye ese nombre y el navegador marca la conexión como no segura.
 
 ---
 
