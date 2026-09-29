@@ -138,13 +138,14 @@
   justify-content: space-between;
   gap: 0.45rem;
   transition:
-    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.3s ease;
+    border-color 0.3s ease,
+    box-shadow 0.3s ease,
+    background 0.3s ease;
 }
 
 .ops-shell .kpi:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 12px 28px color-mix(in srgb, var(--sea) 20%, transparent);
+  border-color: color-mix(in srgb, var(--sea) 55%, var(--line));
+  box-shadow: 0 8px 18px color-mix(in srgb, #000 22%, transparent);
 }
 
 .ops-shell .kpi .k,
@@ -208,7 +209,8 @@
 }
 
 .ops-shell .panel:hover {
-  box-shadow: 0 8px 28px color-mix(in srgb, var(--sea) 12%, transparent);
+  border-color: color-mix(in srgb, var(--sea) 40%, var(--line));
+  box-shadow: 0 8px 18px color-mix(in srgb, #000 18%, transparent);
 }
 
 .ops-shell .panel h3 {
@@ -670,15 +672,20 @@ html[data-theme='dark'] .ops-shell .panel {
   }
 }
 
+.ops-workspace .ops-stage .ops-shell,
+.ops-workspace .ops-stage .analytics-shell {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: 100%;
+  max-width: 100%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ops-workspace,
   .ops-shell,
   .ops-shell .kpi {
     transition: none;
-  }
-
-  .ops-shell .kpi:hover {
-    transform: none;
   }
 
   .ops-workspace-enter-active,

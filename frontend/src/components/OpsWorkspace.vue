@@ -148,6 +148,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 
 <style scoped>
 .ops-chrome {
+  position: relative;
+  z-index: 5;
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -186,6 +188,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 
 .ops-stage {
   position: relative;
+  z-index: 1;
   display: grid;
   align-content: start;
   flex: 1;
