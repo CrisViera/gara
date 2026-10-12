@@ -384,6 +384,15 @@ async function logout() {
         <button type="button" class="icon" aria-label="Cerrar" @click="$emit('close')">✕</button>
       </header>
 
+      <button
+        v-if="auth.canViewCrowdsec"
+        type="button"
+        class="ghost server-open"
+        @click="emit('close'); emit('show-host')"
+      >
+        Servidor
+      </button>
+
       <div class="prefs">
         <label class="check-row" :data-on="isDark">
           <span>Tema oscuro</span>

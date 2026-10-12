@@ -69,6 +69,12 @@ function boot() {
 
   if (import.meta.env.PROD) {
     try {
+      let refreshed = false
+      navigator.serviceWorker?.addEventListener('controllerchange', () => {
+        if (refreshed) return
+        refreshed = true
+        window.location.reload()
+      })
       registerSW({ immediate: true })
     } catch {
       /* ignore */

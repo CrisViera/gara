@@ -156,7 +156,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   position: relative;
   z-index: 5;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.75rem;
   flex-shrink: 0;
   padding: calc(0.75rem + env(safe-area-inset-top, 0px)) clamp(1rem, 3vw, 2.75rem) 0.45rem;

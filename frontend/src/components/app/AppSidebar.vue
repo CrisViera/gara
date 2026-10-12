@@ -331,7 +331,7 @@ defineExpose({ closeUi })
       </li>
     </ul>
 
-    <div v-if="!isCompact" class="side-apps">
+    <div v-if="!isCompact || canViewCrowdsec || canViewAnalytics || canViewOpenai" class="side-apps">
       <button
         v-if="canViewAnalytics"
         type="button"
@@ -382,7 +382,7 @@ defineExpose({ closeUi })
         Casa
       </button>
       <button
-        v-for="a in apps"
+        v-for="a in isCompact ? [] : apps"
         :key="a.key"
         type="button"
         class="app-pill"

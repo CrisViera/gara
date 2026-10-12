@@ -2234,6 +2234,14 @@ async function copyMessage(m) {
             />
           </svg>
         </button>
+        <button
+          v-if="auth.canViewCrowdsec"
+          type="button"
+          class="top-server"
+          @click="openOps('host')"
+        >
+          Servidor
+        </button>
       </header>
 
       <section
@@ -2749,6 +2757,24 @@ html[data-theme='dark'] .mood-layer[data-mood='responding']::before {
   width: 100%;
   min-height: var(--tap);
   gap: 0.5rem;
+}
+
+.top-server {
+  margin-left: auto;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 0.4rem 0.75rem;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.top-server:active {
+  background: var(--sea-soft);
 }
 
 .topbar-actions {
