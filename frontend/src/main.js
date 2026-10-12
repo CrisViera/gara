@@ -25,6 +25,16 @@ if (leavingForDado) {
 }
 
 function boot() {
+  try {
+    const url = new URL(window.location.href)
+    if (url.searchParams.has('sw')) {
+      url.searchParams.delete('sw')
+      history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
+    }
+  } catch {
+    /* ignore */
+  }
+
   applyPlatform()
 
   function pinVisualViewport() {
@@ -75,7 +85,17 @@ function boot() {
         refreshed = true
         window.location.reload()
       })
-      registerSW({ immediate: true })
+      registerSW({
+        immediate: true,
+        onRegisteredSW(_url, registration) {
+          if (!registration) return
+          const refresh = () => registration.update().catch(() => {})
+          refresh()
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') refresh()
+          })
+        },
+      })
     } catch {
       /* ignore */
     }

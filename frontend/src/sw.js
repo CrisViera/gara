@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
-import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching'
+import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-precaching'
 import { clientsClaim } from 'workbox-core'
-import { NavigationRoute, registerRoute } from 'workbox-routing'
+import { registerRoute } from 'workbox-routing'
 import { NetworkFirst, NetworkOnly } from 'workbox-strategies'
 
 self.skipWaiting()
@@ -24,10 +24,43 @@ function isDadoScope() {
 }
 
 registerRoute(
-  new NavigationRoute(createHandlerBoundToURL(isDadoScope() ? 'dado.html' : 'index.html'), {
-    denylist: [/^\/api\//, /^\/share$/],
-  }),
+  ({ request, url }) =>
+    request.mode === 'navigate' &&
+    !url.pathname.startsWith('/api/') &&
+    url.pathname !== '/share',
+  async ({ request }) => {
+    const shellName = isDadoScope() ? 'dado.html' : 'index.html'
+    try {
+      const response = await fetch(request, { cache: 'no-store' })
+      if (response && response.ok) return response
+    } catch {
+      /* sin red: se usa la copia que vino con esta versión */
+    }
+    const cached = await matchPrecache(shellName)
+    if (cached) return cached
+    return new Response('Sin conexión', {
+      status: 503,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    })
+  },
 )
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    await self.clients.claim()
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    await Promise.all(windows.map(async (client) => {
+      if (typeof client.navigate !== 'function') return
+      try {
+        const next = new URL(client.url)
+        next.searchParams.set('sw', String(Date.now()))
+        await client.navigate(next.href)
+      } catch {
+        /* el siguiente arranque ya abre la versión nueva */
+      }
+    }))
+  })())
+})
 
 self.addEventListener('push', (event) => {
   const appName = isDadoScope() ? 'Dado' : 'Gara'
