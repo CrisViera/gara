@@ -29,6 +29,7 @@ const emit = defineEmits([
   'save-device-prefs',
   'preview-voice',
   'show-security',
+  'show-host',
   'show-analytics',
   'show-openai',
   'show-house',
@@ -618,6 +619,14 @@ async function logout() {
               @click="emit('close'); emit('show-security')"
             >
               Seguridad CrowdSec
+            </button>
+            <button
+              v-if="auth.canViewCrowdsec"
+              type="button"
+              class="linkish"
+              @click="emit('close'); emit('show-host')"
+            >
+              Servidor
             </button>
             <button
               v-if="auth.canViewOpenaiSpend"

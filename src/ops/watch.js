@@ -13,6 +13,8 @@ import {
   toneFingerprint,
   TONE_RANK,
 } from './tone.js';
+import { getHostView } from './hostSample.js';
+import { hostHotKey } from './hostMetrics.js';
 
 const COOLDOWN_MS = 45 * 60 * 1000;
 
@@ -62,12 +64,12 @@ export async function maybeNotifyOps({
   loadOpenai = openaiCostsDashboard,
   notify = notifyOwners,
 } = {}) {
-  if (config.dryRun) return { crowdsec: null, openai: null };
+  if (config.dryRun) return { crowdsec: null, openai: null, host: null };
   const owners = loadUsers().filter((u) => isOpsOwner(u));
-  if (!owners.length) return { crowdsec: null, openai: null };
+  if (!owners.length) return { crowdsec: null, openai: null, host: null };
 
   const state = loadState();
-  const sent = { crowdsec: false, openai: false };
+  const sent = { crowdsec: false, openai: false, host: false };
 
   try {
     const dash = await loadCrowdsec({ force: true });
@@ -110,6 +112,27 @@ export async function maybeNotifyOps({
     }
   } catch (err) {
     console.warn('[ops-watch] openai', err?.message || err);
+  }
+
+  try {
+    const view = getHostView();
+    if (view.current) {
+      const tone = view.tone;
+      const fingerprint = toneFingerprint('host', tone, hostHotKey(view.current));
+      if (shouldNotifyTone(state.host, tone, fingerprint, now)) {
+        await notify({
+          title: 'Gara · Servidor',
+          body: `${tone.title}. ${tone.detail}`,
+          tag: `ops-host-${tone.level}`,
+          kind: 'ops',
+          url: '/?ops=host',
+        });
+        state.host = { fingerprint, level: tone.level, at: now };
+        sent.host = true;
+      }
+    }
+  } catch (err) {
+    console.warn('[ops-watch] host', err?.message || err);
   }
 
   saveState(state);

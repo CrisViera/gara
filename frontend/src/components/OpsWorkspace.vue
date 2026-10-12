@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import AnalyticsDashboard from './AnalyticsDashboard.vue'
 import OpenaiSpendDashboard from './OpenaiSpendDashboard.vue'
 import SecurityDashboard from './SecurityDashboard.vue'
+import HostDashboard from './HostDashboard.vue'
 import HouseDashboard from './HouseDashboard.vue'
 import OpsNav from './OpsNav.vue'
 import { useAuth } from '../composables/useAuth.js'
@@ -11,6 +12,7 @@ import '../styles/ops-shell.css'
 const props = defineProps({
   panel: { type: String, default: '' },
   crowdsecTone: { type: String, default: 'idle' },
+  hostTone: { type: String, default: 'idle' },
   openaiTone: { type: String, default: 'idle' },
   houseTone: { type: String, default: 'idle' },
 })
@@ -21,6 +23,7 @@ const auth = useAuth()
 const panes = {
   analytics: AnalyticsDashboard,
   security: SecurityDashboard,
+  host: HostDashboard,
   openai: OpenaiSpendDashboard,
   house: HouseDashboard,
 }
@@ -32,7 +35,7 @@ const open = computed(() => Boolean(props.panel && panes[props.panel]))
 const panels = computed(() => {
   const list = []
   if (auth.canViewAnalytics.value) list.push('analytics')
-  if (auth.canViewCrowdsec.value) list.push('security')
+  if (auth.canViewCrowdsec.value) list.push('security', 'host')
   if (auth.canViewOpenaiSpend.value) list.push('openai')
   if (auth.canViewCrowdsec.value || auth.canViewOpenaiSpend.value || auth.canViewAnalytics.value) {
     list.push('house')
@@ -42,6 +45,7 @@ const panels = computed(() => {
 
 const workspaceLevel = computed(() => {
   if (props.panel === 'security') return props.crowdsecTone
+  if (props.panel === 'host') return props.hostTone
   if (props.panel === 'openai') return props.openaiTone
   if (props.panel === 'house') return props.houseTone
   return 'idle'
@@ -122,6 +126,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         <OpsNav
           :current="panel"
           :crowdsec-tone="crowdsecTone"
+          :host-tone="hostTone"
           :openai-tone="openaiTone"
           :house-tone="houseTone"
           @go="emit('go', $event)"

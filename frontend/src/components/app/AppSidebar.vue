@@ -10,6 +10,7 @@ const props = defineProps({
   canViewCrowdsec: { type: Boolean, default: false },
   canViewOpenai: { type: Boolean, default: false },
   crowdsecTone: { type: String, default: 'idle' },
+  hostTone: { type: String, default: 'idle' },
   openaiTone: { type: String, default: 'idle' },
   houseTone: { type: String, default: 'idle' },
   apps: { type: Array, default: () => [] },
@@ -26,6 +27,7 @@ const emit = defineEmits([
   'open-account',
   'show-analytics',
   'show-security',
+  'show-host',
   'show-openai',
   'show-house',
   'toggle-voice',
@@ -348,6 +350,16 @@ defineExpose({ closeUi })
         @click="emit('show-security')"
       >
         Seguridad
+      </button>
+      <button
+        v-if="canViewCrowdsec"
+        type="button"
+        class="app-pill"
+        title="Consumo del servidor"
+        :data-tone="hostTone"
+        @click="emit('show-host')"
+      >
+        Servidor
       </button>
       <button
         v-if="canViewOpenai"

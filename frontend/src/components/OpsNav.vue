@@ -5,6 +5,7 @@ import { useAuth } from '../composables/useAuth.js'
 const props = defineProps({
   current: { type: String, required: true },
   crowdsecTone: { type: String, default: 'idle' },
+  hostTone: { type: String, default: 'idle' },
   openaiTone: { type: String, default: 'idle' },
   houseTone: { type: String, default: 'idle' },
 })
@@ -26,6 +27,7 @@ const items = computed(() => {
   if (auth.canViewAnalytics.value) list.push({ id: 'analytics', label: 'Analíticas' })
   if (auth.canViewCrowdsec.value) {
     list.push({ id: 'security', label: 'Seguridad', tone: props.crowdsecTone })
+    list.push({ id: 'host', label: 'Servidor', tone: props.hostTone })
   }
   if (auth.canViewOpenaiSpend.value) {
     list.push({ id: 'openai', label: 'OpenAI', tone: props.openaiTone })

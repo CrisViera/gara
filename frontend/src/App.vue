@@ -571,6 +571,7 @@ const voice = useVoice({
 })
 
 const crowdsecToneLevel = computed(() => opsStatus.value?.crowdsec?.tone?.level || 'idle')
+const hostToneLevel = computed(() => opsStatus.value?.host?.tone?.level || 'idle')
 const openaiToneLevel = computed(() => opsStatus.value?.openai?.tone?.level || 'idle')
 const houseToneLevel = computed(() => {
   const apps = opsStatus.value?.house?.apps || []
@@ -586,6 +587,7 @@ function applyOpsQuery() {
   const q = new URLSearchParams(location.search)
   const ops = q.get('ops')
   if (ops === 'security' && auth.canViewCrowdsec.value) openOps('security')
+  if (ops === 'host' && auth.canViewCrowdsec.value) openOps('host')
   if (ops === 'openai' && auth.canViewOpenaiSpend.value) openOps('openai')
   if (ops === 'analytics' && auth.canViewAnalytics.value) openOps('analytics')
   if (
@@ -623,6 +625,7 @@ function onSwMessage(ev) {
   try {
     const ops = new URL(url, location.origin).searchParams.get('ops')
     if (ops === 'security' && auth.canViewCrowdsec.value) openOps('security')
+    if (ops === 'host' && auth.canViewCrowdsec.value) openOps('host')
     if (ops === 'openai' && auth.canViewOpenaiSpend.value) openOps('openai')
     if (ops === 'house' && (auth.canViewCrowdsec.value || auth.canViewOpenaiSpend.value || auth.canViewAnalytics.value)) openOps('house')
     if (ops === 'analytics' && auth.canViewAnalytics.value) openOps('analytics')
@@ -2193,6 +2196,7 @@ async function copyMessage(m) {
       :can-view-crowdsec="auth.canViewCrowdsec"
       :can-view-openai="auth.canViewOpenaiSpend"
       :crowdsec-tone="crowdsecToneLevel"
+      :host-tone="hostToneLevel"
       :openai-tone="openaiToneLevel"
       :house-tone="houseToneLevel"
       :apps="apps"
@@ -2206,6 +2210,7 @@ async function copyMessage(m) {
       @open-account="openAccount"
       @show-analytics="openOps('analytics')"
       @show-security="openOps('security')"
+      @show-host="openOps('host')"
       @show-openai="openOps('openai')"
       @show-house="openOps('house')"
       @toggle-voice="toggleVoiceMode()"
@@ -2363,12 +2368,14 @@ async function copyMessage(m) {
       @delete-account="deleteMyAccount"
       @show-analytics="openOps('analytics')"
       @show-security="openOps('security')"
+      @show-host="openOps('host')"
       @show-openai="openOps('openai')"
       @show-house="openOps('house')"
     />
     <OpsWorkspace
       :panel="opsPanel"
       :crowdsec-tone="crowdsecToneLevel"
+      :host-tone="hostToneLevel"
       :openai-tone="openaiToneLevel"
       :house-tone="houseToneLevel"
       @close="closeOps"

@@ -9,6 +9,7 @@ import { garaPrepareDay } from '../adapters/backlog.js';
 import { apiFetch, executeTool } from '../adapters/index.js';
 import { formatReminder } from '../reminders/store.js';
 import { maybeNotifyOps } from '../ops/watch.js';
+import { startHostSampler } from '../ops/hostSample.js';
 import { listQueuedActions, takeRetryBatch, markQueueItem } from '../reliability/queue.js';
 import { flags } from '../reliability/util.js';
 import { listCircuits } from '../reliability/circuitBreaker.js';
@@ -148,6 +149,7 @@ export function startScheduler() {
       console.warn('[ops-watch]', err?.message || err);
     });
   };
+  startHostSampler();
   tick();
   timer = setInterval(tick, TICK_MS);
   if (typeof timer.unref === 'function') timer.unref();

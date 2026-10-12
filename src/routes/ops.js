@@ -5,6 +5,7 @@ import { requireOpsOwner } from '../identity/requireCapability.js';
 import { crowdsecDashboard } from '../crowdsec/client.js';
 import { openaiCostsDashboard } from '../openai/costs.js';
 import { crowdsecTone, openaiTone } from '../ops/tone.js';
+import { getHostView } from '../ops/hostSample.js';
 
 const router = Router();
 router.use(requireGaraApiKey);
@@ -24,6 +25,7 @@ router.get('/ops/status', async (_req, res) => {
         error: err.message,
       })),
     ]);
+    const host = getHostView();
     const { houseHealth } = await import('../reliability/health.js');
     const { listCircuits } = await import('../reliability/circuitBreaker.js');
     const { flags } = await import('../reliability/util.js');
@@ -46,6 +48,12 @@ router.get('/ops/status', async (_req, res) => {
         today: openai.today || 0,
         last7: openai.last7 || 0,
         tone: openaiTone(openai),
+      },
+      host: {
+        tone: host.tone,
+        cpu: host.current?.cpu ?? null,
+        mem: host.current?.mem?.pct ?? null,
+        disk: host.current?.disk?.pct ?? null,
       },
       house: {
         flags: flags(),

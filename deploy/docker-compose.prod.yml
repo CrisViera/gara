@@ -36,8 +36,12 @@ services:
       PORT: 4050
       GARA_DRY_RUN: ${GARA_DRY_RUN:-false}
       GARA_IDENTITY_FILE: /app/data/identity.json
+      HOST_PROC: /host/proc
+      HOST_ROOT: /hostfs
     volumes:
       - gara_data_prod:/app/data
+      - /proc:/host/proc:ro
+      - /:/hostfs:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     expose:

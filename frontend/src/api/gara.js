@@ -347,6 +347,10 @@ export async function fetchCrowdsecDashboard() {
   return request('/api/crowdsec/dashboard')
 }
 
+export async function fetchHostMetrics() {
+  return request('/api/host/metrics')
+}
+
 export async function fetchOpenaiCosts(days = 30, refresh = false) {
   const q = new URLSearchParams({ days: String(days) })
   if (refresh) q.set('refresh', '1')
