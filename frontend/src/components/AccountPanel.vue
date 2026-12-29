@@ -482,6 +482,12 @@ async function logout() {
           <button v-if="pairCode" type="button" class="ghost" @click="copyPairCode">Copiar código</button>
         </div>
         <p v-if="pairCode" class="pair-code" aria-live="polite">{{ pairCode }}</p>
+        <p class="hint">
+          En el iPhone, instala el atajo y ejecútalo. La primera vez te pedirá el código.
+        </p>
+        <div class="actions">
+          <a class="ghost shortcut-download" href="/atajos/GaraBridge.shortcut">Descargar atajo Gara Bridge</a>
+        </div>
         <p v-if="pairCode" class="hint">
           En el iPhone: abre Atajos → Gara Bridge → introduce este código cuando te lo pida.
           Caduca pronto. Luego di a Gara: «crea en mi iPhone un recordatorio…».
@@ -1281,6 +1287,13 @@ input:focus {
   background: var(--surface);
   padding: 0.72rem 0.9rem;
   color: var(--ink);
+}
+.shortcut-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  text-align: center;
 }
 .ghost:active:not(:disabled) {
   transform: scale(0.97);

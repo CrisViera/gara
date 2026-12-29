@@ -47,7 +47,10 @@ export function bearerFromRequest(req) {
   const header = String(req?.headers?.authorization || '');
   if (header.startsWith('Bearer ')) return header.slice(7).trim();
   const alt = req?.headers?.['x-gara-device-token'];
-  return typeof alt === 'string' ? alt.trim() : '';
+  if (typeof alt === 'string' && alt.trim()) return alt.trim();
+  const body = req?.body && typeof req.body === 'object' ? req.body : {};
+  const fromBody = body.deviceToken || body.device_token;
+  return typeof fromBody === 'string' ? fromBody.trim() : '';
 }
 
 export function looksLikeDeviceToken(token) {

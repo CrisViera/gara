@@ -1,0 +1,266 @@
+#include 'actions/web'
+#include 'actions/documents'
+#include 'actions/calendar'
+#include 'actions/device'
+#include 'actions/text'
+
+#define glyph iPhone
+#define color blue
+#define name Gara Bridge
+
+const baseUrl = "https://gara.cristianvieracruz.es"
+const tokenPath = "GaraBridgeToken.txt"
+
+@token = ""
+@tokenFile = getFile(tokenPath, nil, false)
+if @tokenFile {
+	@tokenHits = matchText('gd_[A-Za-z0-9_-]+', "{@tokenFile}")
+	if @tokenHits {
+		@token = getFirstItem(@tokenHits)
+	}
+}
+
+if !@token {
+	@code = prompt("Código de vinculación de Gara")
+	@pairRaw = jsonRequest("{baseUrl}/api/device/pair", "POST", {
+		"code": "{@code}",
+		"name": "iPhone"
+	}, {
+		"Content-Type": "application/json"
+	})
+	@pairHits = matchText('gd_[A-Za-z0-9_-]+', "{@pairRaw}")
+	if @pairHits {
+		@token = getFirstItem(@pairHits)
+		saveFile(tokenPath, @token, true)
+		showNotification("iPhone vinculado con Gara.", "Gara Bridge")
+	} else {
+		@pairDict = getDictionary(@pairRaw)
+		@pairError = @pairDict['error']
+		if !@pairError {
+			@pairError = "No pude vincular el iPhone. Genera un código nuevo en Cuenta."
+		}
+		alert("{@pairError}", "Gara Bridge")
+		stop()
+	}
+}
+
+@keepGoing = true
+@didWork = false
+
+repeat i for 8 {
+	if @keepGoing {
+		@nextRaw = jsonRequest("{baseUrl}/api/device/commands/next", "POST", {
+			"deviceToken": "{@token}"
+		}, {
+			"Content-Type": "application/json",
+			"Authorization": "Bearer {@token}",
+			"X-Gara-Device-Token": "{@token}"
+		})
+		@nextDict = getDictionary(@nextRaw)
+		@nextError = @nextDict['error']
+		if @nextError {
+			@nextCode = "{@nextDict['code']}"
+			if @nextCode == "DEVICE_AUTH_INVALID" {
+				@staleFile = getFile(tokenPath, nil, false)
+				if @staleFile {
+					deleteFiles(@staleFile, true)
+				}
+				@token = ""
+				@code = prompt("Código de vinculación de Gara")
+				@pairRaw = jsonRequest("{baseUrl}/api/device/pair", "POST", {
+					"code": "{@code}",
+					"name": "iPhone"
+				}, {
+					"Content-Type": "application/json"
+				})
+				@pairHits = matchText('gd_[A-Za-z0-9_-]+', "{@pairRaw}")
+				if @pairHits {
+					@token = getFirstItem(@pairHits)
+					saveFile(tokenPath, @token, true)
+					showNotification("iPhone vinculado con Gara.", "Gara Bridge")
+					@nextRaw = jsonRequest("{baseUrl}/api/device/commands/next", "POST", {
+						"deviceToken": "{@token}"
+					}, {
+						"Content-Type": "application/json",
+						"Authorization": "Bearer {@token}",
+						"X-Gara-Device-Token": "{@token}"
+					})
+					@nextDict = getDictionary(@nextRaw)
+					@nextError = @nextDict['error']
+					@nextCode = "{@nextDict['code']}"
+				} else {
+					@pairDict = getDictionary(@pairRaw)
+					@pairError = @pairDict['error']
+					if !@pairError {
+						@pairError = "No pude vincular el iPhone. Genera un código nuevo en Cuenta."
+					}
+					alert("{@pairError}", "Gara Bridge")
+					stop()
+				}
+			}
+			if @nextError {
+				if @nextCode == "DEVICE_AUTH_INVALID" {
+					alert("Gara no reconoció el token del iPhone. Genera un código nuevo en Cuenta y vuelve a ejecutar Gara Bridge.", "Gara Bridge")
+				} else {
+					alert("{@nextError}", "Gara Bridge")
+				}
+				stop()
+			}
+		}
+
+		@command = @nextDict['command']
+		if !@command {
+			if !@didWork {
+				showNotification("No hay órdenes pendientes.", "Gara Bridge")
+			}
+			@keepGoing = false
+		} else {
+			@didWork = true
+			@ok = true
+			@message = "Hecho"
+			@battery = 0
+			@commandId = "{@command['id']}"
+			@nonce = "{@command['nonce']}"
+			@claimToken = "{@command['claimToken']}"
+			@action = "{@command['action']}"
+			@payload = @command['payload']
+
+			if @action == "create_reminder" {
+				@title = "{@payload['title']}"
+				@notes = "{@payload['notes']}"
+				@dueAt = "{@payload['dueAt']}"
+				if @dueAt {
+					rawAction("is.workflow.actions.addnewreminder", {
+						"WFCalendarItemTitle": "{@title}",
+						"WFCalendarItemNotes": "{@notes}",
+						"WFCalendarItemAlert": true,
+						"WFAlertTrigger": "At Time",
+						"WFAlertCustomTime": "{@dueAt}"
+					})
+				} else {
+					rawAction("is.workflow.actions.addnewreminder", {
+						"WFCalendarItemTitle": "{@title}",
+						"WFCalendarItemNotes": "{@notes}"
+					})
+				}
+				@message = "Recordatorio creado"
+			} else if @action == "create_alarm" {
+				@hour = number(@payload['hour'])
+				@minute = number(@payload['minute'])
+				@label = "{@payload['label']}"
+				if !@label {
+					@label = "Alarma de Gara"
+				}
+				@alarmTime = "{@hour}:{@minute}"
+				if @minute < 10 {
+					@alarmTime = "{@hour}:0{@minute}"
+				}
+				createAlarm("{@label}", "{@alarmTime}", true, [], false)
+				@message = "Alarma creada"
+			} else if @action == "start_timer" {
+				@minutes = number(@payload['minutes'])
+				if !@minutes {
+					@minutes = 1
+				}
+				startTimer(qty(@minutes, "min"))
+				@message = "Temporizador iniciado"
+			} else if @action == "create_calendar_event" {
+				@title = "{@payload['title']}"
+				@notes = "{@payload['notes']}"
+				@startAt = "{@payload['startAt']}"
+				@duration = number(@payload['durationMinutes'])
+				if !@duration {
+					@duration = 60
+				}
+				if @startAt {
+					@endDate = rawAction("is.workflow.actions.adjustdate", {
+						"WFDate": "{@startAt}",
+						"WFAdjustOperation": "Add",
+						"WFDuration": {
+							"Magnitude": @duration,
+							"Unit": "min"
+						}
+					})
+					rawAction("is.workflow.actions.addnewevent", {
+						"WFCalendarItemTitle": "{@title}",
+						"WFCalendarItemNotes": "{@notes}",
+						"WFCalendarItemDates": true,
+						"WFCalendarItemStartDate": "{@startAt}",
+						"WFCalendarItemEndDate": "{@endDate}",
+						"WFCalendarItemAllDay": false
+					})
+				} else {
+					rawAction("is.workflow.actions.addnewevent", {
+						"WFCalendarItemTitle": "{@title}",
+						"WFCalendarItemNotes": "{@notes}"
+					})
+				}
+				@message = "Evento creado"
+			} else if @action == "show_notification" {
+				@title = "{@payload['title']}"
+				@body = "{@payload['body']}"
+				if !@body {
+					@body = @title
+				}
+				showNotification("{@body}", "{@title}")
+				@message = "Notificación mostrada"
+			} else if @action == "get_battery" {
+				@battery = number(getBatteryLevel())
+				@message = "Batería consultada"
+			} else if @action == "ping" {
+				@message = "Ping correcto"
+			} else {
+				@ok = false
+				@message = "Acción no permitida"
+			}
+
+			if @ok {
+				if @action == "get_battery" {
+					jsonRequest("{baseUrl}/api/device/commands/{@commandId}/result", "POST", {
+						"deviceToken": "{@token}",
+						"nonce": "{@nonce}",
+						"claimToken": "{@claimToken}",
+						"ok": true,
+						"message": "{@message}",
+						"battery": "{@battery}"
+					}, {
+						"Content-Type": "application/json",
+						"Authorization": "Bearer {@token}",
+						"X-Gara-Device-Token": "{@token}"
+					})
+					nothing()
+				} else {
+					jsonRequest("{baseUrl}/api/device/commands/{@commandId}/result", "POST", {
+						"deviceToken": "{@token}",
+						"nonce": "{@nonce}",
+						"claimToken": "{@claimToken}",
+						"ok": true,
+						"message": "{@message}"
+					}, {
+						"Content-Type": "application/json",
+						"Authorization": "Bearer {@token}",
+						"X-Gara-Device-Token": "{@token}"
+					})
+					nothing()
+				}
+			} else {
+				jsonRequest("{baseUrl}/api/device/commands/{@commandId}/result", "POST", {
+					"deviceToken": "{@token}",
+					"nonce": "{@nonce}",
+					"claimToken": "{@claimToken}",
+					"ok": false,
+					"message": "{@message}"
+				}, {
+					"Content-Type": "application/json",
+					"Authorization": "Bearer {@token}",
+					"X-Gara-Device-Token": "{@token}"
+				})
+				nothing()
+			}
+		}
+	}
+}
+
+if @didWork {
+	showNotification("Gara Bridge terminó las órdenes pendientes.", "Gara Bridge")
+}

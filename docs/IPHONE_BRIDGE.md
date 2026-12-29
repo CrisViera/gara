@@ -39,7 +39,14 @@ Las órdenes caducan (por defecto 15 minutos). Una orden recogida no se puede re
 
 ## Atajo Gara Bridge (iOS)
 
-Crea un atajo llamado **Gara Bridge** con estas acciones. Sustituye `https://TU-GARA` por la URL pública de Gara (la misma que abre la PWA).
+Descarga el atajo firmado para iOS 27:
+
+- En Gara: **Cuenta → iPhone Bridge → Descargar atajo Gara Bridge**
+- O abre `https://gara.cristianvieracruz.es/atajos/GaraBridge.shortcut`
+
+Al importarlo, iOS pedirá confirmar **Añadir atajo**. La primera ejecución pide el código de vinculación y guarda sola el token `gd_…` en `GaraBridgeToken.txt`. No crees ese archivo a mano y no guardes ahí el código de 8 caracteres: ese código no es el token.
+
+Si prefieres crearlo a mano, usa estas acciones. Sustituye `https://TU-GARA` por la URL pública de Gara (la misma que abre la PWA).
 
 1. **Si** no hay token guardado (archivo o nota `GaraBridgeToken`):
    - Pedir texto: «Código de vinculación de Gara»
@@ -49,8 +56,10 @@ Crea un atajo llamado **Gara Bridge** con estas acciones. Sustituye `https://TU-
      - Cuerpo JSON: `{"code":"CODIGO","name":"iPhone"}`
    - Guardar el campo `token` de la respuesta.
 2. Obtener contenido de `https://TU-GARA/api/device/commands/next`
-   - Método: GET
-   - Cabecera: `Authorization` = `Bearer TOKEN`
+   - Método: POST
+   - Cabecera: `Content-Type` = `application/json`
+   - Cuerpo JSON: `{"deviceToken":"TOKEN"}`
+   - Cabeceras opcionales: `Authorization` = `Bearer TOKEN` y `X-Gara-Device-Token` = `TOKEN`
 3. Si `command` está vacío: mostrar «No hay órdenes pendientes» y parar.
 4. Según `command.action` (lista cerrada):
    - `create_reminder` → Añadir nuevo recordatorio con `payload.title` y fecha `payload.dueAt` si viene.
@@ -63,10 +72,11 @@ Crea un atajo llamado **Gara Bridge** con estas acciones. Sustituye `https://TU-
    - Cualquier otra acción → no la ejecutes; devuelve error.
 5. Obtener contenido de `https://TU-GARA/api/device/commands/COMMAND_ID/result`
    - Método: POST
-   - Cabeceras: `Authorization: Bearer TOKEN`, `Content-Type: application/json`
+   - Cabeceras: `Content-Type: application/json`
    - JSON:
      ```json
      {
+       "deviceToken": "TOKEN",
        "nonce": "NONCE",
        "claimToken": "CLAIM_TOKEN",
        "ok": true,
@@ -94,7 +104,7 @@ Puedes automatizar el atajo (p. ej. al abrir Gara o cada cierto tiempo), pero iO
 | Método | Ruta | Auth |
 | --- | --- | --- |
 | POST | `/api/device/pair` | código de un solo uso |
-| GET | `/api/device/commands/next` | `Authorization: Bearer gd_…` |
+| GET/POST | `/api/device/commands/next` | `Authorization: Bearer gd_…`, `X-Gara-Device-Token` o `deviceToken` en el JSON |
 | POST | `/api/device/commands/:id/result` | token + nonce + claimToken |
 | POST | `/api/device/heartbeat` | token del dispositivo |
 

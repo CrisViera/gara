@@ -66,7 +66,7 @@ router.post('/device/pair', (req, res) => {
   }
 });
 
-router.get('/device/commands/next', requireDevice, (req, res) => {
+function sendNextCommand(req, res) {
   try {
     const claimed = claimNextCommand(req.garaDevice.id);
     if (!claimed) {
@@ -76,7 +76,10 @@ router.get('/device/commands/next', requireDevice, (req, res) => {
   } catch (err) {
     return sendError(res, err);
   }
-});
+}
+
+router.get('/device/commands/next', requireDevice, sendNextCommand);
+router.post('/device/commands/next', requireDevice, sendNextCommand);
 
 router.post('/device/commands/:id/result', requireDevice, (req, res) => {
   try {

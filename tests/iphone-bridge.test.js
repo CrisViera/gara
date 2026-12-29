@@ -226,7 +226,9 @@ test('HTTP: pair, next y result sin X-Gara-Key', async () => {
     });
 
     const nextRes = await fetch(`${base}/api/device/commands/next`, {
-      headers: { Authorization: `Bearer ${pairBody.token}` },
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceToken: pairBody.token }),
     });
     assert.equal(nextRes.status, 200);
     const nextBody = await nextRes.json();
@@ -235,20 +237,24 @@ test('HTTP: pair, next y result sin X-Gara-Key', async () => {
     const bad = await fetch(`${base}/api/device/commands/${nextBody.command.id}/result`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${pairBody.token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ nonce: nextBody.command.nonce, claimToken: 'nope', ok: true }),
+      body: JSON.stringify({
+        deviceToken: pairBody.token,
+        nonce: nextBody.command.nonce,
+        claimToken: 'nope',
+        ok: true,
+      }),
     });
     assert.equal(bad.status, 403);
 
     const ok = await fetch(`${base}/api/device/commands/${nextBody.command.id}/result`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${pairBody.token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
+        deviceToken: pairBody.token,
         nonce: nextBody.command.nonce,
         claimToken: nextBody.command.claimToken,
         ok: true,
@@ -262,16 +268,23 @@ test('HTTP: pair, next y result sin X-Gara-Key', async () => {
     const replay = await fetch(`${base}/api/device/commands/${nextBody.command.id}/result`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${pairBody.token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
+        deviceToken: pairBody.token,
         nonce: nextBody.command.nonce,
         claimToken: nextBody.command.claimToken,
         ok: true,
       }),
     });
     assert.equal(replay.status, 409);
+
+    const headerNext = await fetch(`${base}/api/device/commands/next`, {
+      headers: { Authorization: `Bearer ${pairBody.token}` },
+    });
+    assert.equal(headerNext.status, 200);
+    const headerNextBody = await headerNext.json();
+    assert.equal(headerNextBody.command, null);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
