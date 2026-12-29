@@ -208,6 +208,18 @@ export async function clearPushSubscription() {
   return request('/api/push/subscribe', { method: 'DELETE' })
 }
 
+export async function fetchDevices() {
+  return request('/api/devices')
+}
+
+export async function createDevicePairCode(payload = {}) {
+  return request('/api/devices/pair-code', { method: 'POST', body: payload })
+}
+
+export async function revokeDevice(id) {
+  return request(`/api/devices/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
 export async function exportAccount() {
   return request('/api/me/export')
 }

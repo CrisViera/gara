@@ -37,4 +37,5 @@ export const ROUTING_ORDER = [
   'Si AFIRMA u ORDENA anotar → tool de escritura. No uses las de consulta.',
   'Si ambiguo entre apps → ask_clarification',
   'Si pregunta dónde está, el tiempo o sitios cerca y no hay ubicación → request_location',
+  'Recordatorio/alarma del iPhone o del móvil solo si lo nombra; si no, gara_set_reminder',
 ];

@@ -113,6 +113,16 @@ import {
   crowdsecAddBan,
 } from './crowdsec.js';
 import { openaiCostsStatus } from './openaiCosts.js';
+import {
+  deviceCreateAlarm,
+  deviceCreateCalendarEvent,
+  deviceCreateReminder,
+  deviceGetBattery,
+  deviceListCommands,
+  deviceShowNotification,
+  deviceStartTimer,
+  deviceStatus,
+} from './device.js';
 import { getTurnContext } from '../orchestrator/turnContext.js';
 import { parseConversionIntent } from '../intent/mediaConvert.js';
 import {
@@ -388,6 +398,31 @@ export const adapters = {
       type: 'reminder',
       mensaje: hit ? `He quitado el aviso de ${hit.text}.` : 'No encontré ese aviso.',
     };
+  },
+
+  async device_create_reminder(args) {
+    return deviceCreateReminder(args);
+  },
+  async device_create_alarm(args) {
+    return deviceCreateAlarm(args);
+  },
+  async device_start_timer(args) {
+    return deviceStartTimer(args);
+  },
+  async device_create_calendar_event(args) {
+    return deviceCreateCalendarEvent(args);
+  },
+  async device_show_notification(args) {
+    return deviceShowNotification(args);
+  },
+  async device_get_battery() {
+    return deviceGetBattery();
+  },
+  async device_status() {
+    return deviceStatus();
+  },
+  async device_list_commands() {
+    return deviceListCommands();
   },
 
   async mindra_create_emotion(args) {

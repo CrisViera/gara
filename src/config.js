@@ -35,6 +35,7 @@ const questlyAppUrl = process.env.QUESTLY_APP_URL || 'https://questly.cristianvi
 const fckAppUrl = process.env.FCK_APP_URL || 'https://fckboringstudy.cristianvieracruz.es';
 const easyoutAppUrl = process.env.EASYOUT_APP_URL || 'https://easyout.cristianvieracruz.es';
 const carmenAppUrl = process.env.CARMEN_APP_URL || 'https://carmen.cristianvieracruz.es';
+const miseAppUrl = process.env.MISE_APP_URL || 'https://mise.cristianvieracruz.es';
 const mediaToolsAppUrl =
   process.env.MEDIA_TOOLS_APP_URL || 'https://mediatools.cristianvieracruz.es';
 const mediaToolsApiFallback =
@@ -175,6 +176,12 @@ export const config = {
       baseUrl: resolveApiBase(process.env.CARMEN_API_BASE, carmenAppUrl, 'http://localhost:4055/api'),
       token: process.env.CARMEN_TOKEN || '',
       appUrl: carmenAppUrl,
+    },
+    mise: {
+      baseUrl: resolveApiBase(process.env.MISE_API_BASE, miseAppUrl, 'http://localhost:4310/api'),
+      token: process.env.MISE_TOKEN || '',
+      apiKey: process.env.MISE_GARA_API_KEY || '',
+      appUrl: miseAppUrl,
     },
     mediatools: {
       apiBase: resolveApiBase(process.env.MEDIA_TOOLS_API_BASE, mediaToolsAppUrl, mediaToolsApiFallback),

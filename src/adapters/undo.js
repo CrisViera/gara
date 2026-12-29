@@ -2,6 +2,7 @@ import { config } from '../config.js';
 import { apiFetch } from './index.js';
 import { humanToolLabel, pickRemoteId, toolApp } from '../present/labels.js';
 import { cancelReminder } from '../reminders/store.js';
+import { undoDeviceCommand } from './device.js';
 import { getIdentity } from '../identity/context.js';
 import { crowdsecRemoveBan } from './crowdsec.js';
 
@@ -298,6 +299,12 @@ export async function undoAction(hint) {
 
     if (tool === 'questly_redeem_reward') {
       return localOnly('Questly', 'El canje ya se pidió; revísalo en Questly si hace falta.');
+    }
+
+    if (String(tool || '').startsWith('device_') && tool !== 'device_status' && tool !== 'device_list_commands') {
+      const commandId = result._gara?.id || result.command?.id || id;
+      if (!commandId) return localOnly('iPhone', 'No tengo el id de la orden.');
+      return undoDeviceCommand(commandId);
     }
 
     if (tool === 'gara_set_reminder') {

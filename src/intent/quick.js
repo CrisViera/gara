@@ -1,5 +1,6 @@
 import { inferUsualIntent } from '../memory/store.js';
 import { inferReminderIntent } from '../reminders/parse.js';
+import { inferDeviceIntent } from '../device/intent.js';
 import {
   domainFlags,
   extractBoughtProducts,
@@ -301,6 +302,9 @@ export function inferQuickAction(text, mem, opts = {}) {
     const launch = inferOpenTarget(t);
     if (launch) return { tool: 'open_app', args: launch };
   }
+
+  const device = inferDeviceIntent(text);
+  if (device) return device;
 
   const reminder = inferReminderIntent(text);
   if (reminder) return reminder;

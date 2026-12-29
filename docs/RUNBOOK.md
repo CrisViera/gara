@@ -40,3 +40,9 @@
 
 ## CrowdSec / OpenAI spend
 - Panel Ops (dueño). Push vía `ops/watch.js`.
+
+## iPhone Bridge
+- Vincular: Cuenta → iPhone Bridge → generar código → atajo Gara Bridge.
+- El atajo usa un token propio (`Authorization: Bearer gd_…`), nunca `GARA_API_KEY`.
+- Si una orden caduca, Gara lo dice; no finjas que se ejecutó.
+- Detalle: `docs/IPHONE_BRIDGE.md`.

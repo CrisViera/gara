@@ -82,6 +82,14 @@ export const TOOL_LABELS = {
   gara_set_reminder: 'crear un aviso',
   gara_list_reminders: 'ver tus avisos',
   gara_cancel_reminder: 'cancelar un aviso',
+  device_create_reminder: 'crear un recordatorio',
+  device_create_alarm: 'crear una alarma',
+  device_start_timer: 'poner un temporizador',
+  device_create_calendar_event: 'crear un evento',
+  device_show_notification: 'mostrar una notificación',
+  device_get_battery: 'consultar la batería',
+  device_status: 'ver el dispositivo vinculado',
+  device_list_commands: 'ver las órdenes pendientes',
   igym_adjust_workout: 'ajustar la tabla',
   igym_manage_plan: 'gestionar un plan',
   igym_create_cardio_session: 'dejar una sesión de cardio',
@@ -131,6 +139,12 @@ export const WRITE_TOOLS = new Set([
   'questly_review_item',
   'gara_set_reminder',
   'gara_cancel_reminder',
+  'device_create_reminder',
+  'device_create_alarm',
+  'device_start_timer',
+  'device_create_calendar_event',
+  'device_show_notification',
+  'device_get_battery',
   'igym_adjust_workout',
   'igym_manage_plan',
   'igym_create_cardio_session',
@@ -178,6 +192,7 @@ export function toolApp(name) {
   if (String(name || '').startsWith('crowdsec_')) return 'CrowdSec';
   if (String(name || '').startsWith('openai_')) return 'OpenAI';
   if (String(name || '').startsWith('mediatools_')) return 'Media Tools';
+  if (String(name || '').startsWith('device_')) return 'iPhone';
   return 'Gara';
 }
 
@@ -193,6 +208,7 @@ export function toolAppKey(name) {
   if (String(name || '').startsWith('crowdsec_')) return 'crowdsec';
   if (String(name || '').startsWith('openai_')) return 'openai';
   if (String(name || '').startsWith('mediatools_')) return 'mediatools';
+  if (String(name || '').startsWith('device_')) return 'iphone';
   return 'gara';
 }
 
@@ -207,6 +223,7 @@ export function phaseLabel(toolName) {
   if (String(toolName || '').startsWith('mediatools_convert')) return 'Convirtiendo en Media Tools…';
   if (toolName === 'ask_clarification') return 'Pensando…';
   if (toolName === 'request_location') return 'Pidiendo ubicación…';
+  if (String(toolName || '').startsWith('device_')) return 'Hablando con el iPhone…';
   const app = toolApp(toolName);
   if (WRITE_TOOLS.has(toolName)) {
     if (toolName === 'igym_create_workout_plan') return 'Armando la tabla en iGym…';

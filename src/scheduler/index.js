@@ -13,6 +13,7 @@ import { startHostSampler } from '../ops/hostSample.js';
 import { listQueuedActions, takeRetryBatch, markQueueItem } from '../reliability/queue.js';
 import { flags } from '../reliability/util.js';
 import { listCircuits } from '../reliability/circuitBreaker.js';
+import { expireCommands } from '../device/commandStore.js';
 
 const DAY = () => briefingDayKey();
 const TICK_MS = Number(process.env.GARA_SCHEDULER_MS || 60_000);
@@ -148,6 +149,11 @@ export function startScheduler() {
     maybeNotifyOps().catch((err) => {
       console.warn('[ops-watch]', err?.message || err);
     });
+    try {
+      expireCommands();
+    } catch (err) {
+      console.warn('[device-expire]', err?.message || err);
+    }
   };
   startHostSampler();
   tick();

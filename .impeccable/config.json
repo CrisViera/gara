@@ -1,0 +1,44 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "bounce-easing",
+        "value": "var(--ease-spring)",
+        "createdAt": "2026-10-12T22:56:43.287Z",
+        "reason": "Curva ya usada en Gara antes de este cambio; el panel Servidor no la introduce."
+      },
+      {
+        "rule": "bounce-easing",
+        "value": "cubic-bezier(0.22, 1.2, 0.32, 1)",
+        "createdAt": "2026-10-12T22:56:43.312Z",
+        "reason": "Curva ya usada en Gara antes de este cambio; el panel Servidor no la introduce."
+      },
+      {
+        "rule": "bounce-easing",
+        "value": "cubic-bezier(0.28, 1.15, 0.42, 1)",
+        "createdAt": "2026-10-12T22:56:43.347Z",
+        "reason": "Curva ya usada en Gara antes de este cambio; el panel Servidor no la introduce."
+      },
+      {
+        "rule": "bounce-easing",
+        "value": "cubic-bezier(0.22, 1.25, 0.36, 1)",
+        "createdAt": "2026-10-12T22:56:43.378Z",
+        "reason": "Curva ya usada en Gara antes de este cambio; el panel Servidor no la introduce."
+      },
+      {
+        "rule": "bounce-easing",
+        "value": "cubic-bezier(0.28, 1.2, 0.42, 1)",
+        "createdAt": "2026-10-12T22:56:43.407Z",
+        "reason": "Curva ya usada en Gara antes de este cambio; el panel Servidor no la introduce."
+      },
+      {
+        "rule": "bounce-easing",
+        "value": "cubic-bezier(0.22, 1.22, 0.36, 1)",
+        "createdAt": "2026-10-12T22:56:43.436Z",
+        "reason": "Curva ya usada en Gara antes de este cambio; el panel Servidor no la introduce."
+      }
+    ]
+  }
+}

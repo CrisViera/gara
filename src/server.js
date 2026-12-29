@@ -16,6 +16,7 @@ import openaiCostsRouter from './routes/openaiCosts.js';
 import opsRouter from './routes/ops.js';
 import hostRouter from './routes/host.js';
 import mediaRouter from './routes/media.js';
+import deviceRouter from './routes/device.js';
 import { crowdsecConfigured } from './crowdsec/client.js';
 import { openaiAdminConfigured } from './openai/costs.js';
 
@@ -86,6 +87,8 @@ app.get('/health', async (_req, res) => {
   });
 });
 
+// El Bridge del iPhone va primero: el atajo no usa X-Gara-Key ni la sesión JWT.
+app.use('/api', deviceRouter);
 app.use('/api', identityRouter);
 app.use('/api', chatRouter);
 app.use('/api', downloadsRouter);

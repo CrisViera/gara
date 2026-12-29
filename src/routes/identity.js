@@ -16,6 +16,8 @@ import {
 import { listConversations, replaceConversations } from '../conversations/store.js';
 import { getMemory, replaceMemory } from '../memory/store.js';
 import { listReminders, markFired, wipeReminders } from '../reminders/store.js';
+import { exportUserDevices, wipeUserDevices } from '../device/deviceStore.js';
+import { exportUserCommands, wipeUserCommands } from '../device/commandStore.js';
 import { getBriefing } from '../briefing/store.js';
 import { listPendingNotifications, ackNotification, wipeNotifications } from '../notifications/store.js';
 import { getPublicVapidKey } from '../push/vapid.js';
@@ -234,6 +236,8 @@ router.get('/me/export', requireGaraSession, (req, res) => {
     memory: getMemory(id),
     conversations: listConversations(id),
     reminders: listReminders(id),
+    devices: exportUserDevices(id),
+    deviceCommands: exportUserCommands(id),
   });
 });
 
@@ -245,6 +249,8 @@ router.delete('/auth/account', requireGaraSession, (req, res) => {
     wipeReminders(id);
     wipeNotifications(id);
     wipePushSubscriptions(id);
+    wipeUserDevices(id);
+    wipeUserCommands(id);
     const dir = dirname(config.identityFile);
     for (const folder of ['memory', 'conversations', 'reminders']) {
       try {

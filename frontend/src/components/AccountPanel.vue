@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { fetchNeuralVoices } from '../api/gara.js'
+import { createDevicePairCode, fetchDevices, fetchNeuralVoices, revokeDevice } from '../api/gara.js'
 import { useAuth } from '../composables/useAuth.js'
 import { useDevicePrefs, useSpeechVoices } from '../composables/useDevicePrefs.js'
 import { useLocation } from '../composables/useLocation.js'
@@ -47,6 +47,12 @@ const geo = useLocation()
 const { prefs, patch } = useDevicePrefs()
 const { voices, refresh: refreshVoices } = useSpeechVoices()
 const neuralVoices = ref([])
+const devices = ref([])
+const deviceCommands = ref([])
+const pairCode = ref('')
+const pairExpiresAt = ref(0)
+const deviceBusy = ref(false)
+const confirmRevokeId = ref('')
 
 async function loadNeuralVoices() {
   try {
@@ -59,6 +65,70 @@ async function loadNeuralVoices() {
 onMounted(() => {
   loadNeuralVoices()
 })
+
+async function loadDevices() {
+  try {
+    const data = await fetchDevices()
+    devices.value = data.devices || []
+    deviceCommands.value = data.commands || []
+  } catch {
+    devices.value = []
+    deviceCommands.value = []
+  }
+}
+
+async function generatePairCode() {
+  error.value = ''
+  deviceBusy.value = true
+  try {
+    const data = await createDevicePairCode({ name: 'iPhone' })
+    pairCode.value = data.code || ''
+    pairExpiresAt.value = data.expiresAt || 0
+    await loadDevices()
+  } catch (err) {
+    error.value = err.message || 'No pude generar el código del iPhone.'
+  } finally {
+    deviceBusy.value = false
+  }
+}
+
+async function copyPairCode() {
+  if (!pairCode.value) return
+  try {
+    await navigator.clipboard.writeText(pairCode.value)
+  } catch {
+    error.value = 'No pude copiar el código. Cópialo a mano.'
+  }
+}
+
+async function revokeLinkedDevice(id) {
+  if (confirmRevokeId.value !== id) {
+    confirmRevokeId.value = id
+    return
+  }
+  error.value = ''
+  deviceBusy.value = true
+  try {
+    const data = await revokeDevice(id)
+    devices.value = data.devices || []
+    confirmRevokeId.value = ''
+    await loadDevices()
+  } catch (err) {
+    error.value = err.message || 'No pude revocar ese iPhone.'
+  } finally {
+    deviceBusy.value = false
+  }
+}
+
+function commandStatusLabel(status) {
+  if (status === 'pending') return 'Pendiente del atajo'
+  if (status === 'claimed') return 'El atajo la recogió'
+  if (status === 'completed') return 'Hecha en el iPhone'
+  if (status === 'failed') return 'Falló'
+  if (status === 'expired') return 'Caducó'
+  if (status === 'cancelled') return 'Cancelada'
+  return status
+}
 
 const selected = ref('')
 const identifier = ref('')
@@ -91,6 +161,7 @@ watch(
     fillPendingCarmenPin()
     refreshVoices()
     probeMediaPerms()
+    loadDevices()
     await nextTick()
     if (panelEl.value) panelEl.value.scrollTop = 0
     if (props.focusApp) {
@@ -682,6 +753,45 @@ async function logout() {
         </div>
       </section>
 
+      <section class="iphone-bridge">
+        <p class="kicker">iPhone Bridge</p>
+        <p class="hint">
+          El atajo Gara Bridge recoge órdenes de Gara. El código caduca en unos minutos. El token
+          se queda en el iPhone; no uses la clave general de Gara.
+        </p>
+        <div v-if="devices.length" class="device-list">
+          <div v-for="d in devices" :key="d.id" class="device-row">
+            <div>
+              <strong>{{ d.name }}</strong>
+              <p class="hint">
+                {{ d.lastSeenAt ? 'Visto hace un momento o en la última ejecución del atajo' : 'Aún no ha ejecutado el atajo' }}
+              </p>
+            </div>
+            <button type="button" class="ghost" :disabled="deviceBusy" @click="revokeLinkedDevice(d.id)">
+              {{ confirmRevokeId === d.id ? 'Sí, revocar' : 'Revocar' }}
+            </button>
+          </div>
+        </div>
+        <p v-else class="hint">Ningún iPhone vinculado todavía.</p>
+        <div class="actions">
+          <button type="button" class="primary" :disabled="deviceBusy" @click="generatePairCode">
+            {{ pairCode ? 'Generar otro código' : 'Generar código de vinculación' }}
+          </button>
+          <button v-if="pairCode" type="button" class="ghost" @click="copyPairCode">Copiar código</button>
+        </div>
+        <p v-if="pairCode" class="pair-code" aria-live="polite">{{ pairCode }}</p>
+        <p v-if="pairCode" class="hint">
+          En el iPhone: abre Atajos → Gara Bridge → introduce este código cuando te lo pida.
+          Caduca pronto. Luego di a Gara: «crea en mi iPhone un recordatorio…».
+        </p>
+        <div v-if="deviceCommands.length" class="device-commands">
+          <p class="mem-label">Órdenes recientes</p>
+          <p v-for="c in deviceCommands" :key="c.id" class="hint">
+            {{ c.payload?.title || c.payload?.label || c.action }} · {{ commandStatusLabel(c.status) }}
+          </p>
+        </div>
+      </section>
+
       <p class="help">
         Cada app tiene su propia cuenta. Vincúlalas aquí con <strong>sus</strong> credenciales;
         no hace falta que la contraseña coincida con la de Gara.
@@ -1112,6 +1222,32 @@ input:focus {
 }
 .actions .ghost {
   flex: 1 1 calc(50% - 0.3rem);
+}
+.iphone-bridge {
+  display: grid;
+  gap: 0.55rem;
+}
+.device-list,
+.device-commands {
+  display: grid;
+  gap: 0.45rem;
+}
+.device-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+.device-row .hint {
+  margin: 0.15rem 0 0;
+}
+.pair-code {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-align: center;
+  color: var(--ink);
 }
 .legal {
   display: grid;

@@ -1050,6 +1050,125 @@ export const TOOLS = [
     },
   },
   {
+    name: 'device_create_reminder',
+    app: 'iphone',
+    autonomy: 'confirm',
+    description:
+      'Crea un recordatorio EN EL IPHONE (app Recordatorios) vía el atajo Gara Bridge. Úsalo SOLO si el usuario dice explícitamente «en mi iPhone», «en el móvil», «recordatorio del iPhone» o equivalente. NUNCA lo uses para avisos internos de Gara: eso es gara_set_reminder. No declares que ya está creado hasta que el atajo confirme.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        text: { type: 'string', description: 'Qué recordar' },
+        hour: { type: ['number', 'null'] },
+        minute: { type: ['number', 'null'] },
+        in_minutes: { type: ['number', 'null'] },
+        due_at: { type: ['string', 'null'], description: 'Fecha ISO si se conoce' },
+        notes: { type: ['string', 'null'] },
+        confirmed: { type: 'boolean' },
+      },
+      required: ['text'],
+    },
+  },
+  {
+    name: 'device_create_alarm',
+    app: 'iphone',
+    autonomy: 'confirm',
+    description:
+      'Crea una alarma EN EL IPHONE (Reloj) vía Gara Bridge. Solo si dice «alarma del teléfono», «alarma en el iPhone» o equivalente. No es un aviso interno de Gara.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        hour: { type: ['number', 'null'] },
+        minute: { type: ['number', 'null'] },
+        label: { type: ['string', 'null'] },
+        confirmed: { type: 'boolean' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'device_start_timer',
+    app: 'iphone',
+    autonomy: 'confirm',
+    description:
+      'Arranca un temporizador EN EL IPHONE vía Gara Bridge. Solo si pide el temporizador del móvil/iPhone.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        minutes: { type: ['number', 'null'] },
+        seconds: { type: ['number', 'null'] },
+        label: { type: ['string', 'null'] },
+        confirmed: { type: 'boolean' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'device_create_calendar_event',
+    app: 'iphone',
+    autonomy: 'confirm',
+    description:
+      'Crea un evento en el calendario DEL IPHONE vía Gara Bridge. Solo si pide el calendario del iPhone/móvil.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        title: { type: ['string', 'null'] },
+        hour: { type: ['number', 'null'] },
+        minute: { type: ['number', 'null'] },
+        start_at: { type: ['string', 'null'] },
+        duration_minutes: { type: ['number', 'null'] },
+        notes: { type: ['string', 'null'] },
+        confirmed: { type: 'boolean' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'device_show_notification',
+    app: 'iphone',
+    autonomy: 'confirm',
+    description:
+      'Muestra una notificación EN EL IPHONE vía Gara Bridge. Solo si pide una notificación del iPhone/móvil.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        title: { type: ['string', 'null'] },
+        body: { type: ['string', 'null'] },
+        confirmed: { type: 'boolean' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'device_get_battery',
+    app: 'iphone',
+    autonomy: 'auto',
+    description:
+      'Pide al iPhone la batería vía Gara Bridge. Solo si pregunta por la batería del iPhone/móvil. El resultado llega cuando el atajo responde.',
+    parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
+  },
+  {
+    name: 'device_status',
+    app: 'iphone',
+    autonomy: 'auto',
+    description:
+      'Dice si hay un iPhone vinculado al Bridge y cuándo se vio por última vez. «está vinculado mi iPhone».',
+    parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
+  },
+  {
+    name: 'device_list_commands',
+    app: 'iphone',
+    autonomy: 'auto',
+    description:
+      'Lista órdenes recientes del iPhone y si se ejecutaron, fallaron o caducaron. «¿se creó el recordatorio del iPhone?».',
+    parameters: { type: 'object', additionalProperties: false, properties: {}, required: [] },
+  },
+  {
     name: 'gara_list_reminders',
     app: 'gara',
     autonomy: 'auto',

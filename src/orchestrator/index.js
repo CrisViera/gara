@@ -1044,6 +1044,9 @@ function factFromResult(toolName, result) {
     const emotion = result?.emotion || result?.data?.emotion || '';
     return `App tocada: Mindra. Acción: registraste cómo se siente${emotion ? ` (${emotion})` : ''}. Debes decirle que lo apuntaste en Mindra.`;
   }
+  if (result?.pending_device) {
+    return `App tocada: iPhone. La orden quedó PENDIENTE. Detalle: ${stripMarkdown(result.mensaje)}. NO digas que ya está creado en el iPhone. Pide ejecutar el atajo Gara Bridge.`;
+  }
   if (result?.mensaje) {
     return `App tocada: ${app}. Detalle: ${stripMarkdown(result.mensaje)}. Debes mencionar ${app} al usuario.`;
   }

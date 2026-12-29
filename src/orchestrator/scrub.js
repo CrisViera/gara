@@ -13,6 +13,7 @@ export function isReadOnlyTool(toolName) {
     return true;
   }
   if (tool === 'crowdsec_status' || tool === 'crowdsec_lookup' || tool === 'openai_costs') return true;
+  if (tool === 'device_status' || tool === 'device_list_commands') return true;
   // Lecturas: get/query/list_* — no add_to_list / remove_from_list
   if (/(^|_)(get|query)_/.test(tool) || /_(get|query)_/.test(tool)) return true;
   if (/(^|_)list_/.test(tool)) return true;
@@ -87,10 +88,22 @@ export function scrubFalseWriteClaims(reply, actions = []) {
   const text = String(reply || '').trim();
   if (!text) return scrubEmptySuccess(text, actions) || text;
 
+  const pendingDevice = (actions || []).find((a) => a.status === 'executed' && a.result?.pending_device);
+  if (pendingDevice) {
+    const claimedDone =
+      /\b(ya (est[aá]|qued[oó]) (creado|puesto|en el iphone)|he creado .{0,40}(iphone|m[oó]vil|tel[eé]fono)|listo,? (ya )?est[aá] en (tu |el )?(iphone|m[oó]vil))\b/i.test(
+        text,
+      );
+    if (claimedDone) {
+      return String(pendingDevice.result?.mensaje || '').trim() || text;
+    }
+  }
+
   const wrote = (actions || []).some((a) => {
     if (a.status !== 'executed' || a.result?.dry_run) return false;
     const tool = String(a.tool || a.toolName || '');
     if (isReadOnlyTool(tool)) return false;
+    if (a.result?.pending_device) return false;
     return Boolean(tool);
   });
   if (wrote) return text;
