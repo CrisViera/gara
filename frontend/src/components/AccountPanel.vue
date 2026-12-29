@@ -455,6 +455,45 @@ async function logout() {
         <button type="button" class="icon" aria-label="Cerrar" @click="$emit('close')">✕</button>
       </header>
 
+      <section class="iphone-bridge">
+        <p class="kicker">iPhone Bridge</p>
+        <p class="hint">
+          El atajo Gara Bridge recoge órdenes de Gara. El código caduca en unos minutos. El token
+          se queda en el iPhone; no uses la clave general de Gara.
+        </p>
+        <div v-if="devices.length" class="device-list">
+          <div v-for="d in devices" :key="d.id" class="device-row">
+            <div>
+              <strong>{{ d.name }}</strong>
+              <p class="hint">
+                {{ d.lastSeenAt ? 'Visto hace un momento o en la última ejecución del atajo' : 'Aún no ha ejecutado el atajo' }}
+              </p>
+            </div>
+            <button type="button" class="ghost" :disabled="deviceBusy" @click="revokeLinkedDevice(d.id)">
+              {{ confirmRevokeId === d.id ? 'Sí, revocar' : 'Revocar' }}
+            </button>
+          </div>
+        </div>
+        <p v-else class="hint">Ningún iPhone vinculado todavía.</p>
+        <div class="actions">
+          <button type="button" class="primary" :disabled="deviceBusy" @click="generatePairCode">
+            {{ pairCode ? 'Generar otro código' : 'Generar código de vinculación' }}
+          </button>
+          <button v-if="pairCode" type="button" class="ghost" @click="copyPairCode">Copiar código</button>
+        </div>
+        <p v-if="pairCode" class="pair-code" aria-live="polite">{{ pairCode }}</p>
+        <p v-if="pairCode" class="hint">
+          En el iPhone: abre Atajos → Gara Bridge → introduce este código cuando te lo pida.
+          Caduca pronto. Luego di a Gara: «crea en mi iPhone un recordatorio…».
+        </p>
+        <div v-if="deviceCommands.length" class="device-commands">
+          <p class="mem-label">Órdenes recientes</p>
+          <p v-for="c in deviceCommands" :key="c.id" class="hint">
+            {{ c.payload?.title || c.payload?.label || c.action }} · {{ commandStatusLabel(c.status) }}
+          </p>
+        </div>
+      </section>
+
       <button
         v-if="auth.canViewCrowdsec"
         type="button"
@@ -750,45 +789,6 @@ async function logout() {
           <button type="button" class="linkish" @click="deleteAccount">
             {{ confirmDelete ? 'Sí, borrar cuenta' : 'Borrar cuenta' }}
           </button>
-        </div>
-      </section>
-
-      <section class="iphone-bridge">
-        <p class="kicker">iPhone Bridge</p>
-        <p class="hint">
-          El atajo Gara Bridge recoge órdenes de Gara. El código caduca en unos minutos. El token
-          se queda en el iPhone; no uses la clave general de Gara.
-        </p>
-        <div v-if="devices.length" class="device-list">
-          <div v-for="d in devices" :key="d.id" class="device-row">
-            <div>
-              <strong>{{ d.name }}</strong>
-              <p class="hint">
-                {{ d.lastSeenAt ? 'Visto hace un momento o en la última ejecución del atajo' : 'Aún no ha ejecutado el atajo' }}
-              </p>
-            </div>
-            <button type="button" class="ghost" :disabled="deviceBusy" @click="revokeLinkedDevice(d.id)">
-              {{ confirmRevokeId === d.id ? 'Sí, revocar' : 'Revocar' }}
-            </button>
-          </div>
-        </div>
-        <p v-else class="hint">Ningún iPhone vinculado todavía.</p>
-        <div class="actions">
-          <button type="button" class="primary" :disabled="deviceBusy" @click="generatePairCode">
-            {{ pairCode ? 'Generar otro código' : 'Generar código de vinculación' }}
-          </button>
-          <button v-if="pairCode" type="button" class="ghost" @click="copyPairCode">Copiar código</button>
-        </div>
-        <p v-if="pairCode" class="pair-code" aria-live="polite">{{ pairCode }}</p>
-        <p v-if="pairCode" class="hint">
-          En el iPhone: abre Atajos → Gara Bridge → introduce este código cuando te lo pida.
-          Caduca pronto. Luego di a Gara: «crea en mi iPhone un recordatorio…».
-        </p>
-        <div v-if="deviceCommands.length" class="device-commands">
-          <p class="mem-label">Órdenes recientes</p>
-          <p v-for="c in deviceCommands" :key="c.id" class="hint">
-            {{ c.payload?.title || c.payload?.label || c.action }} · {{ commandStatusLabel(c.status) }}
-          </p>
         </div>
       </section>
 
